@@ -159,6 +159,24 @@
   ГМ: `//arena bot party [размер] [ник] [карта]`. Лог: `ally queue: ...`, `ally fill: ...`, `ally match: ... (never rated)`.
 - **Заряды:** выдаются до 3000 и пополняются, когда меньше 1000 (`ShotsMax` / `ShotsMin`).
 
+## Миссии: «Волны» и «Каждый сам за себя»
+
+- **Волны** (`.waves` или «Волны» у распорядителя, только из лобби, в одиночку): личная копия PvP-инстанса на `WavesMap`.
+  Бесконечные волны стоковых монстров 80 ур. (`WavesNpcs`, без AI-скриптов): `WavesBaseCount` + `WavesCountStep` за волну
+  (до `WavesMaxMobs`), HP/атака/защита +`WavesStatStepPercent`% за волну. `WavesSeconds` на волну, не успели или пали —
+  забег окончен (лобби, восстановление). Между волнами `WavesBreakSeconds`: полное HP/MP/CP и баффы лобби. Зелья нельзя,
+  заряды пополняются. Рекорд — `mod_arena_waves` (V006), `.waves top` — топ-10 и свой рекорд. Ботов нет. `.leave` — выход.
+- **Каждый сам за себя** (`.ffa` или кнопка): очередь, `FfaMin`..`FfaMax` бойцов, полная очередь стартует сразу, иначе через
+  `FfaFillSeconds` (боты арены добивают до `FfaMin` в пределах `BotMaxInWorld`, бьют всех). `FfaSeconds` боя в своей копии
+  инстанса на `FfaMap`, все против всех (группа распускается). Смерть — возрождение через `FfaRespawnSeconds` в случайной
+  точке с восстановлением. Победа = 1 очко (не засчитывается при том же IP/HWID по `AntiFeedSameIp`/`AntiFeedSameHwid`),
+  победитель — больше побед, при равенстве меньше смертей, иначе ничья. Итоги в чат и на экран; счётчики `ffa_games/wins/
+  kills/deaths` в `mod_arena_player`, рейтинг 1x1/групп не меняется. Слуги разрешены. `.leave` — выход.
+- Режимы взаимоисключающие: в очереди/бою 1x1/групп нельзя в миссии и наоборот (`arena.mode.busy`).
+- ГМ: `//arena ffa` — очередь FFA не ждёт (старт сейчас, боты до `FfaMin`); `//arena stopall` завершает и миссии;
+  `//arena` показывает `Arena missions: waves runs=N, ffa queue=N, games=N`.
+- Логи: `waves start/wave N: K mobs xM/cleared wave N/waves end: ... best wave`, `ffa queue/ffa fill/ffa start/ffa end`.
+
 ## Настройки (`config/modules/arena.ini`)
 
 | Ключ | По умолчанию | Смысл |
