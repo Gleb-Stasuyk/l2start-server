@@ -2,6 +2,7 @@ package org.l2start.modules.arena;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -52,6 +53,8 @@ final class ArenaMatches {
         final String[] names;
         final MatchScore score;
         int instanceId;
+        /** Where the match is fought. */
+        ArenaMaps.ArenaMap map;
         volatile Phase phase = Phase.FOUND;
         long phaseEnds;
         int lastAnnounced = -1;
@@ -133,6 +136,9 @@ final class ArenaMatches {
     private final ArenaLoadout loadout;
     private final ArenaModule module;
     private volatile ZoneType zone;
+    /** Arena maps (data/maps.xml + the Coliseum from StartA/StartB/MatchZone) and the last map of each team leader. */
+    private volatile ArenaMaps maps;
+    private final Map<Integer, String> lastMap = new ConcurrentHashMap<>();
 
     ArenaMatches(ModuleContext ctx, ArenaLoadout loadout, ArenaModule module) {
         this.ctx = ctx;
@@ -146,6 +152,81 @@ final class ArenaMatches {
         if (zone == null) {
             ctx.log().warn("match zone " + name + " not found: arena matches are off");
         }
+        loadMaps();
+    }
+
+    void loadMaps() {
+        final ArenaRules.Point a = ArenaRules.parsePoint(ctx.config().getString("StartA"));
+        final ArenaRules.Point b = ArenaRules.parsePoint(ctx.config().getString("StartB"));
+        ArenaMaps loaded;
+        try {
+            loaded = ArenaMaps.load(ctx.resources().path("data/maps.xml"), a, b);
+        } catch (Exception e) {
+            ctx.log().warn("data/maps.xml: " + e.getMessage() + "; only the Coliseum is used");
+            loaded = new ArenaMaps(Map.of(ArenaMaps.COLISEUM, new ArenaMaps.ArenaMap(ArenaMaps.COLISEUM, a, b, 148047, 150956, 46276, 47053, -3587, -3387, 80, true)));
+        }
+        for (String id : loaded.ids()) {
+            for (String bad : ArenaMaps.check(loaded.get(id))) {
+                ctx.log().warn("map " + bad);
+            }
+        }
+        maps = loaded;
+        final List<String> unknown = new ArrayList<>();
+        final List<String> party = loaded.pool(ctx.config().getList("PartyMaps"), unknown);
+        final List<String> solo = loaded.pool(ctx.config().getList("OneVsOneMaps"), unknown);
+        if (!unknown.isEmpty()) {
+            ctx.log().warn("unknown arena maps in PartyMaps/OneVsOneMaps (ignored): " + unknown);
+        }
+        ctx.log().info("arena maps: " + loaded.ids() + "; party pool " + party + ", 1x1 pool " + (solo.isEmpty() ? List.of(ArenaMaps.COLISEUM) : solo));
+    }
+
+    /** A known map id (lower case) or null. */
+    String mapId(String text) {
+        final ArenaMaps all = maps;
+        final ArenaMaps.ArenaMap m = all == null ? null : all.get(text);
+        return m == null ? null : m.id();
+    }
+
+    Set<String> mapIds() {
+        final ArenaMaps all = maps;
+        return all == null ? Set.of() : all.ids();
+    }
+
+    private ArenaMaps.ArenaMap chooseMap(Mode mode, List<Player> a, List<Player> b, String forced) {
+        final ArenaMaps all = maps;
+        if (all == null) {
+            loadMaps();
+            return chooseMap(mode, a, b, forced);
+        }
+        String id = forced == null ? null : mapId(forced);
+        if (id == null) {
+            final List<String> pool = all.pool(ctx.config().getList(mode == Mode.PARTY ? "PartyMaps" : "OneVsOneMaps"), null);
+            final Set<String> avoid = new HashSet<>();
+            if (ctx.config().getBoolean("MapNoRepeat")) {
+                for (List<Player> team : List.of(a, b)) {
+                    final String last = team.isEmpty() ? null : lastMap.get(team.get(0).getObjectId());
+                    if (last != null) {
+                        avoid.add(last);
+                    }
+                }
+            }
+            id = ArenaMaps.pick(pool, avoid, rnd);
+        }
+        for (List<Player> team : List.of(a, b)) {
+            if (!team.isEmpty()) {
+                lastMap.put(team.get(0).getObjectId(), id);
+            }
+        }
+        final ArenaMaps.ArenaMap m = all.get(id);
+        return m == null ? all.get(ArenaMaps.COLISEUM) : m;
+    }
+
+    /** The map with the Coliseum starts re-read (StartA/StartB are reloadable). */
+    private ArenaMaps.ArenaMap live(ArenaMaps.ArenaMap m) {
+        if (!m.zoneBounds()) {
+            return m;
+        }
+        return new ArenaMaps.ArenaMap(m.id(), ArenaRules.parsePoint(ctx.config().getString("StartA")), ArenaRules.parsePoint(ctx.config().getString("StartB")), m.xMin(), m.xMax(), m.yMin(), m.yMax(), m.zMin(), m.zMax(), m.spacing(), true);
     }
 
     boolean inMatch(Player p) {
@@ -398,6 +479,10 @@ final class ArenaMatches {
 
     /** GM: start a party match of the teams of two players (their parties, or each alone), any size, at once. */
     boolean forceParty(Player a, Player b) {
+        return forceParty(a, b, null);
+    }
+
+    boolean forceParty(Player a, Player b, String map) {
         if ((a == null) || (b == null) || (zone == null)) {
             return false;
         }
@@ -415,7 +500,7 @@ final class ArenaMatches {
         }
         unqueue(ta);
         unqueue(tb);
-        create(Mode.PARTY, ta, tb);
+        create(Mode.PARTY, ta, tb, false, map);
         return true;
     }
 
@@ -504,12 +589,13 @@ final class ArenaMatches {
     }
 
     private void create(Mode mode, List<Player> a, List<Player> b) {
-        create(mode, a, b, false);
+        create(mode, a, b, false, null);
     }
 
-    private Match create(Mode mode, List<Player> a, List<Player> b, boolean botSide) {
+    private Match create(Mode mode, List<Player> a, List<Player> b, boolean botSide, String forcedMap) {
         final int found = ctx.config().getInt("FoundSeconds");
         final Match m = new Match(mode, a, b, ctx.config().getInt("Rounds"), System.currentTimeMillis(), found);
+        m.map = chooseMap(mode, a, b, forcedMap);
         if (botSide) {
             m.bot = true;
             for (Player p : b) {
@@ -528,7 +614,7 @@ final class ArenaMatches {
             }
         }
         screen(m, ctx.i18n().get(a.get(0), "arena.screen.found"));
-        ctx.log().info((mode == Mode.PARTY ? "party" : "1x1") + " match found: " + m.label(0) + " vs " + m.label(1) + " (running " + matches.size() + ")");
+        ctx.log().info((mode == Mode.PARTY ? "party" : "1x1") + " match found: " + m.label(0) + " vs " + m.label(1) + " on map " + m.map.id() + " (running " + matches.size() + ")");
         return m;
     }
 
@@ -623,8 +709,14 @@ final class ArenaMatches {
                 if ((p != null) && p.isTeleporting()) {
                     continue;
                 }
-                if ((p == null) || !p.isOnline() || (p.getInstanceId() != m.instanceId) || !zone.isInsideZone(p.getX(), p.getY(), p.getZ())) {
+                if ((p == null) || !p.isOnline() || (p.getInstanceId() != m.instanceId) || (m.map.zoneBounds() && !zone.isInsideZone(p.getX(), p.getY(), p.getZ()))) {
                     markOut(m, m.ids[s][i], true);
+                } else if (!m.map.zoneBounds() && !m.map.inside(p.getX(), p.getY(), p.getZ())) {
+                    // open dungeon halls have no walls in the instance copy: put the fighter back instead of a forfeit
+                    final ArenaRules.Point back = m.map.member(s, i);
+                    ctx.log().info("map " + m.map.id() + ": " + p.getName() + " left the bounds at " + p.getX() + "," + p.getY() + "," + p.getZ() + ", put back");
+                    p.sendMessage(ctx.i18n().get(p, "arena.map.bounds"));
+                    p.teleToLocation(back.x(), back.y(), back.z(), back.heading(), m.instanceId);
                 }
             }
         }
@@ -729,17 +821,32 @@ final class ArenaMatches {
         final Instance instance = InstanceManager.getInstance().createDynamicInstance(ctx.config().getInt("InstanceTemplate"));
         instance.setAllowSummon(!ctx.config().getBoolean(m.mode == Mode.PARTY ? "BlockSummonsParty" : "BlockSummons1x1"));
         m.instanceId = instance.getId();
-        ctx.log().info((m.mode == Mode.PARTY ? "party" : "1x1") + " match start: " + m.label(0) + " vs " + m.label(1) + " in instance " + m.instanceId);
+        m.map = live(m.map);
+        ctx.log().info((m.mode == Mode.PARTY ? "party" : "1x1") + " match start: " + m.label(0) + " vs " + m.label(1) + " in instance " + m.instanceId + " on map " + m.map.id());
         prepareRound(m);
+        for (Player p : m.all()) {
+            final String name = ctx.i18n().get(p, "arena.map." + m.map.id());
+            p.sendPacket(new ExShowScreenMessage(ctx.i18n().get(p, "arena.map", name), ExShowScreenMessage.MIDDLE_CENTER, 5000));
+            p.sendMessage(ctx.i18n().get(p, "arena.map", name));
+        }
     }
 
     /** Offset of team member {@code i} from the team start point (members side by side, 80 apart). */
+    /** A member's fixed slot on the start line (its index in the team), so being put back goes to the same spot. */
+    private static int indexOf(int[] ids, int id, int fallback) {
+        for (int k = 0; k < ids.length; k++) {
+            if (ids[k] == id) {
+                return k;
+            }
+        }
+        return fallback;
+    }
+
     static int memberOffset(int i) {
         return ((i + 1) / 2) * 80 * ((i % 2) == 0 ? 1 : -1);
     }
 
     private void prepareRound(Match m) {
-        final ArenaRules.Point[] start = { ArenaRules.parsePoint(ctx.config().getString("StartA")), ArenaRules.parsePoint(ctx.config().getString("StartB")) };
         for (int s = 0; s < 2; s++) {
             int i = 0;
             for (Player p : m.active(s)) {
@@ -760,7 +867,8 @@ final class ArenaMatches {
                 ArenaLoadout.restore(p);
                 p.setInvul(true);
                 p.setImmobilized(true);
-                p.teleToLocation(start[s].x(), start[s].y() + memberOffset(i++), start[s].z(), start[s].heading(), m.instanceId);
+                final ArenaRules.Point at = m.map.member(s, indexOf(m.ids[s], p.getObjectId(), i++));
+                p.teleToLocation(at.x(), at.y(), at.z(), at.heading(), m.instanceId);
             }
         }
         m.phase = Phase.COUNTDOWN;
@@ -1050,6 +1158,10 @@ final class ArenaMatches {
      * @return null when started, else why not
      */
     String startBotMatch(Player p, boolean party, String why) {
+        return startBotMatch(p, party, why, null);
+    }
+
+    String startBotMatch(Player p, boolean party, String why, String map) {
         final BotSupply b = bots;
         if (b == null) {
             return "bots are off (bots-core not running)";
@@ -1085,11 +1197,11 @@ final class ArenaMatches {
                 } else {
                     queue.leave(p.getObjectId());
                 }
-                final Match m = create(party ? Mode.PARTY : Mode.SOLO, nowTeam, list, true);
+                final Match m = create(party ? Mode.PARTY : Mode.SOLO, nowTeam, list, true, map);
                 for (Player bot : list) {
                     b.mark(bot, bot.getObjectId(), Set.of(), false);
                 }
-                ctx.log().info("bot match: " + m.label(0) + " vs bots " + m.label(1) + " (never rated)");
+                ctx.log().info("bot match: " + m.label(0) + " vs bots " + m.label(1) + " on map " + m.map.id() + " (never rated)");
                 ctx.metrics().counter("botMatches").inc();
             }
         });
