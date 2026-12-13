@@ -90,3 +90,58 @@ Docker Desktop сейчас ~3,8 ГБ. Профиль `solo` держит игр
 - Smoke-тест: `"C:\Program Files\Git\bin\bash.exe" tools/smoke.sh --build` (из корня репо). Отдельный compose-проект `l2s-smoke`:
   контейнеры `l2s-smoke-*`, сеть `l2s-smoke-net`, тома `l2s-smoke-*` (удаляются в конце), образы `l2start-server:smoke-runtime`/`:smoke`,
   без портов хоста. Стек solo/online (`l2s-*`, `l2s-db-data`) не трогает и может работать параллельно. Перед smoke — `backup-db.bat`.
+
+## Второй игровой сервер «Arena» (этап Э0, `docs/ARENA_PLAN.md`)
+
+Отдельный игровой сервер рядом с Sieghardt: тот же логин-сервер и те же аккаунты (один логин и пароль с сайта на оба сервера),
+но свой порт, свой server id, своя игровая БД и свои оверрайды. Включается **compose-профилем `arena`**; без него стек
+(`l2s-db`, `l2s-db-init`, `l2s-login`, `l2s-game`) и его `docker compose config` не меняются.
+
+| | Sieghardt (`l2s-game`) | Arena (`l2s-game-arena`) |
+|---|---|---|
+| server id | 2 (стоковый `core/dist/game/config/hexid.txt`) | 3 (`L2S_ARENA_SERVER_ID`, entrypoint пишет `hexid.txt`) |
+| порт клиента | 7777 | 7778 (`L2S_ARENA_PORT`, entrypoint пишет `GameserverPort`) |
+| БД | `l2start` (+ аккаунты логина) | `l2arena` в том же MariaDB (создаёт `l2s-db-init-arena`); аккаунты остаются в `l2start` |
+| RAM | `mem_limit` 4–5g, heap 2–3.5g | `mem_limit` 2g, heap 256m..1280m (`L2S_ARENA_MEM/XMS/XMX`) |
+| оверрайды | `overrides/<solo\|online>/` | `overrides/arena/` (`Server.ini`: `ServerListType = Event`, `AcceptAlternateID = False`) |
+| платформа | `L2_PROFILE` = профиль стека | всегда `online` (`L2S_ARENA_PLATFORM_PROFILE`) |
+| логи | том `l2s-game-logs` | том `l2s-game-arena-logs` |
+
+Запуск (Windows, из папки `docker`):
+
+```bat
+start.bat solo arena rebuild   rem первый раз или после обновления кода: backup БД, сборка образа, login + Sieghardt + Arena
+start.bat solo arena           rem без пересборки (то же: start.bat arena)
+stop.bat arena                 rem остановить только Arena (Sieghardt и логин работают)
+stop.bat                       rem остановить всё, включая Arena
+```
+
+Без bat-файлов:
+
+```bat
+docker compose --env-file profiles\solo.env --env-file profiles\arena.env --profile arena up -d --build
+docker compose --env-file profiles\solo.env --profile arena stop
+```
+
+Порядок `--env-file`: базовый профиль, `arena.env`, потом `docker/.env` (он перекрывает всё). Для `online`-стека на VPS
+`L2S_ARENA_HEXID`, `L2S_ARENA_PORT` и т.д. можно переопределить в `docker/.env`.
+
+Как проверить, что Arena зарегистрировалась как сервер 3:
+
+- `docker logs l2s-login`: `Updated Gameserver [3] ... IP's:` (и `Updated Gameserver [2] ...` для Sieghardt);
+- `docker logs l2s-game-arena`: `[entrypoint/game] server identity: ServerID=3`, `GameserverPort = 7778`, затем
+  `LoginServerThread: Registered on login as Server 3: ...`;
+- `docker logs l2s-game`: `Registered on login as Server 2: Sieghardt`;
+- `docker exec l2s-db mariadb -uroot -p... l2start -e "select server_id, host from gameservers"`: строки 2 и 3.
+
+Заметки:
+
+- Имя в списке серверов клиент берёт из своего файла по id, поэтому сервер 3 в клиенте называется по-стоковому («Kain»)
+  с меткой Event; в логе логина имя тоже стоковое из `login/data/servername.xml`.
+- Hexid арены лежит в `profiles/arena.env` (как стоковый hexid Sieghardt лежит в git): порт регистрации 9014 доступен только
+  внутри docker-сети. Ключ проверяется логином при каждом старте (таблица `gameservers`); `AcceptAlternateID = False`
+  делает несовпадение ошибкой вместо тихой регистрации под другим id. Сменить ключ: поправить `L2S_ARENA_HEXID` в `docker/.env`
+  и удалить строку 3 из `gameservers`.
+- Памяти Docker Desktop (`.wslconfig`, `memory=`) нужно хватать на оба сервера: solo Sieghardt (до 5g) + Arena (2g) + БД + логин; безопаснее `memory=8GB`.
+- Бэкап (`backup-db.bat`, `start.bat ... rebuild`) пока копирует только БД `l2start`; `l2arena` в Э0 пустая и в бэкап не входит.
+- Геодата арены: нужна только область Колизея Адена `24_19.l2j`; `L2S_ARENA_GEODATA_DIR` в `docker/.env` (по умолчанию пусто).

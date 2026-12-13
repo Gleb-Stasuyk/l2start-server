@@ -3,6 +3,7 @@
 # Ports 2106 (login) and 7777 (game) are the same as the old servers -> run one server at a time.
 #
 #   start.bat solo            (or: docker compose --env-file profiles/solo.env up -d)
+#   start.bat solo arena      (adds the second game server "Arena", compose profile "arena", see below)
 #   stop.bat
 name: l2s
 
@@ -124,6 +125,68 @@ services:
       start_period: 600s
     stop_grace_period: 120s
 
+  # ---------------------------------------------------------------------------------------------------------------
+  # Second game server "Arena" (docs/ARENA_PLAN.md stage E0). Compose profile "arena": NOT started by a plain
+  # "docker compose up"; the Sieghardt stack (db, login, game) is unchanged when the profile is off.
+  #   docker compose --env-file profiles/solo.env --env-file profiles/arena.env --profile arena up -d
+  # Same login server and accounts (one site account for both servers), own game database (L2S_ARENA_DB_NAME) in the
+  # same MariaDB, own server id/hexid (entrypoint writes config/hexid.txt) and port, own overrides folder.
+  # ---------------------------------------------------------------------------------------------------------------
+  db-init-arena:
+    <<: *server
+    container_name: l2s-db-init-arena
+    profiles: ["arena"]
+    restart: "no"
+    command: ["db-init"]
+    environment:
+      <<: *server-env
+      DB_NAME: "${L2S_ARENA_DB_NAME:-l2arena}"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  game-arena:
+    <<: *server
+    container_name: l2s-game-arena
+    profiles: ["arena"]
+    mem_limit: ${L2S_ARENA_MEM:-2g}  # container RAM cap; the heap below must leave room for metaspace/ZGC/threads (~0.7 GB)
+    command: ["game"]
+    depends_on:
+      login:
+        condition: service_healthy
+      db-init-arena:
+        condition: service_completed_successfully
+    environment:
+      <<: *server-env
+      # Platform profile of the arena is always "online" (its module defaults and FailurePolicy), whatever base profile the stack runs.
+      L2_PROFILE: "${L2S_ARENA_PLATFORM_PROFILE:-online}"
+      DB_NAME: "${L2S_ARENA_DB_NAME:-l2arena}"
+      LOGIN_HOST: login
+      PUBLIC_HOST: "${L2S_PUBLIC_HOST:-127.0.0.1}"
+      GAME_XMS: "${L2S_ARENA_XMS:-256m}"
+      GAME_XMX: "${L2S_ARENA_XMX:-1280m}"
+      # Server identity: entrypoint writes config/hexid.txt (id + hexid) and GameserverPort. The login server checks the
+      # hexid (table gameservers) on every start; AcceptAlternateID=False in overrides/arena/ turns a mismatch into an error.
+      L2S_SERVER_ID: "${L2S_ARENA_SERVER_ID:-3}"
+      L2S_HEXID: "${L2S_ARENA_HEXID:-}"
+      L2S_GAME_PORT: "${L2S_ARENA_PORT:-7778}"
+    ports:
+      - "${L2S_BIND:-127.0.0.1}:${L2S_ARENA_PORT:-7778}:${L2S_ARENA_PORT:-7778}"
+    sysctls:
+      net.ipv4.tcp_congestion_control: "${L2S_TCP_CC:-cubic}"
+    volumes:
+      - "./overrides/arena:/opt/l2/overrides:ro"
+      - l2s-game-arena-logs:/opt/l2/game/log
+      # Arena needs only the region of the Aden Coliseum (24_19.l2j); an empty folder = no geodata.
+      - "${L2S_ARENA_GEODATA_DIR:-./geodata.empty}:/opt/l2/game/data/geodata:ro"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 $${L2S_GAME_PORT}"]
+      interval: 10s
+      timeout: 3s
+      retries: 60
+      start_period: 600s
+    stop_grace_period: 120s
+
 volumes:
   l2s-db-data:
     name: l2s-db-data
@@ -131,6 +194,8 @@ volumes:
     name: l2s-login-logs
   l2s-game-logs:
     name: l2s-game-logs
+  l2s-game-arena-logs:
+    name: l2s-game-arena-logs
 
 networks:
   l2s-net:
