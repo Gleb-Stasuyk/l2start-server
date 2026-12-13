@@ -24,6 +24,7 @@ import org.l2jmobius.gameserver.mechanics.events.EventType;
 import org.l2jmobius.gameserver.mechanics.events.holders.actor.creature.OnCreatureTeleported;
 import org.l2jmobius.gameserver.mechanics.events.holders.actor.npc.OnNpcFirstTalk;
 import org.l2jmobius.gameserver.mechanics.events.holders.actor.player.OnPlayerLogin;
+import org.l2jmobius.gameserver.network.serverpackets.NpcHtmlMessage;
 import org.l2start.platform.api.GameModule;
 import org.l2start.platform.api.ModuleContext;
 
@@ -46,6 +47,7 @@ public final class ArenaModule implements GameModule {
     private volatile boolean blockPotions;
     private ArenaLoadout loadout;
     private ArenaMatches matches;
+    private ArenaShop shop;
     private ArenaRating rating;
 
     @Override
@@ -62,11 +64,13 @@ public final class ArenaModule implements GameModule {
         ctx.events().<OnNpcFirstTalk> onNpc(MANAGER_NPC_ID, EventType.ON_NPC_FIRST_TALK, e -> loadout.main(e.getNpc(), e.getPlayer()));
         ctx.handlers().bypass(new ManagerBypass());
         // E2: arena items stay with their owner; no potions outside the lobby; summons per match mode (E4: allowed by default).
-        ctx.lockItems(item -> arenaMode && ArenaLoadout.ISSUED.contains(item.getId()));
+        ctx.lockItems(item -> arenaMode && (ArenaLoadout.ISSUED.contains(item.getId()) || ArenaShop.ITEMS.contains(item.getId())));
         ctx.onItemUse(this::allowItem);
         ctx.events().<OnCreatureSkillUse> vetoPlayers(EventType.ON_CREATURE_SKILL_USE, e -> vetoSkill(e.getCaster(), e.getSkill()));
         // E3: 1x1 queue and matches
         matches = new ArenaMatches(ctx, loadout, this);
+        shop = new ArenaShop(ctx, matches);
+        ctx.handlers().bypass(new ShopBypass());
         // E5: Elo, anti-feed, titles, .rating
         rating = new ArenaRating(ctx);
         matches.rating = rating;
@@ -188,6 +192,14 @@ public final class ArenaModule implements GameModule {
         }
         remember(p);
         check(p, "login");
+        if (arenaMode && ArenaLoadout.thirdClass(p) && !p.isSubClassActive()) {
+            // repairs characters that changed class before the skill fix (spellbook skills were missing)
+            final int[] changed = ArenaLoadout.relearn(p, null);
+            if ((changed[0] + changed[1]) > 0) {
+                p.sendSkillList();
+                ctx.log().info("skills: " + p.getName() + " (class " + p.getPlayerClass().getId() + ") repaired at login: removed " + changed[0] + ", learned " + changed[1]);
+            }
+        }
         loadout.shots(p, true);
     }
 
@@ -324,7 +336,11 @@ public final class ArenaModule implements GameModule {
                     case "heal" -> loadout.heal(npc, player);
                     case "queue" -> matches.join(player);
                     case "leave" -> matches.leave(player);
-                    case "party" -> matches.joinParty(player);
+                    case "party" -> partyMenu(npc, player);
+                    case "partyjoin" -> matches.joinParty(player);
+                    case "allies" -> matches.joinAllies(player, Integer.parseInt(a[2]), false);
+                    case "alliesnow" -> matches.joinAllies(player, Integer.parseInt(a[2]), true);
+                    case "shop" -> shop.handle(player, "arenashop");
                     case "rating" -> rating.show(player, npc.getObjectId());
                     default -> loadout.main(npc, player);
                 }
@@ -348,8 +364,18 @@ public final class ArenaModule implements GameModule {
                 rating.show(player, 0);
             } else if (command.equalsIgnoreCase("leave")) {
                 matches.leave(player);
+            } else if (command.equalsIgnoreCase("shop")) {
+                if (arenaMode) {
+                    shop.handle(player, "arenashop");
+                }
             } else if (command.equalsIgnoreCase("party")) {
-                matches.joinParty(player);
+                // .party = the party as it is; .party N = a match of N with bot allies filling the team
+                final String n = params == null ? "" : params.trim();
+                if (n.matches("\\d")) {
+                    matches.joinAllies(player, Integer.parseInt(n), false);
+                } else {
+                    matches.joinParty(player);
+                }
             } else {
                 matches.join(player);
             }
@@ -358,7 +384,40 @@ public final class ArenaModule implements GameModule {
 
         @Override
         public String[] getCommandList() {
-            return new String[] { "1x1", "party", "leave", "rating" };
+            return new String[] { "1x1", "party", "leave", "rating", "shop" };
+        }
+    }
+
+    /** Party section of the Arena Manager: the party as it is, or a match of 2..9 with bot allies (queue or bots at once). */
+    private void partyMenu(org.l2jmobius.gameserver.entity.actor.Npc npc, Player p) {
+        final String bp = "bypass -h npc_" + npc.getObjectId() + "_arena ";
+        final StringBuilder sb = new StringBuilder("<html><title>Arena Manager</title><body><center><font color=\"LEVEL\">").append(ctx.i18n().get(p, "arena.menu.party.title")).append("</font></center><br>");
+        sb.append("<a action=\"").append(bp).append("partyjoin\">").append(ctx.i18n().get(p, "arena.menu.party.asIs")).append("</a><br><br>");
+        sb.append(ctx.i18n().get(p, "arena.menu.party.allies")).append("<br><table width=270>");
+        final int min = Math.max(2, ctx.config().getInt("PartyMinSize"));
+        final int max = ctx.config().getInt("PartyMaxSize");
+        for (int n = min; n <= max; n++) {
+            sb.append("<tr><td width=60>").append(n).append("x").append(n).append("</td><td width=105><a action=\"").append(bp).append("allies ").append(n).append("\">").append(ctx.i18n().get(p, "arena.menu.party.queue")).append("</a></td><td width=105><a action=\"").append(bp).append("alliesnow ").append(n).append("\">").append(ctx.i18n().get(p, "arena.menu.party.now")).append("</a></td></tr>");
+        }
+        sb.append("</table><br><font color=\"808080\">").append(ctx.i18n().get(p, "arena.menu.party.note")).append("</font><br><center><a action=\"").append(bp).append("main\">").append(ctx.i18n().get(p, "arena.shop.back")).append("</a></center></body></html>");
+        final NpcHtmlMessage msg = new NpcHtmlMessage(npc.getObjectId());
+        msg.setHtml(sb.toString());
+        p.sendPacket(msg);
+    }
+
+    /** arenashop ...: the free shop, from the Arena Manager or .shop (no NPC needed), lobby only. */
+    private final class ShopBypass implements IBypassHandler {
+        @Override
+        public boolean onCommand(String command, Player player, Creature origin) {
+            if (arenaMode && (shop != null)) {
+                shop.handle(player, command);
+            }
+            return true;
+        }
+
+        @Override
+        public String[] getCommandList() {
+            return new String[] { "arenashop" };
         }
     }
 
@@ -406,12 +465,17 @@ public final class ArenaModule implements GameModule {
                 if (party) {
                     args.remove(0);
                 }
+                // //arena bot party [size] ...: a size above the team gives bot allies
+                int size = 0;
+                if (party && !args.isEmpty() && args.get(0).matches("\\d")) {
+                    size = Integer.parseInt(args.remove(0));
+                }
                 final Player who = !args.isEmpty() ? World.getPlayer(args.get(0)) : player;
                 if ((who == null) || !matches.ready(who)) {
-                    player.sendMessage("Arena: usage //arena bot [party] [name] [map]; maps " + matches.mapIds() + "; the player must be in the lobby with a 3rd profession and an arena weapon, not in a match");
+                    player.sendMessage("Arena: usage //arena bot [party [size]] [name] [map]; maps " + matches.mapIds() + "; the player must be in the lobby with a 3rd profession and an arena weapon, not in a match");
                     return true;
                 }
-                final String why = matches.startBotMatch(who, party, "//arena bot", map);
+                final String why = party && (size > matches.teamSize(who)) ? matches.startFilled(who, null, size, "//arena bot", map) : matches.startBotMatch(who, party, "//arena bot", map);
                 player.sendMessage(why == null ? "Arena: bots for " + who.getName() + " are coming" + (map == null ? "" : " (map " + map + ")") : "Arena: " + why);
                 return true;
             }
