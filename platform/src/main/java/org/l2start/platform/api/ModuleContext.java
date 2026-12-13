@@ -117,4 +117,13 @@ public interface ModuleContext {
     default void onSchemeBufferBuff(SchemeBufferBuffListener listener) {
         throw new UnsupportedOperationException("onSchemeBufferBuff needs platform API 1.13");
     }
+
+    /**
+     * Since API 1.14. Keep only module spawns: the stock {@code data/spawns} folder is not loaded (hook P12-SPAWNS-STOCK-OFF),
+     * the {@code data/spawns} of active modules still are. Call in {@code onEnable} (spawns load after it). Removed when the
+     * module is disabled (takes effect on the next spawn reload or restart).
+     */
+    default void disableStockSpawns() {
+        throw new UnsupportedOperationException("disableStockSpawns needs platform API 1.14");
+    }
 }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<list enabled="true" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../data/xsd/spawns.xsd">
+	<!-- Lobby of the Arena server: west peace zone of the Aden Coliseum (colosseum_peace1). -->
+	<!-- Placeholder: registration for 1x1 / party matches comes in stage E2. Point = stock TvT buffer spot. -->
+	<spawn name="arena_lobby">
+		<npc id="95100" x="147450" y="46913" z="-3400" heading="49000" respawnDelay="60" /> <!-- Arena Manager -->
+	</spawn>
+</list>

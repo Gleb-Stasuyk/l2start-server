@@ -107,7 +107,9 @@ public class SpawnData implements IXmlReader
 			SpawnGroupTaskManager.getInstance().clear();
 			
 			LOGGER.info(getClass().getSimpleName() + ": Initializing spawns...");
+			if (org.l2start.platform.hooks.CoreHooks.stockSpawns()) // [HOOK:P12-SPAWNS-STOCK-OFF] a module may keep only its own spawns
 			parseDatapackDirectory("data/spawns", true);
+			if (org.l2start.platform.hooks.CoreHooks.stockSpawns()) // [HOOK:P12-SPAWNS-STOCK-OFF]
 			checkMissingFiles(new File(".", "data/spawns"));
 			for (File dir : org.l2start.platform.hooks.CoreHooks.dataDirs("spawns", null)) parseDirectory(dir, true); // [HOOK:P1-DATA-SPAWN]
 			for (SpawnGroup group : SpawnGroupTable.getInstance().getGroups())

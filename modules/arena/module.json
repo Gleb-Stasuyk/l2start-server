@@ -1,0 +1,22 @@
+{
+  "id": "arena",
+  "name": "Arena",
+  "description": "PvP arena server (docs/ARENA_PLAN.md). Stage E1: closed world around the Aden Coliseum: stock world spawns off (hook P12-SPAWNS-STOCK-OFF, API 1.14), lobby in the Coliseum peace zone with the Arena Manager NPC, players outside the allowed zones (login, any teleport incl. unstuck / to village / scrolls, periodic check) go back to the lobby. Enabled only on the Arena server (docker/overrides/arena).",
+  "version": "0.1.0",
+  "kind": "jar",
+  "platform": "^1.14",
+  "entrypoint": "org.l2start.modules.arena.ArenaModule",
+  "defaultEnabled": { "solo": false, "online": false },
+  "data": { "npcs": "data/npcs", "spawns": "data/spawns", "html": "data/html" },
+  "reserves": { "npcs": [[95100, 95199]], "multisell": [[95100, 95199]], "buylists": [[95100, 95199]] },
+  "migrations": "sql",
+  "config": {
+    "ArenaMode": { "type": "bool", "default": true, "reloadable": true, "description": "true = closed world rules of the arena are active (return to the lobby). false = the module is loaded but does nothing (stock spawns come back after a restart)." },
+    "StockSpawns": { "type": "bool", "default": false, "description": "false = the stock data/spawns folder is not loaded (no monsters, gatekeepers, shops in the world), only module spawns. Read at start." },
+    "Lobby": { "type": "string", "default": "147447,46722,-3416,49152", "reloadable": true, "description": "Lobby point x,y,z[,heading]: new characters appear here (Custom/StartingLocation.ini of the arena profile has the same point) and players outside the allowed zones are sent here. Default: west peace zone of the Aden Coliseum (colosseum_peace1)." },
+    "AllowedZones": { "type": "list", "default": "colosseum_peace1,colosseum_peace2,colosseum_battle1,colosseum_battle2,colosseum_battle3", "reloadable": true, "description": "Zone names (data/zones) where a player may stay. Anywhere else = back to the lobby." },
+    "FallbackRadius": { "type": "int", "default": 1500, "min": 100, "max": 20000, "reloadable": true, "description": "Only when none of AllowedZones exists: allowed area = this radius around the lobby point." },
+    "CheckPeriod": { "type": "duration", "default": "5s", "min": "1s", "max": "5m", "reloadable": false, "description": "How often players are checked against the allowed zones (walking out, anything the teleport listener does not see)." },
+    "GmFree": { "type": "bool", "default": true, "reloadable": true, "description": "GMs may go anywhere (not returned to the lobby)." }
+  }
+}

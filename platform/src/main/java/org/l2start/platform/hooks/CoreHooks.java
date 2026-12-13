@@ -292,4 +292,22 @@ public final class CoreHooks {
             LOGGER.log(Level.WARNING, "Platform: scheme buffer buff listener failed", t);
         }
     }
+
+    /**
+     * [HOOK:P12-SPAWNS-STOCK-OFF] SpawnData.load(), guard prefix of the stock {@code data/spawns} parse and its missing-files check.
+     * False only while an active module asked for its own spawns only ({@code ctx.disableStockSpawns()}, API 1.14); module spawns
+     * (hook P1-DATA-SPAWN) always load. Any platform error: stock spawns.
+     */
+    public static boolean stockSpawns() {
+        try {
+            final boolean stock = SpawnHooks.stockSpawns();
+            if (!stock) {
+                LOGGER.info("Platform: stock data/spawns skipped, module spawns only (requested by " + SpawnHooks.owners() + ")");
+            }
+            return stock;
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: stock spawns check failed, loading stock spawns", t);
+            return true;
+        }
+    }
 }

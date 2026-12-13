@@ -44,3 +44,25 @@
 - Бэкап (`backup-db.bat`) пока только БД `l2start`: в Э0 `l2arena` пустая.
 - Heap 1280m при `mem_limit` 2g не проверялся на реальном запуске: пока спавны мира не отключены (Э1), возможен OOM kill; тогда
   `L2S_ARENA_MEM=3g` и `L2S_ARENA_XMX=2g` в `docker/.env`.
+- Проверено у Глеба (Windows, Docker Desktop): «Registered on login as Server 3: Kain», контейнер 1.536 из 2 GiB.
+
+## Э1. Сделано
+
+- Хук `P12-SPAWNS-STOCK-OFF` (`SpawnData.load()`, только добавленные строки-guard), API платформы **1.14.0**: `ctx.disableStockSpawns()`.
+  Без модуля, который его вызвал, стоковые спавны грузятся как раньше (Sieghardt не меняется).
+- Модуль `modules/arena` (`defaultEnabled` выключен везде): лобби в `colosseum_peace1` с Arena Manager (NPC 95100, заглушка),
+  возврат в лобби при входе, после любого телепорта (в т.ч. `/unstuck` и «в деревню») и проверкой раз в 5 с; `//arena`;
+  таблица `mod_arena_player` (V001); id 95100–95199 в `docs/ID_RANGES.md`; `MODULE.md`; тесты.
+- Профиль `docker/overrides/arena/game/config`: `Player.ini` (StartingLevel 80, AutoLearnSkills, без туториала, DeathPenaltyChance 0,
+  Delevel False), `Rates.ini` (XP/SP 0, и в группе), `Custom/StartingLocation.ini` (появление в лобби), `modules.local.ini`
+  (`arena = on`; выключены bots-*, economy-market, town-buffer, rates-floating, world-info, stock-npcs, starter-kit, ch-buff-duration,
+  return-skill), `modules/arena.ini`.
+- Память: `L2S_ARENA_MEM=1536m`, `L2S_ARENA_XMX=896m` (был 2g/1280m). Если OOM — вернуть 2g/1280m в `docker/.env`.
+- Ошибка `stock-npcs.xml Line=2: cvc-elt.1.a` (была и на Sieghardt, безвредная: файл всё равно грузился): `xsi:noNamespaceSchemaLocation`
+  в данных двух модулей указывал на путь, которого нет в развёрнутом сервере. У `stock-npcs.xml` и `return-skill` (`2099-return.xml`) путь вёл в `core/dist/game/...`; теперь они, как остальные, ссылаются на
+  `../../../../data/xsd/*.xsd` (`/opt/l2/game/data/xsd`); тест `ArenaDataTest` проверяет это для всех модулей.
+
+Отличия от плана:
+- `Development.ini NoSpawns` не используется: он выключил бы и спавны модулей (лобби). Вместо него хук P12.
+- Рейд-боссы, скрипты и менеджеры (замки, Олимпиада, Seven Signs) спавнят своё отдельно, хук их не трогает; игроки до них не дойдут
+  (возврат в лобби). Если понадобится — отдельный хук позже.

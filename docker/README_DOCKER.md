@@ -102,7 +102,7 @@ Docker Desktop сейчас ~3,8 ГБ. Профиль `solo` держит игр
 | server id | 2 (стоковый `core/dist/game/config/hexid.txt`) | 3 (`L2S_ARENA_SERVER_ID`, entrypoint пишет `hexid.txt`) |
 | порт клиента | 7777 | 7778 (`L2S_ARENA_PORT`, entrypoint пишет `GameserverPort`) |
 | БД | `l2start` (+ аккаунты логина) | `l2arena` в том же MariaDB (создаёт `l2s-db-init-arena`); аккаунты остаются в `l2start` |
-| RAM | `mem_limit` 4–5g, heap 2–3.5g | `mem_limit` 2g, heap 256m..1280m (`L2S_ARENA_MEM/XMS/XMX`) |
+| RAM | `mem_limit` 4–5g, heap 2–3.5g | `mem_limit` 1536m, heap 256m..896m (`L2S_ARENA_MEM/XMS/XMX`; Э1: без мировых спавнов) |
 | оверрайды | `overrides/<solo\|online>/` | `overrides/arena/` (`Server.ini`: `ServerListType = Event`, `AcceptAlternateID = False`) |
 | платформа | `L2_PROFILE` = профиль стека | всегда `online` (`L2S_ARENA_PLATFORM_PROFILE`) |
 | логи | том `l2s-game-logs` | том `l2s-game-arena-logs` |
