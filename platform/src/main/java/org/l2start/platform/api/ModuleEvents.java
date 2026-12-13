@@ -20,4 +20,12 @@ public interface ModuleEvents {
     <T extends IBaseEvent> void onNpc(int npcId, EventType type, Consumer<T> callback);
 
     <T extends IBaseEvent> void on(ListenersContainer container, EventType type, Consumer<T> callback);
+
+    /**
+     * Since API 1.15. Veto listener for player events whose stock dispatch accepts a {@code TerminateReturn}
+     * (e.g. {@code ON_CREATURE_SKILL_USE}): {@code veto} returns true = the action is cancelled. Any error = not cancelled.
+     */
+    default <T extends IBaseEvent> void vetoPlayers(EventType type, java.util.function.Predicate<T> veto) {
+        throw new UnsupportedOperationException("vetoPlayers needs platform API 1.15");
+    }
 }

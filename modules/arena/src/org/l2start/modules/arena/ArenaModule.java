@@ -9,12 +9,15 @@ import org.l2jmobius.gameserver.entity.actor.Creature;
 import org.l2jmobius.gameserver.entity.actor.Player;
 import org.l2jmobius.gameserver.entity.zone.ZoneType;
 import org.l2jmobius.gameserver.handler.IAdminCommandHandler;
+import org.l2jmobius.gameserver.handler.IBypassHandler;
+import org.l2jmobius.gameserver.mechanics.effects.EffectType;
+import org.l2jmobius.gameserver.mechanics.events.holders.actor.creature.OnCreatureSkillUse;
+import org.l2jmobius.gameserver.entity.item.instance.Item;
 import org.l2jmobius.gameserver.managers.ZoneManager;
 import org.l2jmobius.gameserver.mechanics.events.EventType;
 import org.l2jmobius.gameserver.mechanics.events.holders.actor.creature.OnCreatureTeleported;
 import org.l2jmobius.gameserver.mechanics.events.holders.actor.npc.OnNpcFirstTalk;
 import org.l2jmobius.gameserver.mechanics.events.holders.actor.player.OnPlayerLogin;
-import org.l2jmobius.gameserver.network.serverpackets.NpcHtmlMessage;
 import org.l2start.platform.api.GameModule;
 import org.l2start.platform.api.ModuleContext;
 
@@ -34,6 +37,9 @@ public final class ArenaModule implements GameModule {
     private volatile List<String> zoneNames = List.of();
     private volatile List<ZoneType> zones = List.of();
     private volatile int fallbackRadius;
+    private volatile boolean blockPotions;
+    private volatile boolean blockSummons;
+    private ArenaLoadout loadout;
 
     @Override
     public void onEnable(ModuleContext context) {
@@ -45,7 +51,13 @@ public final class ArenaModule implements GameModule {
         }
         ctx.events().<OnPlayerLogin> onPlayers(EventType.ON_PLAYER_LOGIN, e -> onLogin(e.getPlayer()));
         ctx.events().<OnCreatureTeleported> onPlayers(EventType.ON_CREATURE_TELEPORTED, e -> onTeleported(e.getCreature()));
-        ctx.events().<OnNpcFirstTalk> onNpc(MANAGER_NPC_ID, EventType.ON_NPC_FIRST_TALK, e -> managerPage(e.getNpc().getObjectId(), e.getPlayer()));
+        loadout = new ArenaLoadout(ctx);
+        ctx.events().<OnNpcFirstTalk> onNpc(MANAGER_NPC_ID, EventType.ON_NPC_FIRST_TALK, e -> loadout.main(e.getNpc(), e.getPlayer()));
+        ctx.handlers().bypass(new ManagerBypass());
+        // E2: arena items stay with their owner; no potions outside the lobby; no summons/pets in battle zones.
+        ctx.lockItems(item -> arenaMode && ArenaLoadout.ISSUED.contains(item.getId()));
+        ctx.onItemUse(this::allowItem);
+        ctx.events().<OnCreatureSkillUse> vetoPlayers(EventType.ON_CREATURE_SKILL_USE, e -> vetoSkill(e.getCaster(), e.getSkill()));
         ctx.handlers().admin(new AdminArena());
         ctx.log().info("enabled: arenaMode=" + arenaMode + ", lobby=" + lobby + ", zones=" + zoneNames);
     }
@@ -69,6 +81,8 @@ public final class ArenaModule implements GameModule {
         lobby = ArenaRules.parsePoint(ctx.config().getString("Lobby"));
         zoneNames = ArenaRules.zoneNames(ctx.config().getList("AllowedZones"));
         fallbackRadius = ctx.config().getInt("FallbackRadius");
+        blockPotions = ctx.config().getBoolean("BlockPotions");
+        blockSummons = ctx.config().getBoolean("BlockSummons");
     }
 
     private void resolveZones() {
@@ -108,6 +122,7 @@ public final class ArenaModule implements GameModule {
         }
         remember(p);
         check(p, "login");
+        loadout.shots(p, true);
     }
 
     private void onTeleported(Creature c) {
@@ -123,6 +138,11 @@ public final class ArenaModule implements GameModule {
         for (Player p : World.getPlayers()) {
             if (p.isOnline() && !p.isTeleporting()) {
                 check(p, "outside");
+                loadout.shots(p, false);
+                if (blockSummons && p.hasSummon() && !ArenaLoadout.inLobby(p) && !(p.isGM() && gmFree)) {
+                    p.getSummon().unSummon(p);
+                    p.sendMessage(ctx.i18n().get(p, "arena.noSummon"));
+                }
             }
         }
     }
@@ -160,10 +180,69 @@ public final class ArenaModule implements GameModule {
         });
     }
 
-    private void managerPage(int objectId, Player player) {
-        final NpcHtmlMessage msg = new NpcHtmlMessage(objectId);
-        msg.setFile(player, ctx.resources().html(MANAGER_NPC_ID + ".htm"));
-        player.sendPacket(msg);
+    private boolean free(Player p) {
+        return !arenaMode || (p.isGM() && gmFree);
+    }
+
+    /** P13-ITEM-USE: potions only in the lobby; pet collars never outside it. */
+    private boolean allowItem(Player p, Item item) {
+        if (free(p) || ArenaLoadout.inLobby(p)) {
+            return true;
+        }
+        if (blockPotions && (item.isPotion() || item.isElixir())) {
+            p.sendMessage(ctx.i18n().get(p, "arena.noPotion"));
+            return false;
+        }
+        if (blockSummons && (item.getEtcItem() != null) && "SummonItems".equals(item.getEtcItem().getHandlerName())) {
+            p.sendMessage(ctx.i18n().get(p, "arena.noSummon"));
+            return false;
+        }
+        return true;
+    }
+
+    /** ON_CREATURE_SKILL_USE veto: no servitor/pet summoning outside the lobby (BlockSummons; E4 may relax it for parties). */
+    private boolean vetoSkill(Creature caster, org.l2jmobius.gameserver.mechanics.skill.Skill skill) {
+        if (!blockSummons || (caster == null) || !caster.isPlayer() || (skill == null)) {
+            return false;
+        }
+        final Player p = caster.asPlayer();
+        if (free(p) || ArenaLoadout.inLobby(p) || !skill.hasEffectType(EffectType.SUMMON, EffectType.SUMMON_PET)) {
+            return false;
+        }
+        p.sendMessage(ctx.i18n().get(p, "arena.noSummon"));
+        return true;
+    }
+
+    /** npc_<id>_arena main|classes|class <id>|kits|kit <n>|buff <PROFILE>|heal */
+    private final class ManagerBypass implements IBypassHandler {
+        @Override
+        public boolean onCommand(String command, Player player, Creature origin) {
+            if ((origin == null) || !origin.isNpc() || (origin.asNpc().getId() != MANAGER_NPC_ID)) {
+                return false;
+            }
+            final org.l2jmobius.gameserver.entity.actor.Npc npc = origin.asNpc();
+            final String[] a = command.trim().split("\\s+");
+            final String what = a.length > 1 ? a[1] : "main";
+            try {
+                switch (what) {
+                    case "classes" -> loadout.classes(npc, player);
+                    case "class" -> loadout.changeClass(npc, player, Integer.parseInt(a[2]));
+                    case "kits" -> loadout.kits(npc, player);
+                    case "kit" -> loadout.giveKit(npc, player, Integer.parseInt(a[2]));
+                    case "buff" -> loadout.buffs(npc, player, a[2]);
+                    case "heal" -> loadout.heal(npc, player);
+                    default -> loadout.main(npc, player);
+                }
+            } catch (ArrayIndexOutOfBoundsException | NumberFormatException e) {
+                loadout.main(npc, player);
+            }
+            return true;
+        }
+
+        @Override
+        public String[] getCommandList() {
+            return new String[] { "arena" };
+        }
     }
 
     /** //arena: state of the closed world; //arena lobby: go to the lobby. */

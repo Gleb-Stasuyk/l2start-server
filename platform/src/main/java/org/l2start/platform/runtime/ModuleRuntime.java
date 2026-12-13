@@ -152,6 +152,28 @@ public final class ModuleRuntime implements ModuleContext {
     }
 
     @Override
+    public void onItemUse(org.l2start.platform.api.ItemUseFilter filter) {
+        java.util.Objects.requireNonNull(filter, "filter");
+        final org.l2start.platform.api.ItemUseFilter guarded = (player, item) -> {
+            final Boolean r = guard.call("item use", () -> filter.allow(player, item), Boolean.TRUE);
+            return (r == null) || r;
+        };
+        org.l2start.platform.hooks.ItemHooks.addFilter(entry.id(), guarded);
+        ownership.add("itemUse", entry.id(), () -> org.l2start.platform.hooks.ItemHooks.removeFilter(entry.id(), guarded));
+    }
+
+    @Override
+    public void lockItems(org.l2start.platform.api.ItemLock lock) {
+        java.util.Objects.requireNonNull(lock, "lock");
+        final org.l2start.platform.api.ItemLock guarded = item -> {
+            final Boolean r = guard.call("item lock", () -> lock.locked(item), Boolean.FALSE);
+            return (r != null) && r;
+        };
+        org.l2start.platform.hooks.ItemHooks.addLock(entry.id(), guarded);
+        ownership.add("itemLock", entry.id(), () -> org.l2start.platform.hooks.ItemHooks.removeLock(entry.id(), guarded));
+    }
+
+    @Override
     public void disableStockSpawns() {
         org.l2start.platform.hooks.SpawnHooks.stockOff(entry.id());
         ownership.add("stockSpawnsOff", entry.id(), () -> org.l2start.platform.hooks.SpawnHooks.remove(entry.id()));
@@ -288,6 +310,20 @@ public final class ModuleRuntime implements ModuleContext {
             final ConsumerEventListener listener = new ConsumerEventListener(container, type, guarded, ModuleRuntime.this);
             container.addListener(listener);
             ownership.add("listener", type.name(), () -> container.removeListener(listener));
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public <T extends IBaseEvent> void vetoPlayers(EventType type, java.util.function.Predicate<T> veto) {
+            java.util.Objects.requireNonNull(veto, "veto");
+            final ListenersContainer container = Containers.Players();
+            final java.util.function.Function<IBaseEvent, org.l2jmobius.gameserver.mechanics.events.returns.TerminateReturn> fn = e -> {
+                final Boolean stop = guard.call("veto " + type.name(), () -> veto.test((T) e), Boolean.FALSE);
+                return ((stop != null) && stop) ? new org.l2jmobius.gameserver.mechanics.events.returns.TerminateReturn(true, true, true) : null;
+            };
+            final org.l2jmobius.gameserver.mechanics.events.listeners.FunctionEventListener listener = new org.l2jmobius.gameserver.mechanics.events.listeners.FunctionEventListener(container, type, fn, ModuleRuntime.this);
+            container.addListener(listener);
+            ownership.add("veto", type.name(), () -> container.removeListener(listener));
         }
     }
 

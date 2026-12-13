@@ -126,4 +126,20 @@ public interface ModuleContext {
     default void disableStockSpawns() {
         throw new UnsupportedOperationException("disableStockSpawns needs platform API 1.14");
     }
+
+    /**
+     * Since API 1.15. Filter of item use (hook P13-ITEM-USE): called before the stock handler of every non-equipment item a
+     * player uses; false = not used, not consumed. Removed when the module is disabled.
+     */
+    default void onItemUse(ItemUseFilter filter) {
+        throw new UnsupportedOperationException("onItemUse needs platform API 1.15");
+    }
+
+    /**
+     * Since API 1.15. Item lock (hook P13-ITEM-LOCK): items for which {@code lock} returns true cannot be dropped, traded, sold or
+     * deposited (private store, warehouse, freight, death drop). Removed when the module is disabled.
+     */
+    default void lockItems(ItemLock lock) {
+        throw new UnsupportedOperationException("lockItems needs platform API 1.15");
+    }
 }

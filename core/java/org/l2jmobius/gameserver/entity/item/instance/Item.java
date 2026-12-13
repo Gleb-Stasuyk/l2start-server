@@ -746,6 +746,8 @@ public class Item extends WorldObject
 	 */
 	public boolean isDropable()
 	{
+		if (org.l2start.platform.hooks.CoreHooks.itemLocked(this)) // [HOOK:P13-ITEM-LOCK] a module may lock its items
+		return false; // [HOOK:P13-ITEM-LOCK]
 		if (!_itemTemplate.isDropable())
 		{
 			return false;
@@ -789,6 +791,8 @@ public class Item extends WorldObject
 	 */
 	public boolean isTradeable()
 	{
+		if (org.l2start.platform.hooks.CoreHooks.itemLocked(this)) // [HOOK:P13-ITEM-LOCK] a module may lock its items
+		return false; // [HOOK:P13-ITEM-LOCK]
 		if (!_itemTemplate.isTradeable())
 		{
 			return false;
@@ -813,6 +817,8 @@ public class Item extends WorldObject
 	 */
 	public boolean isSellable()
 	{
+		if (org.l2start.platform.hooks.CoreHooks.itemLocked(this)) // [HOOK:P13-ITEM-LOCK] a module may lock its items
+		return false; // [HOOK:P13-ITEM-LOCK]
 		if (!_itemTemplate.isSellable())
 		{
 			return false;
@@ -837,6 +843,8 @@ public class Item extends WorldObject
 	 */
 	public boolean isDepositable(boolean isPrivateWareHouse)
 	{
+		if (org.l2start.platform.hooks.CoreHooks.itemLocked(this)) // [HOOK:P13-ITEM-LOCK] a module may lock its items
+		return false; // [HOOK:P13-ITEM-LOCK]
 		if (!_itemTemplate.isDepositable() || isEquipped())
 		{
 			return false;
