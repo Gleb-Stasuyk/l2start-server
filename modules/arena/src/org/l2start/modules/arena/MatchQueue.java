@@ -34,6 +34,11 @@ public final class MatchQueue {
         return joined.size();
     }
 
+    /** Ids in queue order (snapshot). */
+    public synchronized List<Integer> ids() {
+        return new ArrayList<>(joined.keySet());
+    }
+
     /** Join time in ms, or -1. */
     public synchronized long joinedAt(int id) {
         final Long t = joined.get(id);

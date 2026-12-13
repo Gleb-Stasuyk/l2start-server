@@ -176,7 +176,7 @@ final class ArenaRating {
      * Applies Elo to both sides (team average for party), unless anti-feed says the match is unrated; logs and stores everything.
      * @param winner 0, 1 or MatchScore.TIE
      */
-    synchronized void onMatchEnd(boolean party, int[][] ids, String[] labels, List<List<Elo.Identity>> ident, int winner, int winsA, int winsB, boolean forfeit, long durationMs, double[] damage) {
+    synchronized void onMatchEnd(boolean bot, boolean party, int[][] ids, String[] labels, List<List<Elo.Identity>> ident, int winner, int winsA, int winsB, boolean forfeit, long durationMs, double[] damage) {
         final LocalDate today = LocalDate.now();
         if (!today.equals(day)) {
             day = today;
@@ -185,12 +185,13 @@ final class ArenaRating {
         final String key = (party ? "P:" : "S:") + Elo.pairKey(ident.get(0), ident.get(1));
         final int pairCount = pairsToday.getOrDefault(key, 0);
         final Elo.FeedRules rules = new Elo.FeedRules(ctx.config().getBoolean("AntiFeedSameIp"), ctx.config().getBoolean("AntiFeedSameHwid"), ctx.config().getInt("AntiFeedPairPerDay"), ctx.config().getInt("AntiFeedMinSeconds"), ctx.config().getInt("AntiFeedMinDamage"));
-        final String reason = Elo.feedReason(rules, ident.get(0), ident.get(1), pairCount, durationMs, damage);
+        // E6: a match against bots is never rated; the bot side never gets ratings, games, titles or a place in the top
+        final String reason = bot ? "bot" : Elo.feedReason(rules, ident.get(0), ident.get(1), pairCount, durationMs, damage);
         final double[] avg = new double[2];
         for (int s = 0; s < 2; s++) {
             final int[] r = new int[ids[s].length];
             for (int i = 0; i < r.length; i++) {
-                r[i] = rating(ids[s][i], party);
+                r[i] = bot && (s == 1) ? 0 : rating(ids[s][i], party);
             }
             avg[s] = Elo.average(r);
         }
@@ -213,6 +214,9 @@ final class ArenaRating {
         for (int s = 0; s < 2; s++) {
             after[s] = new int[ids[s].length];
             for (int i = 0; i < ids[s].length; i++) {
+                if (bot) {
+                    continue; // no rating, no games
+                }
                 final Rec r = rec(ids[s][i]);
                 if (party) {
                     r.rp = Math.max(0, r.rp + delta[s]);
@@ -230,7 +234,7 @@ final class ArenaRating {
         final long now = System.currentTimeMillis();
         ctx.scheduler().schedule("rating-store", Duration.ZERO, () -> {
             final String col = party ? "party" : "1x1";
-            for (int s = 0; s < 2; s++) {
+            for (int s = 0; s < (bot ? 0 : 2); s++) {
                 for (int i = 0; i < ids[s].length; i++) {
                     try {
                         ctx.db().update("UPDATE " + pt + " SET rating_" + col + " = ?, games_" + col + " = games_" + col + " + 1 WHERE char_id = ?", after[s][i], ids[s][i]);
@@ -240,8 +244,8 @@ final class ArenaRating {
                 }
             }
             try {
-                ctx.db().update("INSERT INTO " + mt + " (mode, finished_at, duration_ms, team_a, team_b, wins_a, wins_b, winner, forfeit, rated, reason, rating_a, rating_b, delta_a, delta_b) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    kind, now, durationMs, csv(ids[0]), csv(ids[1]), winsA, winsB, winner == MatchScore.TIE ? -1 : winner, forfeit ? 1 : 0, reason == null ? 1 : 0, reason, (int) Math.round(avg[0]), (int) Math.round(avg[1]), delta[0], delta[1]);
+                ctx.db().update("INSERT INTO " + mt + " (mode, finished_at, duration_ms, team_a, team_b, wins_a, wins_b, winner, forfeit, rated, reason, rating_a, rating_b, delta_a, delta_b, bot) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    kind, now, durationMs, csv(ids[0]), csv(ids[1]), winsA, winsB, winner == MatchScore.TIE ? -1 : winner, forfeit ? 1 : 0, reason == null ? 1 : 0, reason, (int) Math.round(avg[0]), (int) Math.round(avg[1]), delta[0], delta[1], bot ? 1 : 0);
             } catch (Exception e) {
                 ctx.log().warn("match row not stored: " + e.getMessage());
             }

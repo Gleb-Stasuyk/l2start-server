@@ -59,6 +59,11 @@ final class ArenaMatches {
         final long fightFrom;
         final double[] damage = new double[2];
         final List<List<Elo.Identity>> ident;
+        /** E6: a match against bots (never rated); bot object ids; when the current round's fight began; hesitation per bot. */
+        boolean bot;
+        final Set<Integer> bots = ConcurrentHashMap.newKeySet();
+        long roundStart;
+        final Map<Integer, Long> hesitate = new ConcurrentHashMap<>();
 
         Match(Mode mode, List<Player> a, List<Player> b, int bestOf, long now, int foundSeconds) {
             this.mode = mode;
@@ -114,6 +119,11 @@ final class ArenaMatches {
     final MatchQueue queue = new MatchQueue();
     /** E5 ratings (set by the module right after construction). */
     ArenaRating rating;
+    /** E6 bot opponents; null when bots-core is off. */
+    volatile BotSupply bots;
+    /** E6: queue entries (player or party leader ids) whose bot opponents are being logged in. */
+    private final Set<Integer> botFilling = ConcurrentHashMap.newKeySet();
+    private final java.util.Random rnd = new java.util.Random();
     /** One FIFO per party size: a party of N meets only a party of N. */
     private final Map<Integer, MatchQueue> partyQueues = new ConcurrentHashMap<>();
     private final Map<Integer, QueuedParty> queuedParties = new ConcurrentHashMap<>();
@@ -455,6 +465,9 @@ final class ArenaMatches {
         for (Match m : matches) {
             try {
                 step(m, now);
+                if (m.bot) {
+                    markBots(m, now);
+                }
             } catch (RuntimeException e) {
                 ctx.log().warn("match " + m.label(0) + " vs " + m.label(1) + " failed, ending it", e);
                 release(m);
@@ -487,11 +500,22 @@ final class ArenaMatches {
                 create(Mode.PARTY, a, b);
             }
         }
+        fillWithBots(now, max);
     }
 
     private void create(Mode mode, List<Player> a, List<Player> b) {
+        create(mode, a, b, false);
+    }
+
+    private Match create(Mode mode, List<Player> a, List<Player> b, boolean botSide) {
         final int found = ctx.config().getInt("FoundSeconds");
         final Match m = new Match(mode, a, b, ctx.config().getInt("Rounds"), System.currentTimeMillis(), found);
+        if (botSide) {
+            m.bot = true;
+            for (Player p : b) {
+                m.bots.add(p.getObjectId());
+            }
+        }
         for (int s = 0; s < 2; s++) {
             for (int id : m.ids[s]) {
                 byPlayer.put(id, m);
@@ -505,6 +529,7 @@ final class ArenaMatches {
         }
         screen(m, ctx.i18n().get(a.get(0), "arena.screen.found"));
         ctx.log().info((mode == Mode.PARTY ? "party" : "1x1") + " match found: " + m.label(0) + " vs " + m.label(1) + " (running " + matches.size() + ")");
+        return m;
     }
 
     private void step(Match m, long now) {
@@ -513,7 +538,8 @@ final class ArenaMatches {
                 for (int s = 0; s < 2; s++) {
                     for (int i = 0; i < m.ids[s].length; i++) {
                         final Player p = World.getPlayer(m.ids[s][i]);
-                        if ((p == null) || !p.isOnline() || p.isDead() || !ArenaLoadout.inLobby(p)) {
+                        final boolean botOk = (p != null) && m.bots.contains(p.getObjectId()) && p.isOnline();
+                        if (!botOk && ((p == null) || !p.isOnline() || p.isDead() || !ArenaLoadout.inLobby(p))) {
                             cancel(m, s, p == null ? "?" : p.getName());
                             return;
                         }
@@ -618,7 +644,9 @@ final class ArenaMatches {
                 if ((p != null) && p.hasSummon()) {
                     p.getSummon().unSummon(p);
                 }
-                if ((p != null) && sendToLobby && p.isOnline()) {
+                if ((p != null) && m.bots.contains(objectId)) {
+                    dropBot(p);
+                } else if ((p != null) && sendToLobby && p.isOnline()) {
                     if (p.isDead()) {
                         p.doRevive();
                     }
@@ -674,7 +702,14 @@ final class ArenaMatches {
         for (int s = 0; s < 2; s++) {
             for (int id : m.ids[s]) {
                 byPlayer.remove(id);
+                if (m.bots.contains(id)) {
+                    dropBot(World.getPlayer(id));
+                }
             }
+        }
+        if (m.bot) {
+            ctx.log().info("bot match cancelled before start: " + who + " is not ready");
+            return;
         }
         if (m.mode == Mode.SOLO) {
             final Player other = World.getPlayer(m.ids[1 - missingSide][0]);
@@ -742,6 +777,8 @@ final class ArenaMatches {
             p.setInvul(false);
         }
         m.phase = Phase.FIGHT;
+        m.roundStart = now;
+        m.hesitate.clear();
         m.lastAnnounced = -1;
         m.phaseEnds = now + (ctx.config().getInt("RoundSeconds") * 1000L);
         message(m, new SystemMessage(SystemMessageId.THE_MATCH_HAS_STARTED_FIGHT));
@@ -817,7 +854,7 @@ final class ArenaMatches {
         synchronized (m.damage) {
             dmg = m.damage.clone();
         }
-        rating.onMatchEnd(m.mode == Mode.PARTY, new int[][] { m.ids[0].clone(), m.ids[1].clone() }, new String[] { m.label(0), m.label(1) }, m.ident, winner, m.score.wins(0), m.score.wins(1), m.score.forfeited(), Math.max(0, System.currentTimeMillis() - m.fightFrom), dmg);
+        rating.onMatchEnd(m.bot, m.mode == Mode.PARTY, new int[][] { m.ids[0].clone(), m.ids[1].clone() }, new String[] { m.label(0), m.label(1) }, m.ident, winner, m.score.wins(0), m.score.wins(1), m.score.forfeited(), Math.max(0, System.currentTimeMillis() - m.fightFrom), dmg);
     }
 
     private void release(Match m) {
@@ -829,7 +866,9 @@ final class ArenaMatches {
                 }
                 byPlayer.remove(m.ids[s][i]);
                 final Player p = World.getPlayer(m.ids[s][i]);
-                if ((p != null) && p.isOnline()) {
+                if ((p != null) && m.bots.contains(p.getObjectId())) {
+                    dropBot(p); // bots never come to the lobby
+                } else if ((p != null) && p.isOnline()) {
                     if (p.hasSummon()) {
                         p.getSummon().unSummon(p);
                     }
@@ -865,9 +904,13 @@ final class ArenaMatches {
         final String table = ctx.db().table("player");
         final int[][] ids = { m.ids[0].clone(), m.ids[1].clone() };
         final Mode mode = m.mode;
+        final boolean vsBots = m.bot;
         ctx.scheduler().schedule("match-result", Duration.ZERO, () -> {
             for (int s = 0; s < 2; s++) {
-                final String col = column(mode, winner, s);
+                if (vsBots && (s == 1)) {
+                    continue; // the bot side: no counters
+                }
+                final String col = vsBots ? botColumn(winner, s) : column(mode, winner, s);
                 for (int id : ids[s]) {
                     try {
                         ctx.db().update("UPDATE " + table + " SET " + col + " = " + col + " + 1 WHERE char_id = ?", id);
@@ -902,8 +945,164 @@ final class ArenaMatches {
         return p == null ? ctx.i18n().get("ru", key, args) : ctx.i18n().get(p, key, args);
     }
 
+    // ---------- E6: bots ----------
+
+    /** Column of the separate bot counters (V005) for the live side: bot_wins / bot_losses / bot_draws. */
+    static String botColumn(int winner, int side) {
+        return winner == MatchScore.TIE ? "bot_draws" : (winner == side ? "bot_wins" : "bot_losses");
+    }
+
+    boolean isMatchBot(Player p) {
+        final Match m = p == null ? null : byPlayer.get(p.getObjectId());
+        return (m != null) && m.bots.contains(p.getObjectId());
+    }
+
+    /** Difficulty: a share of the bot's hits does no damage (BotMissPercent); the attacker may be the bot's summon. */
+    boolean botMiss(org.l2jmobius.gameserver.entity.actor.Creature attacker) {
+        final Player a = attacker == null ? null : attacker.asPlayer();
+        if ((a == null) || !isMatchBot(a)) {
+            return false;
+        }
+        final int miss = ctx.config().getInt("BotMissPercent");
+        return (miss > 0) && (rnd.nextInt(100) < miss);
+    }
+
+    private void dropBot(Player p) {
+        final BotSupply b = bots;
+        if ((p == null) || (b == null)) {
+            return;
+        }
+        if (p.hasSummon()) {
+            p.getSummon().unSummon(p);
+        }
+        b.despawn(p);
+    }
+
+    /** Tells every bot of the match whom it fights and whether it may act (reaction time, hesitation, countdown). */
+    private void markBots(Match m, long now) {
+        final BotSupply b = bots;
+        if (b == null) {
+            return;
+        }
+        final int reaction = ctx.config().getInt("BotReactionMs");
+        final int hesitatePct = ctx.config().getInt("BotHesitatePercent");
+        final int hesitateMs = ctx.config().getInt("BotHesitateMs");
+        for (int s = 0; s < 2; s++) {
+            final Set<Integer> enemies = new java.util.HashSet<>();
+            for (int i = 0; i < m.ids[1 - s].length; i++) {
+                if (!m.out[1 - s][i]) {
+                    enemies.add(m.ids[1 - s][i]);
+                }
+            }
+            for (Player p : m.active(s)) {
+                if (!m.bots.contains(p.getObjectId())) {
+                    continue;
+                }
+                final boolean fighting = m.phase == Phase.FIGHT;
+                long until = m.hesitate.getOrDefault(p.getObjectId(), 0L);
+                if (fighting && (now >= until) && (now >= (m.roundStart + reaction)) && (hesitatePct > 0) && (rnd.nextInt(100) < hesitatePct)) {
+                    until = now + hesitateMs;
+                    m.hesitate.put(p.getObjectId(), until);
+                }
+                b.mark(p, m.instanceId > 0 ? m.instanceId : p.getObjectId(), enemies, BotRules.acts(fighting, now, m.roundStart, reaction, until));
+            }
+        }
+    }
+
+    private List<Integer> botPool() {
+        return BotRules.pool(ctx.config().getString("BotClasses"), Loadouts.classes());
+    }
+
+    /** Fills queues that waited longer than BotFillSeconds with bot opponents. */
+    private void fillWithBots(long now, int max) {
+        final BotSupply b = bots;
+        if ((b == null) || (zone == null) || !ctx.config().getBoolean("BotsEnabled")) {
+            return;
+        }
+        final long wait = ctx.config().getInt("BotFillSeconds") * 1000L;
+        final int cap = ctx.config().getInt("BotMaxInWorld");
+        for (int id : queue.ids()) {
+            final long at = queue.joinedAt(id);
+            if ((at < 0) || ((now - at) < wait) || botFilling.contains(id) || ((matches.size() + botFilling.size()) >= max) || ((b.inWorld() + 1) > cap)) {
+                continue;
+            }
+            final Player p = World.getPlayer(id);
+            if (!ready(p)) {
+                continue;
+            }
+            startBotMatch(p, false, "queue " + ((now - at) / 1000) + "s");
+        }
+        for (Map.Entry<Integer, MatchQueue> e : partyQueues.entrySet()) {
+            for (int leader : e.getValue().ids()) {
+                final long at = e.getValue().joinedAt(leader);
+                if ((at < 0) || ((now - at) < wait) || botFilling.contains(leader) || ((matches.size() + botFilling.size()) >= max) || ((b.inWorld() + e.getKey()) > cap)) {
+                    continue;
+                }
+                if (partyValid(leader)) {
+                    startBotMatch(World.getPlayer(leader), true, "party queue " + ((now - at) / 1000) + "s");
+                }
+            }
+        }
+    }
+
+    /**
+     * Logs in bot opponents for the player (1x1) or his team (party) and starts the match when they are in. Also //arena bot.
+     * @return null when started, else why not
+     */
+    String startBotMatch(Player p, boolean party, String why) {
+        final BotSupply b = bots;
+        if (b == null) {
+            return "bots are off (bots-core not running)";
+        }
+        if ((p == null) || (zone == null)) {
+            return "no player or no match zone";
+        }
+        final List<Player> team = party ? teamOf(p) : List.of(p);
+        final int size = team.size();
+        final List<Integer> classes = party ? BotRules.team(size, botPool(), rnd) : BotRules.team(1, botPool(), rnd);
+        if (classes.size() != size) {
+            return "no classes for bots";
+        }
+        if (!botFilling.add(p.getObjectId())) {
+            return "bots for " + p.getName() + " are already coming";
+        }
+        final ArenaRules.Point at = ArenaRules.parsePoint(ctx.config().getString("StartB"));
+        ctx.log().info("bot fill: " + p.getName() + (party ? " (party of " + size + ")" : "") + " after " + why + ", classes " + classes);
+        b.spawn(classes, at.x(), at.y(), at.z(), ctx.config().getInt("BotLevel"), loadout::equipBot, list -> {
+            synchronized (this) {
+                botFilling.remove(p.getObjectId());
+                final List<Player> nowTeam = party ? teamOf(p) : List.of(p);
+                final boolean stillReady = p.isOnline() && !inMatch(p) && (party ? (nowTeam.size() == size) && nowTeam.stream().allMatch(this::readyOrQueued) : readyOrQueued(p));
+                if ((list.size() != size) || !stillReady) {
+                    ctx.log().info("bot fill for " + p.getName() + " dropped (" + list.size() + "/" + size + " bots, player ready " + stillReady + ")");
+                    for (Player bot : list) {
+                        b.despawn(bot);
+                    }
+                    return;
+                }
+                if (party) {
+                    dropParty(p.getObjectId(), false);
+                } else {
+                    queue.leave(p.getObjectId());
+                }
+                final Match m = create(party ? Mode.PARTY : Mode.SOLO, nowTeam, list, true);
+                for (Player bot : list) {
+                    b.mark(bot, bot.getObjectId(), Set.of(), false);
+                }
+                ctx.log().info("bot match: " + m.label(0) + " vs bots " + m.label(1) + " (never rated)");
+                ctx.metrics().counter("botMatches").inc();
+            }
+        });
+        return null;
+    }
+
+    /** Ready for a match, ignoring that the player is still in a queue (the queue entry is dropped when the bots are in). */
+    private boolean readyOrQueued(Player p) {
+        return (p != null) && p.isOnline() && !p.isDead() && ArenaLoadout.inLobby(p) && ArenaLoadout.thirdClass(p) && hasArenaWeapon(p) && !inMatch(p);
+    }
+
     String status() {
-        final StringBuilder sb = new StringBuilder("queue 1x1=" + queue.size() + ", parties=" + partiesWaiting() + ", matches=" + matches.size());
+        final StringBuilder sb = new StringBuilder("queue 1x1=" + queue.size() + ", parties=" + partiesWaiting() + ", matches=" + matches.size() + ", bots in world=" + (bots == null ? "off" : String.valueOf(bots.inWorld())));
         for (Match m : matches) {
             sb.append("; ").append(m.mode).append(' ').append(m.label(0)).append(' ').append(m.score.wins(0)).append(':').append(m.score.wins(1)).append(' ').append(m.label(1)).append(' ').append(m.phase);
         }
