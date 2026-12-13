@@ -84,6 +84,23 @@
   одиночку, и два клиента проверяют командный бой; или ГМ `//arena party <ник> [ник2]` — сразу бой групп этих игроков
   (или их самих, если они без группы) любого размера, без очереди.
 
+## Э5: рейтинг, антифид, титулы
+
+- **Elo** отдельно 1x1 и группы, у каждого игрока (старт `RatingStart` 1000, `RatingK` 32). Группы — по средним рейтингам команд,
+  изменение команды получает каждый её участник. Лог: `rating 1x1: A 1000+16, B 1000-16`.
+- **Подбор** по близкому рейтингу: окно `MatchWindow` (100) + `MatchWindowStep` (50) за каждые `MatchWindowStepSeconds` (10 с)
+  ожидания, потолок `MatchWindowMax` (0 = нет). В очередях групп рейтинг группы — среднее рейтингов групп её участников.
+- **Антифид** — бой без рейтинга (W/L считаются, рейтинг не меняется ни у кого), лог `anti-feed 1x1: A vs B not rated (причина)`:
+  общий аккаунт, IP (`AntiFeedSameIp`), HWID (`AntiFeedSameHwid`, MAC клиента); те же соперники (по аккаунтам) больше
+  `AntiFeedPairPerDay` (3) рейтинговых боёв за день; бой короче `AntiFeedMinSeconds` (30 с от конца паузы «Соперник найден»);
+  одна сторона нанесла соперникам меньше `AntiFeedMinDamage` урона (урон слуги — хозяину).
+- **Титулы** (`Titles`): топ-1 1x1 `TitleTop1x1`, топ-1 групп `TitleTopParty`, иначе `TitleTiers` по рейтингу 1x1; только от
+  `RatingTopMinGames` (5) боёв. Обновление после боя, при входе и каждые `TitleRefreshSeconds`. Свой титул игрока не трогается.
+- **`.rating`** / Arena Manager «Рейтинг и лучшие бойцы»: свой рейтинг (число боёв) и топ-10 1x1 и групп.
+- **Таблицы** (V004): `mod_arena_player.rating_1x1/rating_party/games_1x1/games_party/arena_title`, `mod_arena_match` (строка на бой).
+- **Тест на одном ПК:** два клиента с одного IP дают бой без рейтинга — для проверки рейтинга поставить `AntiFeedSameIp = false` (и
+  `AntiFeedSameHwid = false`) в `docker/overrides/arena/game/config/modules/arena.ini`.
+
 ## Настройки (`config/modules/arena.ini`)
 
 | Ключ | По умолчанию | Смысл |
@@ -105,6 +122,12 @@
 | `PartyMinSize` / `PartyMaxSize` | 2 / 9 | допустимый размер группы; очередь на каждый размер отдельно |
 | `PartySoloTest` | false | тест: одиночка через `.party` как команда из 1 |
 | `MatchZone` / `InstanceTemplate` / `StartA` / `StartB` | colosseum_battle3 / 3049 / точки ямы | место боя |
+| `RatingStart` / `RatingK` | 1000 / 32 | Elo: старт и K |
+| `MatchWindow` / `MatchWindowStep` / `MatchWindowStepSeconds` / `MatchWindowMax` | 100 / 50 / 10 / 0 | окно подбора по рейтингу (-1 — без рейтинга) |
+| `AntiFeedSameIp` / `AntiFeedSameHwid` | true / true | без рейтинга при общем IP / HWID |
+| `AntiFeedPairPerDay` / `AntiFeedMinSeconds` / `AntiFeedMinDamage` | 3 / 30 / 1 | лимит пары за день, мин. длительность, мин. урон стороны (0 — выкл.) |
+| `RatingTopMinGames` | 5 | боёв для топа и титула |
+| `Titles` / `TitleTop1x1` / `TitleTopParty` / `TitleTiers` / `TitleRefreshSeconds` | true / Arena Champion / Warlord / 1600:Gladiator;1400:Duelist;1200:Challenger / 300 | титулы |
 
 ## Команды
 
@@ -117,6 +140,6 @@ NPC, мультиселлы, байлисты 95100–95199 (`docs/ID_RANGES.md`
 
 ## Тесты
 
-`PartyRulesTest` (расстановка команды в яме, колонки итогов, HP% команды, значения по умолчанию, V003), `MatchEngineRulesTest` (счёт bo3, ничьи, техпоражение, победа по HP%, очередь, точки старта в яме), `LoadoutsTest` (31 класс по расам, каждый сет — полный S-грейд по слотам, скиллы бафов и заряды есть в стоке), `ArenaRulesTest` (разбор точки, зон, решение «вернуть»), `ArenaDataTest` (XSD npc/спавна, id в блоке, лобби и NPC внутри
+`RatingRulesTest` (Elo, окно подбора, очередь по рейтингу, антифид, титулы, V004), `PartyRulesTest` (расстановка команды в яме, колонки итогов, HP% команды, значения по умолчанию, V003), `MatchEngineRulesTest` (счёт bo3, ничьи, техпоражение, победа по HP%, очередь, точки старта в яме), `LoadoutsTest` (31 класс по расам, каждый сет — полный S-грейд по слотам, скиллы бафов и заряды есть в стоке), `ArenaRulesTest` (разбор точки, зон, решение «вернуть»), `ArenaDataTest` (XSD npc/спавна, id в блоке, лобби и NPC внутри
 `colosseum_peace1`, профиль arena: модуль включён, лишние выключены, уровень 80, рейты 0; пути `xsi:noNamespaceSchemaLocation`
 всех модулей находят xsd в развёрнутом сервере). Хук: `platform/src/test/.../hooks/SpawnHooksTest`.
