@@ -201,7 +201,17 @@ final class ArenaLoadout {
         main(npc, p);
     }
 
-    private static void restore(Player p) {
+    /** The standard buffs of the player's class profile (lobby buffs), cast by {@code caster}. */
+    void applyBuffs(Creature caster, Player p) {
+        for (int[] b : Loadouts.buffs(Loadouts.profile(p.getPlayerClass().getId()))) {
+            final Skill s = SkillData.getInstance().getSkill(b[0], b[1]);
+            if (s != null) {
+                s.applyEffects(caster, p);
+            }
+        }
+    }
+
+    static void restore(Player p) {
         p.setCurrentCp(p.getMaxCp());
         p.setCurrentHpMp(p.getMaxHp(), p.getMaxMp());
     }

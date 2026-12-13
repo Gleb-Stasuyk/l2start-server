@@ -1,8 +1,8 @@
 {
   "id": "arena",
   "name": "Arena",
-  "description": "PvP arena server (docs/ARENA_PLAN.md). Stage E1: closed world around the Aden Coliseum: stock world spawns off (hook P12-SPAWNS-STOCK-OFF, API 1.14), lobby in the Coliseum peace zone with the Arena Manager NPC, players outside the allowed zones (login, any teleport incl. unstuck / to village / scrolls, periodic check) go back to the lobby. Stage E2: Arena Manager gives any 3rd profession of the race, preset S+4 sets, free buffs (lobby only), endless shots; arena items are locked to their owner, no potions outside the lobby, no summons/pets in battle zones. Enabled only on the Arena server (docker/overrides/arena).",
-  "version": "0.2.0",
+  "description": "PvP arena server (docs/ARENA_PLAN.md). Stage E1: closed world around the Aden Coliseum: stock world spawns off (hook P12-SPAWNS-STOCK-OFF, API 1.14), lobby in the Coliseum peace zone with the Arena Manager NPC, players outside the allowed zones (login, any teleport incl. unstuck / to village / scrolls, periodic check) go back to the lobby. Stage E2: Arena Manager gives any 3rd profession of the race, preset S+4 sets, free buffs (lobby only), endless shots; arena items are locked to their owner, no potions outside the lobby, no summons/pets in battle zones. Stage E3: 1x1 queue (.1x1/.leave or the Arena Manager), best-of-N rounds in a dynamic copy of the Coliseum instance per match, win counter. Enabled only on the Arena server (docker/overrides/arena).",
+  "version": "0.3.0",
   "kind": "jar",
   "platform": "^1.15",
   "entrypoint": "org.l2start.modules.arena.ArenaModule",
@@ -14,7 +14,7 @@
     "ArenaMode": { "type": "bool", "default": true, "reloadable": true, "description": "true = closed world rules of the arena are active (return to the lobby). false = the module is loaded but does nothing (stock spawns come back after a restart)." },
     "StockSpawns": { "type": "bool", "default": false, "description": "false = the stock data/spawns folder is not loaded (no monsters, gatekeepers, shops in the world), only module spawns. Read at start." },
     "Lobby": { "type": "string", "default": "147447,46722,-3416,49152", "reloadable": true, "description": "Lobby point x,y,z[,heading]: new characters appear here (Custom/StartingLocation.ini of the arena profile has the same point) and players outside the allowed zones are sent here. Default: west peace zone of the Aden Coliseum (colosseum_peace1)." },
-    "AllowedZones": { "type": "list", "default": "colosseum_peace1,colosseum_peace2,colosseum_battle1,colosseum_battle2,colosseum_battle3", "reloadable": true, "description": "Zone names (data/zones) where a player may stay. Anywhere else = back to the lobby." },
+    "AllowedZones": { "type": "list", "default": "colosseum_peace1,colosseum_peace2", "reloadable": true, "description": "Zone names (data/zones) where a player outside a match may stay (main world only). Anywhere else = back to the lobby. Match players are governed by the match (MatchZone)." },
     "FallbackRadius": { "type": "int", "default": 1500, "min": 100, "max": 20000, "reloadable": true, "description": "Only when none of AllowedZones exists: allowed area = this radius around the lobby point." },
     "CheckPeriod": { "type": "duration", "default": "5s", "min": "1s", "max": "5m", "reloadable": false, "description": "How often players are checked against the allowed zones (walking out, anything the teleport listener does not see)." },
     "GmFree": { "type": "bool", "default": true, "reloadable": true, "description": "GMs may go anywhere (not returned to the lobby)." },
@@ -22,6 +22,17 @@
     "ShotsMin": { "type": "int", "default": 5000, "min": 100, "max": 100000, "reloadable": true, "description": "Soulshots / blessed spiritshots / arrows are topped up to ShotsMax when fewer than this remain (checked every CheckPeriod and on login)." },
     "ShotsMax": { "type": "int", "default": 10000, "min": 100, "max": 1000000, "reloadable": true, "description": "Shot stack after a top-up." },
     "BlockPotions": { "type": "bool", "default": true, "reloadable": true, "description": "Potions and elixirs (HP/MP/CP) can be used only in the lobby (peace zone)." },
+    "Rounds": { "type": "int", "default": 3, "min": 1, "max": 9, "reloadable": true, "description": "1x1: best of this many rounds (odd number)." },
+    "RoundSeconds": { "type": "int", "default": 180, "min": 30, "max": 1800, "reloadable": true, "description": "1x1: round length; when it runs out the higher HP% wins the round (equal = tie)." },
+    "CountdownSeconds": { "type": "int", "default": 10, "min": 3, "max": 60, "reloadable": true, "description": "1x1: countdown before each round (players are held, invulnerable, skills blocked)." },
+    "BetweenSeconds": { "type": "int", "default": 4, "min": 1, "max": 30, "reloadable": true, "description": "1x1: pause after a round before the next one is prepared." },
+    "FoundSeconds": { "type": "int", "default": 5, "min": 1, "max": 60, "reloadable": true, "description": "1x1: delay between 'opponent found' and the move to the match (auto-accept)." },
+    "ReturnSeconds": { "type": "int", "default": 5, "min": 1, "max": 60, "reloadable": true, "description": "1x1: delay after the match before both players go back to the lobby." },
+    "MaxMatches": { "type": "int", "default": 10, "min": 1, "max": 100, "reloadable": true, "description": "1x1: matches running at once (each is its own Coliseum instance copy)." },
+    "MatchZone": { "type": "string", "default": "colosseum_battle3", "description": "1x1: zone of the fight (the Coliseum pit). Leaving it = forfeit." },
+    "InstanceTemplate": { "type": "int", "default": 3049, "description": "1x1: instance template copied for every match (stock Coliseum.xml)." },
+    "StartA": { "type": "string", "default": "148700,46703,-3414,0", "reloadable": true, "description": "1x1: start point of the first player (x,y,z,heading), west end of the pit." },
+    "StartB": { "type": "string", "default": "150250,46714,-3414,32768", "reloadable": true, "description": "1x1: start point of the second player, east end of the pit." },
     "BlockSummons": { "type": "bool", "default": true, "reloadable": true, "description": "No servitor or pet summoning outside the lobby; a summon brought out of the lobby is dismissed. Stage E4 may turn it off for party fights." }
   }
 }
