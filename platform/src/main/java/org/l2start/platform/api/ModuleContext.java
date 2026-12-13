@@ -142,4 +142,12 @@ public interface ModuleContext {
     default void lockItems(ItemLock lock) {
         throw new UnsupportedOperationException("lockItems needs platform API 1.15");
     }
+
+    /**
+     * Since API 1.16. Damage filter (hook P14-DAMAGE-BLOCK): {@code filter} returning true cancels HP damage to a creature
+     * (attacks, skills, DoT, summons). Removed when the module is disabled.
+     */
+    default void onDamage(DamageFilter filter) {
+        throw new UnsupportedOperationException("onDamage needs platform API 1.16");
+    }
 }

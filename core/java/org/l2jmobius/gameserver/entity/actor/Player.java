@@ -11113,6 +11113,8 @@ public class Player extends Playable
 	@Override
 	public void reduceCurrentHp(double value, Creature attacker, boolean awake, boolean isDOT, Skill skill)
 	{
+		if (org.l2start.platform.hooks.CoreHooks.blockDamage(this, attacker)) // [HOOK:P14-DAMAGE-BLOCK] a module may cancel this damage
+		return; // [HOOK:P14-DAMAGE-BLOCK]
 		if (skill != null)
 		{
 			getStatus().reduceHp(value, attacker, awake, isDOT, skill.isToggle(), skill.getDmgDirectlyToHP());

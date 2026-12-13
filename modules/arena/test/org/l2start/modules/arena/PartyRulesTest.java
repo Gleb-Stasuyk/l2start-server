@@ -1,6 +1,7 @@
 package org.l2start.modules.arena;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -43,11 +44,44 @@ class PartyRulesTest {
     @Test
     void defaultsAndMigration() throws Exception {
         final String def = Files.readString(Path.of("modules/arena/module.json"), StandardCharsets.UTF_8);
-        assertTrue(def.contains("\"PartySize\": { \"type\": \"int\", \"default\": 3, \"min\": 1, \"max\": 9,"));
-        assertTrue(def.contains("\"BlockSummons\": { \"type\": \"bool\", \"default\": true,"));
+        assertTrue(def.contains("\"PartyMinSize\": { \"type\": \"int\", \"default\": 2, \"min\": 2, \"max\": 9,"));
+        assertTrue(def.contains("\"PartyMaxSize\": { \"type\": \"int\", \"default\": 9, \"min\": 2, \"max\": 9,"));
+        assertTrue(def.contains("\"PartySoloTest\": { \"type\": \"bool\", \"default\": false,"));
+        assertTrue(def.contains("\"BlockSummons1x1\": { \"type\": \"bool\", \"default\": false,"), "summons allowed in 1x1 by default");
+        assertTrue(def.contains("\"BlockSummonsParty\": { \"type\": \"bool\", \"default\": false,"), "summons allowed in party by default");
+        assertFalse(def.contains("\"PartySize\""));
+        assertFalse(def.contains("\"BlockSummons\":"));
         final String sql = Files.readString(Path.of("modules/arena/sql/V003__arena_party.sql"), StandardCharsets.UTF_8);
         for (String c : new String[] { "party_wins", "party_losses", "party_draws" }) {
             assertTrue(sql.contains(c), c);
         }
+    }
+
+    @Test
+    void anyPartySizeTwoToNineAndSoloOnlyInTestMode() {
+        for (int n = 2; n <= 9; n++) {
+            assertTrue(ArenaMatches.sizeAllowed(n, 2, 9, false), "size " + n);
+        }
+        assertFalse(ArenaMatches.sizeAllowed(1, 2, 9, false));
+        assertTrue(ArenaMatches.sizeAllowed(1, 2, 9, true));
+        assertFalse(ArenaMatches.sizeAllowed(10, 2, 9, true));
+        assertFalse(ArenaMatches.sizeAllowed(5, 2, 4, false));
+    }
+
+    @Test
+    void summonsDismissedAndFriendlyDamageBlocked() throws Exception {
+        final String engine = Files.readString(Path.of("modules/arena/src/org/l2start/modules/arena/ArenaMatches.java"), StandardCharsets.UTF_8);
+        // dismissed before each round, on drop-out and on the way back to the lobby (3 places)
+        int n = 0;
+        for (int i = engine.indexOf("unSummon("); i >= 0; i = engine.indexOf("unSummon(", i + 1)) {
+            n++;
+        }
+        assertTrue(n >= 3, "unSummon calls: " + n);
+        final String module = Files.readString(Path.of("modules/arena/src/org/l2start/modules/arena/ArenaModule.java"), StandardCharsets.UTF_8);
+        assertTrue(module.contains("ctx.onDamage((target, attacker) -> matches.friendly(attacker, target))"));
+        final String creature = Files.readString(Path.of("core/java/org/l2jmobius/gameserver/entity/actor/Creature.java"), StandardCharsets.UTF_8);
+        final String player = Files.readString(Path.of("core/java/org/l2jmobius/gameserver/entity/actor/Player.java"), StandardCharsets.UTF_8);
+        assertTrue(creature.contains("CoreHooks.blockDamage(this, attacker)) // [HOOK:P14-DAMAGE-BLOCK]"));
+        assertTrue(player.contains("CoreHooks.blockDamage(this, attacker)) // [HOOK:P14-DAMAGE-BLOCK]"));
     }
 }

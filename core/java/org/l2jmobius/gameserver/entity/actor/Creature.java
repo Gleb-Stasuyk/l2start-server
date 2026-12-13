@@ -6563,6 +6563,8 @@ public abstract class Creature extends WorldObject
 	
 	public void reduceCurrentHp(double amount, Creature attacker, boolean awake, boolean isDOT, Skill skill)
 	{
+		if (org.l2start.platform.hooks.CoreHooks.blockDamage(this, attacker)) // [HOOK:P14-DAMAGE-BLOCK] a module may cancel this damage
+		return; // [HOOK:P14-DAMAGE-BLOCK]
 		if (ChampionMonstersConfig.CHAMPION_ENABLE && isChampion() && (ChampionMonstersConfig.CHAMPION_HP != 0))
 		{
 			_status.reduceHp(amount / ChampionMonstersConfig.CHAMPION_HP, attacker, awake, isDOT, false);

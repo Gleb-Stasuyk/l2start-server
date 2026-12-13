@@ -24,7 +24,9 @@ import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2start.platform.api.ModuleContext;
 
 /**
- * Stages E3/E4: 1x1 and party matches on one engine. A match has two teams (1 player each in 1x1, PartySize in party mode).
+ * Stages E3/E4: 1x1 and party matches on one engine. A match has two teams (1 player each in 1x1, N vs N in party mode, a separate
+ * queue per party size N = PartyMinSize..PartyMaxSize). Summons follow BlockSummons1x1 / BlockSummonsParty (default: allowed);
+ * they never keep a team alive, are dismissed before each round and on the way back to the lobby.
  * Every match runs in its own dynamic copy of the Coliseum instance (template 3049): several matches at once, players see
  * only their match. One 1-second tick drives all matches. A member who disconnects, teleports or leaves the zone is out
  * (counts as dead); the team forfeits only when all its members are out.
@@ -104,7 +106,8 @@ final class ArenaMatches {
     }
 
     final MatchQueue queue = new MatchQueue();
-    final MatchQueue partyQueue = new MatchQueue();
+    /** One FIFO per party size: a party of N meets only a party of N. */
+    private final Map<Integer, MatchQueue> partyQueues = new ConcurrentHashMap<>();
     private final Map<Integer, QueuedParty> queuedParties = new ConcurrentHashMap<>();
     private final Map<Integer, Match> byPlayer = new ConcurrentHashMap<>();
     private final List<Match> matches = new CopyOnWriteArrayList<>();
@@ -135,6 +138,35 @@ final class ArenaMatches {
     boolean held(Player p) {
         final Match m = byPlayer.get(p.getObjectId());
         return (m != null) && ((m.phase == Phase.COUNTDOWN) || (m.phase == Phase.BETWEEN) || (m.phase == Phase.END));
+    }
+
+    /** Whether the player may have a summon now: in a match per mode (BlockSummons1x1 / BlockSummonsParty), elsewhere yes (lobby). */
+    boolean summonsAllowed(Player p) {
+        final Match m = byPlayer.get(p.getObjectId());
+        if (m == null) {
+            return true;
+        }
+        return !ctx.config().getBoolean(m.mode == Mode.PARTY ? "BlockSummonsParty" : "BlockSummons1x1");
+    }
+
+    /**
+     * Friendly damage in a match (hook P14-DAMAGE-BLOCK): attacker and target (players or their summons) belong to the same team,
+     * including a summon hitting its own owner.
+     */
+    boolean friendly(org.l2jmobius.gameserver.entity.actor.Creature attacker, org.l2jmobius.gameserver.entity.actor.Creature target) {
+        if ((attacker == null) || (target == null) || (attacker == target)) {
+            return false;
+        }
+        final Player a = attacker.asPlayer();
+        final Player t = target.asPlayer();
+        if ((a == null) || (t == null)) {
+            return false;
+        }
+        final Match m = byPlayer.get(a.getObjectId());
+        if ((m == null) || (byPlayer.get(t.getObjectId()) != m)) {
+            return false;
+        }
+        return m.side(a.getObjectId()) == m.side(t.getObjectId());
     }
 
     /** True when {@code target} (player or summon) is on the attacker's team in the same match: no friendly fire. */
@@ -194,14 +226,34 @@ final class ArenaMatches {
         p.sendMessage(ctx.i18n().get(p, "arena.queue.joined", queue.size()));
     }
 
-    /** Current members of the player's team for party mode: the party, or the lone player when PartySize = 1. */
+    /** Party size allowed in party mode: PartyMinSize..PartyMaxSize, and 1 only with PartySoloTest. */
+    static boolean sizeAllowed(int size, int min, int max, boolean soloTest) {
+        return ((size >= min) && (size <= max)) || ((size == 1) && soloTest);
+    }
+
+    private boolean sizeAllowed(int size) {
+        return sizeAllowed(size, ctx.config().getInt("PartyMinSize"), ctx.config().getInt("PartyMaxSize"), ctx.config().getBoolean("PartySoloTest"));
+    }
+
+    private MatchQueue partyQueue(int size) {
+        return partyQueues.computeIfAbsent(size, k -> new MatchQueue());
+    }
+
+    private int partiesWaiting() {
+        int n = 0;
+        for (MatchQueue q : partyQueues.values()) {
+            n += q.size();
+        }
+        return n;
+    }
+
+    /** Current members of the player's team for party mode: the party, or the lone player (PartySoloTest). */
     private static List<Player> teamOf(Player p) {
         final Party party = p.getParty();
         return party == null ? List.of(p) : new ArrayList<>(party.getMembers());
     }
 
     void joinParty(Player p) {
-        final int size = ctx.config().getInt("PartySize");
         final Party party = p.getParty();
         if (zone == null) {
             p.sendMessage(ctx.i18n().get(p, "arena.queue.off"));
@@ -212,8 +264,9 @@ final class ArenaMatches {
             return;
         }
         final List<Player> team = teamOf(p);
-        if (team.size() != size) {
-            p.sendMessage(ctx.i18n().get(p, "arena.party.size", size));
+        final int size = team.size();
+        if (!sizeAllowed(size)) {
+            p.sendMessage(ctx.i18n().get(p, "arena.party.size", ctx.config().getInt("PartyMinSize"), ctx.config().getInt("PartyMaxSize")));
             return;
         }
         for (Player m : team) {
@@ -229,9 +282,9 @@ final class ArenaMatches {
         final Set<Integer> ids = ConcurrentHashMap.newKeySet();
         team.forEach(m -> ids.add(m.getObjectId()));
         queuedParties.put(p.getObjectId(), new QueuedParty(p.getObjectId(), ids));
-        partyQueue.join(p.getObjectId());
+        partyQueue(size).join(p.getObjectId());
         for (Player m : team) {
-            m.sendMessage(ctx.i18n().get(m, "arena.party.joined", size, partyQueue.size()));
+            m.sendMessage(ctx.i18n().get(m, "arena.party.joined", size, partyQueue(size).size()));
         }
     }
 
@@ -247,7 +300,7 @@ final class ArenaMatches {
             return false;
         }
         final List<Player> team = teamOf(leader);
-        if ((team.size() != q.members().size()) || (team.size() != ctx.config().getInt("PartySize"))) {
+        if ((team.size() != q.members().size()) || !sizeAllowed(team.size())) {
             return false;
         }
         for (Player m : team) {
@@ -259,7 +312,9 @@ final class ArenaMatches {
     }
 
     private void dropParty(int leaderId, boolean notify) {
-        partyQueue.leave(leaderId);
+        for (MatchQueue pq : partyQueues.values()) {
+            pq.leave(leaderId);
+        }
         final QueuedParty q = queuedParties.remove(leaderId);
         if (notify && (q != null)) {
             for (int id : q.members()) {
@@ -334,6 +389,9 @@ final class ArenaMatches {
 
     void onDeath(Player p) {
         final Match m = byPlayer.get(p.getObjectId());
+        if ((m != null) && p.hasSummon()) {
+            p.getSummon().unSummon(p); // a fallen fighter's summon leaves with him: summons never keep a team in the round
+        }
         if ((m != null) && (m.phase == Phase.FIGHT)) {
             checkRound(m);
         }
@@ -381,16 +439,18 @@ final class ArenaMatches {
                 dropParty(leader, true);
             }
         }
-        while ((zone != null) && (matches.size() < max)) {
-            final int[] pair = partyQueue.pollPair(this::partyValid);
-            if (pair == null) {
-                break;
+        for (MatchQueue pq : partyQueues.values()) {
+            while ((zone != null) && (matches.size() < max)) {
+                final int[] pair = pq.pollPair(this::partyValid);
+                if (pair == null) {
+                    break;
+                }
+                final List<Player> a = teamOf(World.getPlayer(pair[0]));
+                final List<Player> b = teamOf(World.getPlayer(pair[1]));
+                queuedParties.remove(pair[0]);
+                queuedParties.remove(pair[1]);
+                create(Mode.PARTY, a, b);
             }
-            final List<Player> a = teamOf(World.getPlayer(pair[0]));
-            final List<Player> b = teamOf(World.getPlayer(pair[1]));
-            queuedParties.remove(pair[0]);
-            queuedParties.remove(pair[1]);
-            create(Mode.PARTY, a, b);
         }
     }
 
@@ -520,6 +580,9 @@ final class ArenaMatches {
                 m.out[s][i] = true;
                 byPlayer.remove(objectId);
                 final Player p = World.getPlayer(objectId);
+                if ((p != null) && p.hasSummon()) {
+                    p.getSummon().unSummon(p);
+                }
                 if ((p != null) && sendToLobby && p.isOnline()) {
                     if (p.isDead()) {
                         p.doRevive();
@@ -594,7 +657,7 @@ final class ArenaMatches {
 
     private void enter(Match m) {
         final Instance instance = InstanceManager.getInstance().createDynamicInstance(ctx.config().getInt("InstanceTemplate"));
-        instance.setAllowSummon(!ctx.config().getBoolean("BlockSummons"));
+        instance.setAllowSummon(!ctx.config().getBoolean(m.mode == Mode.PARTY ? "BlockSummonsParty" : "BlockSummons1x1"));
         m.instanceId = instance.getId();
         ctx.log().info((m.mode == Mode.PARTY ? "party" : "1x1") + " match start: " + m.label(0) + " vs " + m.label(1) + " in instance " + m.instanceId);
         prepareRound(m);
@@ -727,6 +790,9 @@ final class ArenaMatches {
                 byPlayer.remove(m.ids[s][i]);
                 final Player p = World.getPlayer(m.ids[s][i]);
                 if ((p != null) && p.isOnline()) {
+                    if (p.hasSummon()) {
+                        p.getSummon().unSummon(p);
+                    }
                     if (p.isDead()) {
                         p.doRevive();
                     }
@@ -797,7 +863,7 @@ final class ArenaMatches {
     }
 
     String status() {
-        final StringBuilder sb = new StringBuilder("queue 1x1=" + queue.size() + ", parties=" + partyQueue.size() + ", matches=" + matches.size());
+        final StringBuilder sb = new StringBuilder("queue 1x1=" + queue.size() + ", parties=" + partiesWaiting() + ", matches=" + matches.size());
         for (Match m : matches) {
             sb.append("; ").append(m.mode).append(' ').append(m.label(0)).append(' ').append(m.score.wins(0)).append(':').append(m.score.wins(1)).append(' ').append(m.label(1)).append(' ').append(m.phase);
         }

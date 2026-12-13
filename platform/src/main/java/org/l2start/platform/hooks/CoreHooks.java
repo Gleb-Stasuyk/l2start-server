@@ -336,4 +336,17 @@ public final class CoreHooks {
             return false;
         }
     }
+
+    /**
+     * [HOOK:P14-DAMAGE-BLOCK] Creature.reduceCurrentHp / Player.reduceCurrentHp (5 arguments), guard first line. True = a module
+     * filter ({@code ctx.onDamage}, API 1.16) cancels this damage. Any platform error: damage as stock.
+     */
+    public static boolean blockDamage(org.l2jmobius.gameserver.entity.actor.Creature target, org.l2jmobius.gameserver.entity.actor.Creature attacker) {
+        try {
+            return DamageHooks.blocked(target, attacker);
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: damage filter failed, stock damage", t);
+            return false;
+        }
+    }
 }
