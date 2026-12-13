@@ -10,6 +10,9 @@ import org.l2jmobius.gameserver.entity.actor.Player;
 import org.l2jmobius.gameserver.entity.zone.ZoneType;
 import org.l2jmobius.gameserver.handler.IAdminCommandHandler;
 import org.l2jmobius.gameserver.handler.IBypassHandler;
+import org.l2jmobius.gameserver.handler.IVoicedCommandHandler;
+import org.l2jmobius.gameserver.mechanics.events.holders.actor.creature.OnCreatureDeath;
+import org.l2jmobius.gameserver.mechanics.events.holders.actor.player.OnPlayerLogout;
 import org.l2jmobius.gameserver.mechanics.effects.EffectType;
 import org.l2jmobius.gameserver.mechanics.events.holders.actor.creature.OnCreatureSkillUse;
 import org.l2jmobius.gameserver.entity.item.instance.Item;
@@ -40,6 +43,7 @@ public final class ArenaModule implements GameModule {
     private volatile boolean blockPotions;
     private volatile boolean blockSummons;
     private ArenaLoadout loadout;
+    private ArenaMatches matches;
 
     @Override
     public void onEnable(ModuleContext context) {
@@ -58,6 +62,15 @@ public final class ArenaModule implements GameModule {
         ctx.lockItems(item -> arenaMode && ArenaLoadout.ISSUED.contains(item.getId()));
         ctx.onItemUse(this::allowItem);
         ctx.events().<OnCreatureSkillUse> vetoPlayers(EventType.ON_CREATURE_SKILL_USE, e -> vetoSkill(e.getCaster(), e.getSkill()));
+        // E3: 1x1 queue and matches
+        matches = new ArenaMatches(ctx, loadout, this);
+        ctx.events().<OnCreatureDeath> onPlayers(EventType.ON_CREATURE_DEATH, e -> {
+            if ((e.getTarget() != null) && e.getTarget().isPlayer()) {
+                matches.onDeath(e.getTarget().asPlayer());
+            }
+        });
+        ctx.events().<OnPlayerLogout> onPlayers(EventType.ON_PLAYER_LOGOUT, e -> matches.onLogout(e.getPlayer()));
+        ctx.handlers().voiced(new QueueCommands());
         ctx.handlers().admin(new AdminArena());
         ctx.log().info("enabled: arenaMode=" + arenaMode + ", lobby=" + lobby + ", zones=" + zoneNames);
     }
@@ -67,6 +80,22 @@ public final class ArenaModule implements GameModule {
         resolveZones();
         final Duration period = ctx.config().getDuration("CheckPeriod");
         ctx.scheduler().fixedRate("bounds", period, period, this::sweep);
+        matches.resolveZone();
+        ctx.scheduler().fixedRate("matches", Duration.ofSeconds(1), Duration.ofSeconds(1), matches::tick);
+        ctx.log().info("1x1: rounds=" + ctx.config().getInt("Rounds") + ", round=" + ctx.config().getInt("RoundSeconds") + "s, countdown=" + ctx.config().getInt("CountdownSeconds") + "s, max matches=" + ctx.config().getInt("MaxMatches"));
+    }
+
+    @Override
+    public void onShutdown(ModuleContext context) {
+        if (matches != null) {
+            matches.stopAll();
+        }
+    }
+
+    /** Back to the lobby point, in the main world (instance 0). */
+    void toLobby(Player p) {
+        final ArenaRules.Point l = lobby;
+        p.teleToLocation(l.x(), l.y(), l.z(), l.heading(), 0);
     }
 
     @Override
@@ -148,12 +177,14 @@ public final class ArenaModule implements GameModule {
     }
 
     private void check(Player p, String why) {
-        if (ArenaRules.decide(arenaMode, p.isGM(), gmFree, inside(p)) != ArenaRules.Action.RETURN_TO_LOBBY) {
+        if ((matches != null) && matches.inMatch(p)) {
+            return; // the match engine owns its players (forfeit when they leave the match zone)
+        }
+        if (ArenaRules.decide(arenaMode, p.isGM(), gmFree, inside(p) && (p.getInstanceId() == 0)) != ArenaRules.Action.RETURN_TO_LOBBY) {
             return;
         }
-        final ArenaRules.Point l = lobby;
         ctx.log().debug("return to lobby (" + why + "): " + p.getName() + " at " + p.getX() + "," + p.getY() + "," + p.getZ());
-        p.teleToLocation(l.x(), l.y(), l.z(), l.heading());
+        toLobby(p);
         p.sendMessage(ctx.i18n().get(p, "arena.returned"));
         ctx.metrics().counter("lobbyReturns." + why).inc();
         final int charId = p.getObjectId();
@@ -202,10 +233,16 @@ public final class ArenaModule implements GameModule {
 
     /** ON_CREATURE_SKILL_USE veto: no servitor/pet summoning outside the lobby (BlockSummons; E4 may relax it for parties). */
     private boolean vetoSkill(Creature caster, org.l2jmobius.gameserver.mechanics.skill.Skill skill) {
-        if (!blockSummons || (caster == null) || !caster.isPlayer() || (skill == null)) {
+        if ((caster == null) || !caster.isPlayer() || (skill == null)) {
             return false;
         }
         final Player p = caster.asPlayer();
+        if ((matches != null) && matches.held(p)) {
+            return true; // countdown / between rounds: hold still
+        }
+        if (!blockSummons) {
+            return false;
+        }
         if (free(p) || ArenaLoadout.inLobby(p) || !skill.hasEffectType(EffectType.SUMMON, EffectType.SUMMON_PET)) {
             return false;
         }
@@ -231,6 +268,8 @@ public final class ArenaModule implements GameModule {
                     case "kit" -> loadout.giveKit(npc, player, Integer.parseInt(a[2]));
                     case "buff" -> loadout.buffs(npc, player, a[2]);
                     case "heal" -> loadout.heal(npc, player);
+                    case "queue" -> matches.join(player);
+                    case "leave" -> matches.leave(player);
                     default -> loadout.main(npc, player);
                 }
             } catch (ArrayIndexOutOfBoundsException | NumberFormatException e) {
@@ -245,13 +284,42 @@ public final class ArenaModule implements GameModule {
         }
     }
 
+    /** .1x1 = join the 1x1 queue, .leave = leave it. */
+    private final class QueueCommands implements IVoicedCommandHandler {
+        @Override
+        public boolean onCommand(String command, Player player, String params) {
+            if (command.equalsIgnoreCase("leave")) {
+                matches.leave(player);
+            } else {
+                matches.join(player);
+            }
+            return true;
+        }
+
+        @Override
+        public String[] getCommandList() {
+            return new String[] { "1x1", "leave" };
+        }
+    }
+
     /** //arena: state of the closed world; //arena lobby: go to the lobby. */
     private final class AdminArena implements IAdminCommandHandler {
         @Override
         public boolean onCommand(String command, Player player) {
-            if (command.trim().equalsIgnoreCase("admin_arena lobby")) {
-                final ArenaRules.Point l = lobby;
-                player.teleToLocation(l.x(), l.y(), l.z(), l.heading());
+            final String[] a = command.trim().split("\\s+");
+            if ((a.length > 1) && a[1].equalsIgnoreCase("lobby")) {
+                toLobby(player);
+                return true;
+            }
+            if ((a.length > 1) && a[1].equalsIgnoreCase("match")) {
+                final Player p1 = a.length > 2 ? World.getPlayer(a[2]) : null;
+                final Player p2 = a.length > 3 ? World.getPlayer(a[3]) : player;
+                player.sendMessage(matches.force(p1, p2) ? "Arena: match " + p1.getName() + " vs " + p2.getName() + " starts" : "Arena: usage //arena match <name> [name2]; both online, not in a match");
+                return true;
+            }
+            if ((a.length > 1) && a[1].equalsIgnoreCase("stopall")) {
+                matches.stopAll();
+                player.sendMessage("Arena: all matches stopped");
                 return true;
             }
             int online = 0;
@@ -264,6 +332,7 @@ public final class ArenaModule implements GameModule {
             }
             player.sendMessage("Arena: mode=" + arenaMode + ", stock spawns=" + ctx.config().getBoolean("StockSpawns") + ", zones=" + zones.size() + "/" + zoneNames.size()
                 + ", lobby=" + lobby.x() + "," + lobby.y() + "," + lobby.z() + ", players " + in + "/" + online + " inside, you inside=" + inside(player));
+            player.sendMessage("Arena 1x1: " + matches.status());
             return true;
         }
 
