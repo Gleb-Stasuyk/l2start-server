@@ -1,4 +1,4 @@
-# API платформы для модулей (версия 1.14.0)
+# API платформы для модулей (версия 1.15.0)
 
 Пакет `org.l2start.platform.api`. Модуль kind `jar` реализует `GameModule`; всё остальное приходит через `ModuleContext`.
 Правило: **регистрируй всё только через контекст** — тогда платформа знает, что принадлежит модулю, и снимает это
@@ -38,12 +38,15 @@ public interface GameModule {
 | `onQuestReward(QuestRewardListener)` | с 1.6: количество предмета-награды квеста после стоковых рейтов (хук `P7-QUEST-REWARD`) |
 | `onSchemeBufferBuff(SchemeBufferBuffListener)` | с 1.13: стоковый Scheme Buffer только что наложил один баф через `applyEffects` (хук `P11-BUFFER-TIME`). Каст игрока, бота или предмета сюда не приходит. Без слушателей длительность стоковая |
 | `disableStockSpawns()` | с 1.14: не грузить стоковую папку `data/spawns` (хук `P12-SPAWNS-STOCK-OFF`), спавны `data/spawns` модулей грузятся как обычно. Вызывать в `onEnable`; снимается при выключении модуля (действует со следующей загрузки спавнов). Модуль `arena` |
+| `onItemUse(ItemUseFilter)` | с 1.15: фильтр использования не-экипировки (хук `P13-ITEM-USE`): `false` — предмет не используется и не тратится. Модуль `arena` (банки вне лобби, ошейники питомцев) |
+| `lockItems(ItemLock)` | с 1.15: предметы, для которых `locked` вернул true, нельзя выбросить (и при смерти), передать, продать, положить в склад (хук `P13-ITEM-LOCK`). Модуль `arena` |
+| `events().vetoPlayers(EventType, Predicate)` | с 1.15: отмена действия игрока для событий с `TerminateReturn` (например `ON_CREATURE_SKILL_USE`), без хука в ядре. Модуль `arena` (призыв в боевых зонах) |
 | `metrics()` | `counter(name).inc()/add()/get()`, `snapshot()`; видны в `//module info` |
 
 Классы модуля грузит отдельный class loader: сначала ядро и платформа, потом свой jar, потом jar'ы объявленных зависимостей.
 Другие модули невидимы.
 
-История: **1.14.0** (арена, Э1) — `disableStockSpawns` (хук `P12-SPAWNS-STOCK-OFF`, модуль `arena`); **1.13.0** — `onSchemeBufferBuff` (хук `P11-BUFFER-TIME`, модуль `stock-npcs`); **1.12.0** (стартовые зоны) — тип данных модуля `skills` (хук `P9-DATA-SKILLS`); **1.11.0** (фаза 7e) — `onBotPledgeRequest` (хук `P7-BOT-PLEDGE`); **1.10.0** (фаза 7c) — `onBotAttackable` (хук `P7-ATTACKABLE`); **1.9.0** (фаза 7b) — `onBotDuelRequest` (хук `P7-BOT-DUEL`); **1.8.0** (фаза 6d) — `BotPartyListener.onPartyBusy` (хук `P6-BOT-PARTY` busy); **1.7.0** (extras) — `handlers().wrapBypass`; **1.6.0** (рейты) — `onDrops`, `onQuestReward`; **1.5.0** (фаза 6) — `onBotPartyRequest`; **1.4.0** (фаза 5) — `onBotTradeRequest`; **1.3.0** (фаза 5) — `onStoreDeal`; модули с `^1.0`–`^1.13` работают как раньше.
+История: **1.15.0** (арена, Э2) — `onItemUse`, `lockItems` (хуки `P13-ITEM-USE`, `P13-ITEM-LOCK`), `events().vetoPlayers`; **1.14.0** (арена, Э1) — `disableStockSpawns` (хук `P12-SPAWNS-STOCK-OFF`, модуль `arena`); **1.13.0** — `onSchemeBufferBuff` (хук `P11-BUFFER-TIME`, модуль `stock-npcs`); **1.12.0** (стартовые зоны) — тип данных модуля `skills` (хук `P9-DATA-SKILLS`); **1.11.0** (фаза 7e) — `onBotPledgeRequest` (хук `P7-BOT-PLEDGE`); **1.10.0** (фаза 7c) — `onBotAttackable` (хук `P7-ATTACKABLE`); **1.9.0** (фаза 7b) — `onBotDuelRequest` (хук `P7-BOT-DUEL`); **1.8.0** (фаза 6d) — `BotPartyListener.onPartyBusy` (хук `P6-BOT-PARTY` busy); **1.7.0** (extras) — `handlers().wrapBypass`; **1.6.0** (рейты) — `onDrops`, `onQuestReward`; **1.5.0** (фаза 6) — `onBotPartyRequest`; **1.4.0** (фаза 5) — `onBotTradeRequest`; **1.3.0** (фаза 5) — `onStoreDeal`; модули с `^1.0`–`^1.14` работают как раньше.
 **1.2.0** (фаза 3) — `botPresence` и `cleanup` (модуль `bots-core`, хуки `P3-BOT-CHARINFO`, `P3-BOT-WHISPER`);
 модули с `^1.0`/`^1.1` работают как раньше.
 **1.1.0** (фаза 2) — новый тип данных `initialEquipment` в `module.json` (стартовая экипировка, хук `P2-DATA-INITEQUIP`);

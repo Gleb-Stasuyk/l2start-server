@@ -310,4 +310,30 @@ public final class CoreHooks {
             return true;
         }
     }
+
+    /**
+     * [HOOK:P13-ITEM-USE] UseItem.runImpl, before the stock item handler of a non-equipment item. False = do not use the item
+     * (a module's {@code ctx.onItemUse} filter refused, API 1.15). Any platform error: allow (stock).
+     */
+    public static boolean itemUse(org.l2jmobius.gameserver.entity.actor.Player player, org.l2jmobius.gameserver.entity.item.instance.Item item) {
+        try {
+            return ItemHooks.allow(player, item);
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: item use filter failed, item used as stock", t);
+            return true;
+        }
+    }
+
+    /**
+     * [HOOK:P13-ITEM-LOCK] Item.isDropable/isTradeable/isSellable/isDepositable, guard first line. True = the item is locked by a
+     * module ({@code ctx.lockItems}, API 1.15) and the stock method returns false. Any platform error: not locked (stock).
+     */
+    public static boolean itemLocked(org.l2jmobius.gameserver.entity.item.instance.Item item) {
+        try {
+            return ItemHooks.locked(item);
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: item lock check failed, stock flags", t);
+            return false;
+        }
+    }
 }

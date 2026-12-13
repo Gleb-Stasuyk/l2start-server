@@ -291,6 +291,8 @@ public class UseItem extends ClientPacket
 				return;
 			}
 			
+			if (!org.l2start.platform.hooks.CoreHooks.itemUse(player, item)) // [HOOK:P13-ITEM-USE] a module may refuse the item
+			return; // [HOOK:P13-ITEM-USE]
 			final EtcItem etcItem = item.getEtcItem();
 			final IItemHandler handler = ItemHandler.getInstance().getHandler(etcItem);
 			if (handler == null)
