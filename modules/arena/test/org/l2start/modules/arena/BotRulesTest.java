@@ -1,0 +1,80 @@
+package org.l2start.modules.arena;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Random;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+
+class BotRulesTest {
+    @Test
+    void classPoolSkipsHealersAndKeepsToArenaClasses() {
+        final List<Integer> all = BotRules.pool("", Loadouts.classes());
+        assertFalse(all.isEmpty());
+        for (int id : BotRules.SUPPORT) {
+            assertFalse(all.contains(id), "support " + id);
+        }
+        assertTrue(Loadouts.classes().containsAll(all));
+        assertEquals(List.of(92, 93), BotRules.pool("93, 92;bad 9999", Loadouts.classes()));
+        assertEquals(all, BotRules.pool("9999", Loadouts.classes()), "nothing valid = default pool");
+        for (int id : all) {
+            assertFalse(Loadouts.kits(id).isEmpty(), "every bot class has an arena set: " + id);
+        }
+    }
+
+    @Test
+    void teamsHaveTheSizeATankAndACaster() {
+        final List<Integer> pool = BotRules.pool("", Loadouts.classes());
+        final Random rnd = new Random(7);
+        for (int n = 1; n <= 9; n++) {
+            final List<Integer> t = BotRules.team(n, pool, rnd);
+            assertEquals(n, t.size());
+            assertTrue(pool.containsAll(t));
+            if (n >= 3) {
+                assertTrue(t.stream().anyMatch(BotRules.TANKS::contains), "tank in " + t);
+                assertTrue(t.stream().anyMatch(BotRules.CASTERS::contains), "caster in " + t);
+            }
+        }
+        assertEquals(3, BotRules.team(3, List.of(92), rnd).size());
+        assertTrue(BotRules.team(2, List.of(), rnd).isEmpty());
+    }
+
+    @Test
+    void reactionAndHesitation() {
+        assertFalse(BotRules.acts(false, 10_000, 0, 1500, 0), "not in a round");
+        assertFalse(BotRules.acts(true, 1_000, 0, 1500, 0), "reaction time");
+        assertTrue(BotRules.acts(true, 2_000, 0, 1500, 0));
+        assertFalse(BotRules.acts(true, 2_000, 0, 1500, 3_000), "hesitating");
+        assertTrue(BotRules.acts(true, 3_000, 0, 1500, 3_000));
+    }
+
+    @Test
+    void countersDefaultsMigrationAndNeverRated() throws Exception {
+        assertEquals("bot_wins", ArenaMatches.botColumn(0, 0));
+        assertEquals("bot_losses", ArenaMatches.botColumn(1, 0));
+        assertEquals("bot_draws", ArenaMatches.botColumn(MatchScore.TIE, 0));
+        final String def = Files.readString(Path.of("modules/arena/module.json"), StandardCharsets.UTF_8);
+        assertTrue(def.contains("\"BotsEnabled\": { \"type\": \"bool\", \"default\": true,"));
+        assertTrue(def.contains("\"BotFillSeconds\": { \"type\": \"int\", \"default\": 30,"));
+        assertTrue(def.contains("\"id\": \"bots-core\", \"version\": \"^0.8.0\", \"optional\": true"));
+        final String sql = Files.readString(Path.of("modules/arena/sql/V005__arena_bots.sql"), StandardCharsets.UTF_8);
+        for (String c : new String[] { "bot_wins", "bot_losses", "bot_draws", "mod_arena_match", "bot TINYINT" }) {
+            assertTrue(sql.contains(c), c);
+        }
+        final String rating = Files.readString(Path.of("modules/arena/src/org/l2start/modules/arena/ArenaRating.java"), StandardCharsets.UTF_8);
+        assertTrue(rating.contains("final String reason = bot ? \"bot\" :"), "bot matches are never rated");
+        final String ini = Files.readString(Path.of("docker/overrides/arena/game/config/modules/bots-core.ini"), StandardCharsets.UTF_8);
+        assertTrue(ini.contains("Lean = true") && ini.contains("Presence = manual") && ini.contains("RestoreOnStart = false"));
+        // bots-core marks are read by the world view (olympiad fight AI reused)
+        final String view = Files.readString(Path.of("modules/bots-core/src/org/l2start/bots/core/MobiusWorldView.java"), StandardCharsets.UTF_8);
+        assertTrue(view.contains("ArenaFightBoard.get(p.getObjectId())"));
+        assertEquals(Set.of(97, 98, 105, 112), BotRules.SUPPORT);
+    }
+}

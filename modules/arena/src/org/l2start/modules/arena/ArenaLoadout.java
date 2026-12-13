@@ -159,6 +159,36 @@ final class ArenaLoadout {
         info(npc, p, "Выдан комплект: <font color=\"LEVEL\">" + kits.get(index).name() + "</font>.<br>Заряды пополняются сами.");
     }
 
+    /**
+     * E6: arms a bot like a player at the Arena Manager: the olympiad gear it came with is destroyed, a random arena S set of its
+     * class (+GearEnchant) is put on, shots topped up and auto-used, lobby buffs and full HP/MP/CP.
+     */
+    void equipBot(Player p) {
+        for (Item it : new ArrayList<>(p.getInventory().getItems())) {
+            if (it.isEquipable() || ((it.getEtcItem() != null) && !Loadouts.issuedItems().contains(it.getId()))) {
+                if (it.isEquipped()) {
+                    p.getInventory().unEquipItemInSlot(it.getLocationSlot());
+                }
+                p.destroyItem(ItemProcessType.DESTROY, it, null, false);
+            }
+        }
+        final List<Loadouts.Kit> kits = Loadouts.kits(p.getPlayerClass().getId());
+        if (!kits.isEmpty()) {
+            final int enchant = enchant();
+            for (int id : kits.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(kits.size())).items()) {
+                final Item it = p.addItem(ItemProcessType.REWARD, id, 1, enchant, null, false);
+                if ((it != null) && it.isEquipable() && !it.isEquipped()) {
+                    p.useEquippableItem(it, true);
+                }
+            }
+        }
+        shots(p, true);
+        p.stopAllEffects();
+        applyBuffs(p, p);
+        restore(p);
+        p.broadcastUserInfo();
+    }
+
     /** Destroys the arena gear (equipped or not) of the player. */
     void removeGear(Player p) {
         for (Item it : new ArrayList<>(p.getInventory().getItems())) {

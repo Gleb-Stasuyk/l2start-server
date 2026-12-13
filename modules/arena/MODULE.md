@@ -101,6 +101,20 @@
 - **Тест на одном ПК:** два клиента с одного IP дают бой без рейтинга — для проверки рейтинга поставить `AntiFeedSameIp = false` (и
   `AntiFeedSameHwid = false`) в `docker/overrides/arena/game/config/modules/arena.ini`.
 
+## Э6: боты-наполнители
+
+- Нужны bots-core (`Lean = true`) и bots-brain-basic (на Арене включены, настройки — `docker/overrides/arena/game/config/modules/`).
+  Без bots-core арена работает без ботов (лог `bots: off (bots-core is not running)`).
+- Игрок (1x1) или группа из N, ждущие дольше `BotFillSeconds` (30 с), получают соперников-ботов: бой как обычно (bo3, раунды,
+  инстанс). Боты — дворяне олимпиады из bots-core с боевым ИИ олимпиады (по роли); класс случайный из `BotClasses`, сет арены
+  S+4 своего класса, заряды, бафы лобби. Слуги у призывателей — по ИИ.
+- Никогда не рейтинговые: лог `anti-feed 1x1: A vs B not rated (bot)`, без рейтинга и счёта боёв; отдельные счётчики живых
+  `bot_wins/bot_losses/bot_draws`; строка `mod_arena_match` с `bot = 1`. Боты не попадают в таблицу игроков, топы и титулы.
+- Сложность: `BotReactionMs`, `BotHesitatePercent` / `BotHesitateMs`, `BotMissPercent`.
+- Лог: `bot fill: Имя after queue 31s, classes [93]`, `bot match: Имя vs bots Ник (never rated)`, `olympiad noble created: Ник ...`
+  (первый раз для класса), при сбое — `arena bot (class N) did not enter: ...`.
+- ГМ: `//arena bot`, `//arena bot party`, `//arena bot [party] <ник>`; в `//arena` — `bots in world=N`.
+
 ## Настройки (`config/modules/arena.ini`)
 
 | Ключ | По умолчанию | Смысл |
@@ -127,6 +141,9 @@
 | `AntiFeedSameIp` / `AntiFeedSameHwid` | true / true | без рейтинга при общем IP / HWID |
 | `AntiFeedPairPerDay` / `AntiFeedMinSeconds` / `AntiFeedMinDamage` | 3 / 30 / 1 | лимит пары за день, мин. длительность, мин. урон стороны (0 — выкл.) |
 | `RatingTopMinGames` | 5 | боёв для топа и титула |
+| `BotsEnabled` / `BotFillSeconds` / `BotLevel` / `BotClasses` | true / 30 / 80 / (пусто) | боты-наполнители: вкл., ожидание, уровень, классы |
+| `BotReactionMs` / `BotHesitatePercent` / `BotHesitateMs` / `BotMissPercent` | 1500 / 12 / 1200 / 20 | сложность ботов |
+| `BotMaxInWorld` | 18 | ботов арены в мире одновременно |
 | `Titles` / `TitleTop1x1` / `TitleTopParty` / `TitleTiers` / `TitleRefreshSeconds` | true / Arena Champion / Warlord / 1600:Gladiator;1400:Duelist;1200:Challenger / 300 | титулы |
 
 ## Команды
@@ -140,6 +157,6 @@ NPC, мультиселлы, байлисты 95100–95199 (`docs/ID_RANGES.md`
 
 ## Тесты
 
-`RatingRulesTest` (Elo, окно подбора, очередь по рейтингу, антифид, титулы, V004), `PartyRulesTest` (расстановка команды в яме, колонки итогов, HP% команды, значения по умолчанию, V003), `MatchEngineRulesTest` (счёт bo3, ничьи, техпоражение, победа по HP%, очередь, точки старта в яме), `LoadoutsTest` (31 класс по расам, каждый сет — полный S-грейд по слотам, скиллы бафов и заряды есть в стоке), `ArenaRulesTest` (разбор точки, зон, решение «вернуть»), `ArenaDataTest` (XSD npc/спавна, id в блоке, лобби и NPC внутри
+`BotRulesTest` (классы и состав ботов, реакция/заминка, счётчики, V005, никогда не рейтинговые), `RatingRulesTest` (Elo, окно подбора, очередь по рейтингу, антифид, титулы, V004), `PartyRulesTest` (расстановка команды в яме, колонки итогов, HP% команды, значения по умолчанию, V003), `MatchEngineRulesTest` (счёт bo3, ничьи, техпоражение, победа по HP%, очередь, точки старта в яме), `LoadoutsTest` (31 класс по расам, каждый сет — полный S-грейд по слотам, скиллы бафов и заряды есть в стоке), `ArenaRulesTest` (разбор точки, зон, решение «вернуть»), `ArenaDataTest` (XSD npc/спавна, id в блоке, лобби и NPC внутри
 `colosseum_peace1`, профиль arena: модуль включён, лишние выключены, уровень 80, рейты 0; пути `xsi:noNamespaceSchemaLocation`
 всех модулей находят xsd в развёрнутом сервере). Хук: `platform/src/test/.../hooks/SpawnHooksTest`.

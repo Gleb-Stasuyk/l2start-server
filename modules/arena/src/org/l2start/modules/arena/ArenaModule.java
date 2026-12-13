@@ -86,7 +86,21 @@ public final class ArenaModule implements GameModule {
         // E4: no friendly fire in team matches (auto/forced attacks and offensive skills on a teammate or his summon)
         ctx.events().<OnCreatureAttack> vetoPlayers(EventType.ON_CREATURE_ATTACK, e -> (e.getAttacker() != null) && e.getAttacker().isPlayer() && matches.teammate(e.getAttacker().asPlayer(), e.getTarget()));
         // E4: no damage to the own team in a match (players and summons, attacks, skills, DoT): hook P14-DAMAGE-BLOCK
-        ctx.onDamage((target, attacker) -> matches.friendly(attacker, target));
+        ctx.onDamage((target, attacker) -> matches.friendly(attacker, target) || matches.botMiss(attacker));
+        // E6: bot opponents from bots-core (olympiad nobles + their fight AI); none when bots-core is off
+        try {
+            final BotSupply supply = CoreBotSupply.start(ctx);
+            matches.bots = supply;
+            if (supply != null) {
+                ctx.cleanup("arena bots out", supply::despawnAll);
+                ctx.scheduler().schedule("arena bots leftovers", Duration.ofSeconds(3), supply::despawnAll);
+            }
+        } catch (NoClassDefFoundError e) {
+            matches.bots = null;
+        }
+        ctx.log().info("bots: " + (matches.bots == null ? "off (bots-core is not running)" : (ctx.config().getBoolean("BotsEnabled") ? "on" : "off (BotsEnabled=false)"))
+            + ", fill after " + ctx.config().getInt("BotFillSeconds") + "s, level " + ctx.config().getInt("BotLevel") + ", reaction " + ctx.config().getInt("BotReactionMs") + "ms, hesitate "
+            + ctx.config().getInt("BotHesitatePercent") + "%/" + ctx.config().getInt("BotHesitateMs") + "ms, miss " + ctx.config().getInt("BotMissPercent") + "%, max in world " + ctx.config().getInt("BotMaxInWorld"));
         ctx.handlers().voiced(new QueueCommands());
         ctx.handlers().admin(new AdminArena());
         ctx.log().info("enabled: arenaMode=" + arenaMode + ", lobby=" + lobby + ", zones=" + zoneNames);
@@ -168,8 +182,8 @@ public final class ArenaModule implements GameModule {
     }
 
     private void onLogin(Player p) {
-        if (p == null) {
-            return;
+        if ((p == null) || isBot(p)) {
+            return; // E6: arena bots are not players (no record, rating, lobby rules)
         }
         remember(p);
         check(p, "login");
@@ -198,7 +212,15 @@ public final class ArenaModule implements GameModule {
         }
     }
 
+    /** A bots-core bot (stage E6 opponents): never sent to the lobby, never recorded. */
+    static boolean isBot(Player p) {
+        return org.l2start.platform.hooks.CoreHooks.isBot(p);
+    }
+
     private void check(Player p, String why) {
+        if (isBot(p)) {
+            return; // bots stay in the pit until their match takes them, and leave right after it
+        }
         if ((matches != null) && matches.inMatch(p)) {
             return; // the match engine owns its players (forfeit when they leave the match zone)
         }
@@ -358,6 +380,19 @@ public final class ArenaModule implements GameModule {
                 final Player p1 = a.length > 2 ? World.getPlayer(a[2]) : null;
                 final Player p2 = a.length > 3 ? World.getPlayer(a[3]) : player;
                 player.sendMessage(matches.forceParty(p1, p2) ? "Arena: party match of " + p1.getName() + " vs " + p2.getName() + " starts" : "Arena: usage //arena party <name> [name2]; their parties (or each alone), nobody in a match, no common member");
+                return true;
+            }
+            if ((a.length > 1) && a[1].equalsIgnoreCase("bot")) {
+                // //arena bot [party] [name]: a match against bots now (the player must be ready as for the queue)
+                final boolean party = (a.length > 2) && a[2].equalsIgnoreCase("party");
+                final int ni = party ? 3 : 2;
+                final Player who = a.length > ni ? World.getPlayer(a[ni]) : player;
+                if ((who == null) || !matches.ready(who)) {
+                    player.sendMessage("Arena: usage //arena bot [party] [name]; the player must be in the lobby with a 3rd profession and an arena weapon, not in a match");
+                    return true;
+                }
+                final String why = matches.startBotMatch(who, party, "//arena bot");
+                player.sendMessage(why == null ? "Arena: bots for " + who.getName() + " are coming" : "Arena: " + why);
                 return true;
             }
             if ((a.length > 1) && a[1].equalsIgnoreCase("stopall")) {

@@ -1,11 +1,14 @@
 {
   "id": "arena",
   "name": "Arena",
-  "description": "PvP arena server (docs/ARENA_PLAN.md). Stage E1: closed world around the Aden Coliseum: stock world spawns off (hook P12-SPAWNS-STOCK-OFF, API 1.14), lobby in the Coliseum peace zone with the Arena Manager NPC, players outside the allowed zones (login, any teleport incl. unstuck / to village / scrolls, periodic check) go back to the lobby. Stage E2: Arena Manager gives any 3rd profession of the race, preset S+4 sets, free buffs (lobby only), endless shots; arena items are locked to their owner, no potions outside the lobby, no summons/pets in battle zones. Stage E3: 1x1 queue (.1x1/.leave or the Arena Manager), best-of-N rounds in a dynamic copy of the Coliseum instance per match, win counter. Stage E4: party vs party 2..9 (a queue per size, .party by the leader), summons allowed, no friendly fire (players and summons), party counters. Stage E5: Elo per player for 1x1 and party (team averages), rating-window matchmaking, anti-feed (same account/IP/HWID, same opponent per day, short or no-damage matches), arena titles by tier and top-1, .rating with top 10, tables for the site. Enabled only on the Arena server (docker/overrides/arena).",
-  "version": "0.5.0",
+  "description": "PvP arena server (docs/ARENA_PLAN.md). Stage E1: closed world around the Aden Coliseum: stock world spawns off (hook P12-SPAWNS-STOCK-OFF, API 1.14), lobby in the Coliseum peace zone with the Arena Manager NPC, players outside the allowed zones (login, any teleport incl. unstuck / to village / scrolls, periodic check) go back to the lobby. Stage E2: Arena Manager gives any 3rd profession of the race, preset S+4 sets, free buffs (lobby only), endless shots; arena items are locked to their owner, no potions outside the lobby, no summons/pets in battle zones. Stage E3: 1x1 queue (.1x1/.leave or the Arena Manager), best-of-N rounds in a dynamic copy of the Coliseum instance per match, win counter. Stage E4: party vs party 2..9 (a queue per size, .party by the leader), summons allowed, no friendly fire (players and summons), party counters. Stage E5: Elo per player for 1x1 and party (team averages), rating-window matchmaking, anti-feed (same account/IP/HWID, same opponent per day, short or no-damage matches), arena titles by tier and top-1, .rating with top 10, tables for the site. Stage E6: bots as queue fillers (bots-core olympiad nobles with the basic brain fight AI by role): after BotFillSeconds a waiting player or party gets bot opponents, S+4 arena set, shots, buffs, full bo3; bot matches are never rated. Enabled only on the Arena server (docker/overrides/arena).",
+  "version": "0.6.0",
   "kind": "jar",
   "platform": "^1.16",
   "entrypoint": "org.l2start.modules.arena.ArenaModule",
+  "dependencies": [
+    { "id": "bots-core", "version": "^0.8.0", "optional": true }
+  ],
   "defaultEnabled": { "solo": false, "online": false },
   "data": { "npcs": "data/npcs", "spawns": "data/spawns", "html": "data/html" },
   "reserves": { "npcs": [[95100, 95199]], "multisell": [[95100, 95199]], "buylists": [[95100, 95199]] },
@@ -54,6 +57,15 @@
     "TitleTop1x1": { "type": "string", "default": "Arena Champion", "reloadable": true, "description": "E5: title of the top-1 1x1 player (max 16 chars, empty = none)." },
     "TitleTopParty": { "type": "string", "default": "Warlord", "reloadable": true, "description": "E5: title of the top-1 party player(s) (max 16 chars, empty = none)." },
     "TitleTiers": { "type": "string", "default": "1600:Gladiator;1400:Duelist;1200:Challenger", "reloadable": true, "description": "E5: titles by 1x1 rating, rating:title separated by ';'." },
-    "TitleRefreshSeconds": { "type": "int", "default": 300, "min": 30, "max": 86400, "reloadable": true, "description": "E5: how often the top lists and titles are refreshed (also after every match)." }
+    "TitleRefreshSeconds": { "type": "int", "default": 300, "min": 30, "max": 86400, "reloadable": true, "description": "E5: how often the top lists and titles are refreshed (also after every match)." },
+    "BotsEnabled": { "type": "bool", "default": true, "reloadable": true, "description": "E6: bot opponents fill the queues (needs bots-core and bots-brain-basic on the Arena server; without them there are no bots)." },
+    "BotFillSeconds": { "type": "int", "default": 30, "min": 5, "max": 3600, "reloadable": true, "description": "E6: a player (1x1) or party (each size) waiting this long without an opponent gets bot opponents." },
+    "BotLevel": { "type": "int", "default": 80, "min": 76, "max": 80, "reloadable": true, "description": "E6: level of the bots (the arena level)." },
+    "BotClasses": { "type": "string", "default": "", "reloadable": true, "description": "E6: 3rd profession ids bots may get, comma separated; empty = every arena class except healers and the Hierophant (the fight AI does not heal allies)." },
+    "BotReactionMs": { "type": "int", "default": 1500, "min": 0, "max": 10000, "reloadable": true, "description": "E6 difficulty: bots start to act this long after a round begins." },
+    "BotHesitatePercent": { "type": "int", "default": 12, "min": 0, "max": 100, "reloadable": true, "description": "E6 difficulty: chance per second that a bot stands still for BotHesitateMs." },
+    "BotHesitateMs": { "type": "int", "default": 1200, "min": 0, "max": 10000, "reloadable": true, "description": "E6 difficulty: length of one hesitation." },
+    "BotMissPercent": { "type": "int", "default": 20, "min": 0, "max": 90, "reloadable": true, "description": "E6 difficulty: share of a bot's hits (and its summon's) that do no damage. 0 = full strength." },
+    "BotMaxInWorld": { "type": "int", "default": 18, "min": 1, "max": 90, "reloadable": true, "description": "E6: at most this many arena bots in the world at once (memory guard)." }
   }
 }

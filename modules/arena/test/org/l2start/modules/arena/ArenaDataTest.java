@@ -94,7 +94,11 @@ class ArenaDataTest {
     void arenaProfileTurnsTheModuleOnAndKeepsTheServerLean() throws Exception {
         final Properties mods = ini(OVR.resolve("modules.local.ini"));
         assertEquals("on", mods.getProperty("arena"));
-        for (String off : new String[] { "bots-core", "bots-brain-basic", "bots-olympiad", "economy-market", "town-buffer", "rates-floating", "world-info", "stock-npcs", "starter-kit" }) {
+        // stage E6: bots-core (Lean) and the basic brain are on for the arena bot opponents
+        for (String on : new String[] { "bots-core", "bots-brain-basic" }) {
+            assertEquals("on", mods.getProperty(on), on);
+        }
+        for (String off : new String[] { "bots-olympiad", "economy-market", "town-buffer", "rates-floating", "world-info", "stock-npcs", "starter-kit" }) {
             assertEquals("off", mods.getProperty(off), off);
         }
         final Properties player = ini(OVR.resolve("Player.ini"));
