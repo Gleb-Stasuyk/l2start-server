@@ -174,6 +174,17 @@ public final class ModuleRuntime implements ModuleContext {
     }
 
     @Override
+    public void onDamage(org.l2start.platform.api.DamageFilter filter) {
+        java.util.Objects.requireNonNull(filter, "filter");
+        final org.l2start.platform.api.DamageFilter guarded = (target, attacker) -> {
+            final Boolean r = guard.call("damage filter", () -> filter.block(target, attacker), Boolean.FALSE);
+            return (r != null) && r;
+        };
+        org.l2start.platform.hooks.DamageHooks.add(entry.id(), guarded);
+        ownership.add("damage", entry.id(), () -> org.l2start.platform.hooks.DamageHooks.remove(entry.id(), guarded));
+    }
+
+    @Override
     public void disableStockSpawns() {
         org.l2start.platform.hooks.SpawnHooks.stockOff(entry.id());
         ownership.add("stockSpawnsOff", entry.id(), () -> org.l2start.platform.hooks.SpawnHooks.remove(entry.id()));

@@ -1,13 +1,18 @@
 package org.l2start.modules.arena;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.l2jmobius.gameserver.entity.World;
+import org.l2jmobius.gameserver.entity.WorldObject;
 import org.l2jmobius.gameserver.entity.actor.Player;
+import org.l2jmobius.gameserver.entity.actor.Summon;
+import org.l2jmobius.gameserver.entity.groups.Party;
 import org.l2jmobius.gameserver.entity.instancezone.Instance;
 import org.l2jmobius.gameserver.entity.zone.ZoneType;
 import org.l2jmobius.gameserver.managers.InstanceManager;
@@ -19,8 +24,12 @@ import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2start.platform.api.ModuleContext;
 
 /**
- * Stage E3: 1x1 queue and match engine. Every match runs in its own dynamic copy of the Coliseum instance (template 3049),
- * so several matches run at once and players of one match see only each other. One 1-second tick drives all matches.
+ * Stages E3/E4: 1x1 and party matches on one engine. A match has two teams (1 player each in 1x1, N vs N in party mode, a separate
+ * queue per party size N = PartyMinSize..PartyMaxSize). Summons follow BlockSummons1x1 / BlockSummonsParty (default: allowed);
+ * they never keep a team alive, are dismissed before each round and on the way back to the lobby.
+ * Every match runs in its own dynamic copy of the Coliseum instance (template 3049): several matches at once, players see
+ * only their match. One 1-second tick drives all matches. A member who disconnects, teleports or leaves the zone is out
+ * (counts as dead); the team forfeits only when all its members are out.
  */
 final class ArenaMatches {
     enum Phase {
@@ -31,8 +40,15 @@ final class ArenaMatches {
         END
     }
 
+    enum Mode {
+        SOLO,
+        PARTY
+    }
+
     final class Match {
-        final int[] ids;
+        final Mode mode;
+        final int[][] ids;
+        final boolean[][] out;
         final String[] names;
         final MatchScore score;
         int instanceId;
@@ -40,23 +56,59 @@ final class ArenaMatches {
         long phaseEnds;
         int lastAnnounced = -1;
 
-        Match(Player a, Player b, int bestOf, long now, int foundSeconds) {
-            ids = new int[] { a.getObjectId(), b.getObjectId() };
-            names = new String[] { a.getName(), b.getName() };
+        Match(Mode mode, List<Player> a, List<Player> b, int bestOf, long now, int foundSeconds) {
+            this.mode = mode;
+            ids = new int[][] { a.stream().mapToInt(Player::getObjectId).toArray(), b.stream().mapToInt(Player::getObjectId).toArray() };
+            out = new boolean[][] { new boolean[ids[0].length], new boolean[ids[1].length] };
+            names = new String[] { a.get(0).getName(), b.get(0).getName() };
             score = new MatchScore(bestOf);
             phaseEnds = now + (foundSeconds * 1000L);
         }
 
         int side(int objectId) {
-            return ids[0] == objectId ? 0 : 1;
+            for (int s = 0; s < 2; s++) {
+                for (int id : ids[s]) {
+                    if (id == objectId) {
+                        return s;
+                    }
+                }
+            }
+            return -1;
         }
 
-        Player player(int side) {
-            return World.getPlayer(ids[side]);
+        /** Members of a side still in the match (not out); null entries are skipped by callers. */
+        List<Player> active(int side) {
+            final List<Player> list = new ArrayList<>();
+            for (int i = 0; i < ids[side].length; i++) {
+                if (!out[side][i]) {
+                    final Player p = World.getPlayer(ids[side][i]);
+                    if (p != null) {
+                        list.add(p);
+                    }
+                }
+            }
+            return list;
+        }
+
+        List<Player> all() {
+            final List<Player> list = new ArrayList<>(active(0));
+            list.addAll(active(1));
+            return list;
+        }
+
+        String label(int side) {
+            return mode == Mode.PARTY ? names[side] + " (" + ids[side].length + ")" : names[side];
         }
     }
 
+    /** Snapshot of a queued party: leader and exact member set. */
+    private record QueuedParty(int leader, Set<Integer> members) {
+    }
+
     final MatchQueue queue = new MatchQueue();
+    /** One FIFO per party size: a party of N meets only a party of N. */
+    private final Map<Integer, MatchQueue> partyQueues = new ConcurrentHashMap<>();
+    private final Map<Integer, QueuedParty> queuedParties = new ConcurrentHashMap<>();
     private final Map<Integer, Match> byPlayer = new ConcurrentHashMap<>();
     private final List<Match> matches = new CopyOnWriteArrayList<>();
     private final ModuleContext ctx;
@@ -74,12 +126,8 @@ final class ArenaMatches {
         final String name = ctx.config().getString("MatchZone");
         zone = ZoneManager.getInstance().getZoneByName(name);
         if (zone == null) {
-            ctx.log().warn("match zone " + name + " not found: 1x1 matches are off");
+            ctx.log().warn("match zone " + name + " not found: arena matches are off");
         }
-    }
-
-    int running() {
-        return matches.size();
     }
 
     boolean inMatch(Player p) {
@@ -92,7 +140,54 @@ final class ArenaMatches {
         return (m != null) && ((m.phase == Phase.COUNTDOWN) || (m.phase == Phase.BETWEEN) || (m.phase == Phase.END));
     }
 
-    // ---------- queue ----------
+    /** Whether the player may have a summon now: in a match per mode (BlockSummons1x1 / BlockSummonsParty), elsewhere yes (lobby). */
+    boolean summonsAllowed(Player p) {
+        final Match m = byPlayer.get(p.getObjectId());
+        if (m == null) {
+            return true;
+        }
+        return !ctx.config().getBoolean(m.mode == Mode.PARTY ? "BlockSummonsParty" : "BlockSummons1x1");
+    }
+
+    /**
+     * Friendly damage in a match (hook P14-DAMAGE-BLOCK): attacker and target (players or their summons) belong to the same team,
+     * including a summon hitting its own owner.
+     */
+    boolean friendly(org.l2jmobius.gameserver.entity.actor.Creature attacker, org.l2jmobius.gameserver.entity.actor.Creature target) {
+        if ((attacker == null) || (target == null) || (attacker == target)) {
+            return false;
+        }
+        final Player a = attacker.asPlayer();
+        final Player t = target.asPlayer();
+        if ((a == null) || (t == null)) {
+            return false;
+        }
+        final Match m = byPlayer.get(a.getObjectId());
+        if ((m == null) || (byPlayer.get(t.getObjectId()) != m)) {
+            return false;
+        }
+        return m.side(a.getObjectId()) == m.side(t.getObjectId());
+    }
+
+    /** True when {@code target} (player or summon) is on the attacker's team in the same match: no friendly fire. */
+    boolean teammate(Player attacker, WorldObject target) {
+        if ((attacker == null) || (target == null)) {
+            return false;
+        }
+        Player other = null;
+        if (target.isPlayer()) {
+            other = target.asPlayer();
+        } else if (target instanceof Summon s) {
+            other = s.getOwner();
+        }
+        if ((other == null) || (other == attacker)) {
+            return false;
+        }
+        final Match m = byPlayer.get(attacker.getObjectId());
+        return (m != null) && (byPlayer.get(other.getObjectId()) == m) && (m.side(attacker.getObjectId()) == m.side(other.getObjectId()));
+    }
+
+    // ---------- queues ----------
 
     boolean ready(Player p) {
         return (p != null) && p.isOnline() && !p.isDead() && ArenaLoadout.inLobby(p) && ArenaLoadout.thirdClass(p) && hasArenaWeapon(p) && !inMatch(p);
@@ -102,8 +197,20 @@ final class ArenaMatches {
         return (p.getActiveWeaponInstance() != null) && ArenaLoadout.GEAR.contains(p.getActiveWeaponInstance().getId());
     }
 
+    private boolean queuedAnywhere(Player p) {
+        if (queue.contains(p.getObjectId())) {
+            return true;
+        }
+        for (QueuedParty q : queuedParties.values()) {
+            if (q.members().contains(p.getObjectId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     void join(Player p) {
-        if (inMatch(p) || queue.contains(p.getObjectId())) {
+        if (inMatch(p) || queuedAnywhere(p)) {
             p.sendMessage(ctx.i18n().get(p, "arena.queue.already"));
             return;
         }
@@ -119,41 +226,190 @@ final class ArenaMatches {
         p.sendMessage(ctx.i18n().get(p, "arena.queue.joined", queue.size()));
     }
 
-    void leave(Player p) {
-        if (queue.leave(p.getObjectId())) {
-            p.sendMessage(ctx.i18n().get(p, "arena.queue.left"));
-        } else if (inMatch(p)) {
-            p.sendMessage(ctx.i18n().get(p, "arena.queue.inMatch"));
-        } else {
-            p.sendMessage(ctx.i18n().get(p, "arena.queue.notIn"));
+    /** Party size allowed in party mode: PartyMinSize..PartyMaxSize, and 1 only with PartySoloTest. */
+    static boolean sizeAllowed(int size, int min, int max, boolean soloTest) {
+        return ((size >= min) && (size <= max)) || ((size == 1) && soloTest);
+    }
+
+    private boolean sizeAllowed(int size) {
+        return sizeAllowed(size, ctx.config().getInt("PartyMinSize"), ctx.config().getInt("PartyMaxSize"), ctx.config().getBoolean("PartySoloTest"));
+    }
+
+    private MatchQueue partyQueue(int size) {
+        return partyQueues.computeIfAbsent(size, k -> new MatchQueue());
+    }
+
+    private int partiesWaiting() {
+        int n = 0;
+        for (MatchQueue q : partyQueues.values()) {
+            n += q.size();
+        }
+        return n;
+    }
+
+    /** Current members of the player's team for party mode: the party, or the lone player (PartySoloTest). */
+    private static List<Player> teamOf(Player p) {
+        final Party party = p.getParty();
+        return party == null ? List.of(p) : new ArrayList<>(party.getMembers());
+    }
+
+    void joinParty(Player p) {
+        final Party party = p.getParty();
+        if (zone == null) {
+            p.sendMessage(ctx.i18n().get(p, "arena.queue.off"));
+            return;
+        }
+        if ((party != null) && !party.isLeader(p)) {
+            p.sendMessage(ctx.i18n().get(p, "arena.party.notLeader"));
+            return;
+        }
+        final List<Player> team = teamOf(p);
+        final int size = team.size();
+        if (!sizeAllowed(size)) {
+            p.sendMessage(ctx.i18n().get(p, "arena.party.size", ctx.config().getInt("PartyMinSize"), ctx.config().getInt("PartyMaxSize")));
+            return;
+        }
+        for (Player m : team) {
+            if (inMatch(m) || queuedAnywhere(m)) {
+                p.sendMessage(ctx.i18n().get(p, "arena.party.busy", m.getName()));
+                return;
+            }
+            if (!ready(m)) {
+                p.sendMessage(ctx.i18n().get(p, "arena.party.notReady", m.getName()));
+                return;
+            }
+        }
+        final Set<Integer> ids = ConcurrentHashMap.newKeySet();
+        team.forEach(m -> ids.add(m.getObjectId()));
+        queuedParties.put(p.getObjectId(), new QueuedParty(p.getObjectId(), ids));
+        partyQueue(size).join(p.getObjectId());
+        for (Player m : team) {
+            m.sendMessage(ctx.i18n().get(m, "arena.party.joined", size, partyQueue(size).size()));
         }
     }
 
-    /** GM: start a match of two online players at once (no queue). */
+    /** The queued party is unchanged (same leader, same members, all ready) and still of the configured size. */
+    private boolean partyValid(int leaderId) {
+        final QueuedParty q = queuedParties.get(leaderId);
+        final Player leader = World.getPlayer(leaderId);
+        if ((q == null) || (leader == null) || !leader.isOnline()) {
+            return false;
+        }
+        final Party party = leader.getParty();
+        if ((party != null) && !party.isLeader(leader)) {
+            return false;
+        }
+        final List<Player> team = teamOf(leader);
+        if ((team.size() != q.members().size()) || !sizeAllowed(team.size())) {
+            return false;
+        }
+        for (Player m : team) {
+            if (!q.members().contains(m.getObjectId()) || !ready(m)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void dropParty(int leaderId, boolean notify) {
+        for (MatchQueue pq : partyQueues.values()) {
+            pq.leave(leaderId);
+        }
+        final QueuedParty q = queuedParties.remove(leaderId);
+        if (notify && (q != null)) {
+            for (int id : q.members()) {
+                final Player m = World.getPlayer(id);
+                if ((m != null) && m.isOnline()) {
+                    m.sendMessage(ctx.i18n().get(m, "arena.party.dropped"));
+                }
+            }
+            ctx.log().info("party queue: party of leader " + leaderId + " changed, removed from the queue");
+        }
+    }
+
+    void leave(Player p) {
+        if (queue.leave(p.getObjectId())) {
+            p.sendMessage(ctx.i18n().get(p, "arena.queue.left"));
+            return;
+        }
+        for (QueuedParty q : queuedParties.values()) {
+            if (q.members().contains(p.getObjectId())) {
+                dropParty(q.leader(), true);
+                return;
+            }
+        }
+        p.sendMessage(ctx.i18n().get(p, inMatch(p) ? "arena.queue.inMatch" : "arena.queue.notIn"));
+    }
+
+    /** GM: start a 1x1 match of two online players at once. */
     boolean force(Player a, Player b) {
         if ((a == null) || (b == null) || (a == b) || inMatch(a) || inMatch(b) || (zone == null)) {
             return false;
         }
-        queue.leave(a.getObjectId());
-        queue.leave(b.getObjectId());
-        create(a, b);
+        unqueue(List.of(a, b));
+        create(Mode.SOLO, List.of(a), List.of(b));
         return true;
+    }
+
+    /** GM: start a party match of the teams of two players (their parties, or each alone), any size, at once. */
+    boolean forceParty(Player a, Player b) {
+        if ((a == null) || (b == null) || (zone == null)) {
+            return false;
+        }
+        final List<Player> ta = teamOf(a);
+        final List<Player> tb = teamOf(b);
+        for (Player p : ta) {
+            if (tb.contains(p) || inMatch(p)) {
+                return false;
+            }
+        }
+        for (Player p : tb) {
+            if (inMatch(p)) {
+                return false;
+            }
+        }
+        unqueue(ta);
+        unqueue(tb);
+        create(Mode.PARTY, ta, tb);
+        return true;
+    }
+
+    private void unqueue(List<Player> players) {
+        for (Player p : players) {
+            queue.leave(p.getObjectId());
+            for (QueuedParty q : queuedParties.values()) {
+                if (q.members().contains(p.getObjectId())) {
+                    dropParty(q.leader(), false);
+                }
+            }
+        }
     }
 
     // ---------- events ----------
 
     void onDeath(Player p) {
         final Match m = byPlayer.get(p.getObjectId());
+        if ((m != null) && p.hasSummon()) {
+            p.getSummon().unSummon(p); // a fallen fighter's summon leaves with him: summons never keep a team in the round
+        }
         if ((m != null) && (m.phase == Phase.FIGHT)) {
-            endRound(m, 1 - m.side(p.getObjectId()));
+            checkRound(m);
         }
     }
 
     void onLogout(Player p) {
         queue.leave(p.getObjectId());
+        for (QueuedParty q : queuedParties.values()) {
+            if (q.members().contains(p.getObjectId())) {
+                dropParty(q.leader(), true);
+            }
+        }
         final Match m = byPlayer.get(p.getObjectId());
         if (m != null) {
-            forfeit(m, m.side(p.getObjectId()));
+            synchronized (this) {
+                markOut(m, p.getObjectId(), false);
+                afterOut(m);
+            }
         }
     }
 
@@ -165,39 +421,67 @@ final class ArenaMatches {
             try {
                 step(m, now);
             } catch (RuntimeException e) {
-                ctx.log().warn("match " + m.names[0] + " vs " + m.names[1] + " failed, ending it", e);
+                ctx.log().warn("match " + m.label(0) + " vs " + m.label(1) + " failed, ending it", e);
                 release(m);
             }
         }
-        while ((zone != null) && (matches.size() < ctx.config().getInt("MaxMatches"))) {
+        final int max = ctx.config().getInt("MaxMatches");
+        while ((zone != null) && (matches.size() < max)) {
             final int[] pair = queue.pollPair(id -> ready(World.getPlayer(id)));
             if (pair == null) {
                 break;
             }
-            create(World.getPlayer(pair[0]), World.getPlayer(pair[1]));
+            create(Mode.SOLO, List.of(World.getPlayer(pair[0])), List.of(World.getPlayer(pair[1])));
+        }
+        // parties that changed leave the queue at once (not only when a pair is formed)
+        for (Integer leader : new ArrayList<>(queuedParties.keySet())) {
+            if (!partyValid(leader)) {
+                dropParty(leader, true);
+            }
+        }
+        for (MatchQueue pq : partyQueues.values()) {
+            while ((zone != null) && (matches.size() < max)) {
+                final int[] pair = pq.pollPair(this::partyValid);
+                if (pair == null) {
+                    break;
+                }
+                final List<Player> a = teamOf(World.getPlayer(pair[0]));
+                final List<Player> b = teamOf(World.getPlayer(pair[1]));
+                queuedParties.remove(pair[0]);
+                queuedParties.remove(pair[1]);
+                create(Mode.PARTY, a, b);
+            }
         }
     }
 
-    private void create(Player a, Player b) {
+    private void create(Mode mode, List<Player> a, List<Player> b) {
         final int found = ctx.config().getInt("FoundSeconds");
-        final Match m = new Match(a, b, ctx.config().getInt("Rounds"), System.currentTimeMillis(), found);
-        byPlayer.put(m.ids[0], m);
-        byPlayer.put(m.ids[1], m);
+        final Match m = new Match(mode, a, b, ctx.config().getInt("Rounds"), System.currentTimeMillis(), found);
+        for (int s = 0; s < 2; s++) {
+            for (int id : m.ids[s]) {
+                byPlayer.put(id, m);
+            }
+        }
         matches.add(m);
-        a.sendMessage(ctx.i18n().get(a, "arena.match.found", b.getName(), found));
-        b.sendMessage(ctx.i18n().get(b, "arena.match.found", a.getName(), found));
-        screen(m, ctx.i18n().get(a, "arena.screen.found"));
-        ctx.log().info("1x1 match found: " + a.getName() + " vs " + b.getName() + " (running " + matches.size() + ")");
+        for (int s = 0; s < 2; s++) {
+            for (Player p : m.active(s)) {
+                p.sendMessage(ctx.i18n().get(p, "arena.match.found", m.label(1 - s), found));
+            }
+        }
+        screen(m, ctx.i18n().get(a.get(0), "arena.screen.found"));
+        ctx.log().info((mode == Mode.PARTY ? "party" : "1x1") + " match found: " + m.label(0) + " vs " + m.label(1) + " (running " + matches.size() + ")");
     }
 
     private void step(Match m, long now) {
         switch (m.phase) {
             case FOUND -> {
                 for (int s = 0; s < 2; s++) {
-                    final Player p = m.player(s);
-                    if ((p == null) || !p.isOnline() || p.isDead() || !ArenaLoadout.inLobby(p)) {
-                        cancel(m, s);
-                        return;
+                    for (int i = 0; i < m.ids[s].length; i++) {
+                        final Player p = World.getPlayer(m.ids[s][i]);
+                        if ((p == null) || !p.isOnline() || p.isDead() || !ArenaLoadout.inLobby(p)) {
+                            cancel(m, s, p == null ? "?" : p.getName());
+                            return;
+                        }
                     }
                 }
                 if (now >= m.phaseEnds) {
@@ -205,7 +489,7 @@ final class ArenaMatches {
                 }
             }
             case COUNTDOWN -> {
-                if (lost(m)) {
+                if (sweepOut(m)) {
                     return;
                 }
                 final int left = (int) Math.ceil((m.phaseEnds - now) / 1000.0);
@@ -218,7 +502,7 @@ final class ArenaMatches {
                 }
             }
             case FIGHT -> {
-                if (lost(m)) {
+                if (sweepOut(m)) {
                     return;
                 }
                 final int left = (int) Math.ceil((m.phaseEnds - now) / 1000.0);
@@ -227,13 +511,11 @@ final class ArenaMatches {
                     message(m, new SystemMessage(SystemMessageId.THE_GAME_WILL_END_IN_S1_SECOND_S).addInt(left));
                 }
                 if (now >= m.phaseEnds) {
-                    final Player a = m.player(0);
-                    final Player b = m.player(1);
-                    endRound(m, MatchScore.byHp(a.getCurrentHp(), a.getMaxHp(), b.getCurrentHp(), b.getMaxHp()));
+                    endRound(m, MatchScore.byHp(hp(m, 0, false), hp(m, 0, true), hp(m, 1, false), hp(m, 1, true)));
                 }
             }
             case BETWEEN -> {
-                if (lost(m)) {
+                if (sweepOut(m)) {
                     return;
                 }
                 if (now >= m.phaseEnds) {
@@ -252,73 +534,174 @@ final class ArenaMatches {
         }
     }
 
-    /** Disconnect, teleport out, left the zone: forfeit. */
-    private boolean lost(Match m) {
-        for (int s = 0; s < 2; s++) {
-            final Player p = m.player(s);
-            if ((p != null) && p.isTeleporting()) {
+    /** Sum of current (alive members) or max HP of a team; out members count as 0 current and full max. */
+    private double hp(Match m, int side, boolean max) {
+        double sum = 0;
+        for (int i = 0; i < m.ids[side].length; i++) {
+            final Player p = World.getPlayer(m.ids[side][i]);
+            if (p == null) {
                 continue;
             }
-            if ((p == null) || !p.isOnline() || (p.getInstanceId() != m.instanceId) || !zone.isInsideZone(p.getX(), p.getY(), p.getZ())) {
+            if (max) {
+                sum += p.getMaxHp();
+            } else if (!m.out[side][i] && !p.isDead()) {
+                sum += p.getCurrentHp();
+            }
+        }
+        return sum;
+    }
+
+    /** Marks members who disconnected, teleported away or left the zone as out. @return true when the match was decided by it */
+    private boolean sweepOut(Match m) {
+        for (int s = 0; s < 2; s++) {
+            for (int i = 0; i < m.ids[s].length; i++) {
+                if (m.out[s][i]) {
+                    continue;
+                }
+                final Player p = World.getPlayer(m.ids[s][i]);
+                if ((p != null) && p.isTeleporting()) {
+                    continue;
+                }
+                if ((p == null) || !p.isOnline() || (p.getInstanceId() != m.instanceId) || !zone.isInsideZone(p.getX(), p.getY(), p.getZ())) {
+                    markOut(m, m.ids[s][i], true);
+                }
+            }
+        }
+        return afterOut(m);
+    }
+
+    private void markOut(Match m, int objectId, boolean sendToLobby) {
+        final int s = m.side(objectId);
+        if (s < 0) {
+            return;
+        }
+        for (int i = 0; i < m.ids[s].length; i++) {
+            if ((m.ids[s][i] == objectId) && !m.out[s][i]) {
+                m.out[s][i] = true;
+                byPlayer.remove(objectId);
+                final Player p = World.getPlayer(objectId);
+                if ((p != null) && p.hasSummon()) {
+                    p.getSummon().unSummon(p);
+                }
+                if ((p != null) && sendToLobby && p.isOnline()) {
+                    if (p.isDead()) {
+                        p.doRevive();
+                    }
+                    p.setImmobilized(false);
+                    p.setInvul(false);
+                    module.toLobby(p);
+                }
+                ctx.log().info("match: " + (p == null ? objectId : p.getName()) + " left the match (counts as dead)");
+                for (Player o : m.active(s)) {
+                    o.sendMessage(ctx.i18n().get(o, "arena.match.memberOut", p == null ? "?" : p.getName()));
+                }
+            }
+        }
+    }
+
+    /** After someone went out: whole team out = forfeit; in a fight, a team with nobody alive loses the round. */
+    private boolean afterOut(Match m) {
+        if (m.phase == Phase.END) {
+            return true;
+        }
+        for (int s = 0; s < 2; s++) {
+            if (m.active(s).isEmpty()) {
                 forfeit(m, s);
+                return true;
+            }
+        }
+        if (m.phase == Phase.FIGHT) {
+            return checkRound(m);
+        }
+        return false;
+    }
+
+    /** A team with no living active member loses the round. */
+    private boolean checkRound(Match m) {
+        for (int s = 0; s < 2; s++) {
+            boolean anyAlive = false;
+            for (Player p : m.active(s)) {
+                if (!p.isDead()) {
+                    anyAlive = true;
+                    break;
+                }
+            }
+            if (!anyAlive) {
+                endRound(m, 1 - s);
                 return true;
             }
         }
         return false;
     }
 
-    private void cancel(Match m, int missingSide) {
+    private void cancel(Match m, int missingSide, String who) {
         matches.remove(m);
-        byPlayer.remove(m.ids[0]);
-        byPlayer.remove(m.ids[1]);
-        final Player other = m.player(1 - missingSide);
-        if ((other != null) && other.isOnline()) {
-            queue.requeueFirst(other.getObjectId());
-            other.sendMessage(ctx.i18n().get(other, "arena.match.lost"));
+        for (int s = 0; s < 2; s++) {
+            for (int id : m.ids[s]) {
+                byPlayer.remove(id);
+            }
         }
-        ctx.log().info("1x1 match cancelled before start: " + m.names[missingSide] + " is not ready");
+        if (m.mode == Mode.SOLO) {
+            final Player other = World.getPlayer(m.ids[1 - missingSide][0]);
+            if ((other != null) && other.isOnline()) {
+                queue.requeueFirst(other.getObjectId());
+                other.sendMessage(ctx.i18n().get(other, "arena.match.lost"));
+            }
+        } else {
+            for (Player p : m.active(1 - missingSide)) {
+                p.sendMessage(ctx.i18n().get(p, "arena.party.lost"));
+            }
+        }
+        ctx.log().info("match cancelled before start: " + who + " is not ready");
     }
 
     private void enter(Match m) {
         final Instance instance = InstanceManager.getInstance().createDynamicInstance(ctx.config().getInt("InstanceTemplate"));
-        instance.setAllowSummon(false);
+        instance.setAllowSummon(!ctx.config().getBoolean(m.mode == Mode.PARTY ? "BlockSummonsParty" : "BlockSummons1x1"));
         m.instanceId = instance.getId();
-        ctx.log().info("1x1 match start: " + m.names[0] + " vs " + m.names[1] + " in instance " + m.instanceId);
+        ctx.log().info((m.mode == Mode.PARTY ? "party" : "1x1") + " match start: " + m.label(0) + " vs " + m.label(1) + " in instance " + m.instanceId);
         prepareRound(m);
+    }
+
+    /** Offset of team member {@code i} from the team start point (members side by side, 80 apart). */
+    static int memberOffset(int i) {
+        return ((i + 1) / 2) * 80 * ((i % 2) == 0 ? 1 : -1);
     }
 
     private void prepareRound(Match m) {
         final ArenaRules.Point[] start = { ArenaRules.parsePoint(ctx.config().getString("StartA")), ArenaRules.parsePoint(ctx.config().getString("StartB")) };
         for (int s = 0; s < 2; s++) {
-            final Player p = m.player(s);
-            if (p.isDead()) {
-                p.doRevive();
+            int i = 0;
+            for (Player p : m.active(s)) {
+                if (p.isDead()) {
+                    p.doRevive();
+                }
+                if (p.hasSummon()) {
+                    p.getSummon().unSummon(p);
+                }
+                p.abortAttack();
+                p.abortCast();
+                p.setTarget(null);
+                p.stopAllEffects();
+                loadout.applyBuffs(p, p);
+                p.resetTimeStamps();
+                p.resetDisabledSkills();
+                p.sendPacket(new SkillCoolTime(p));
+                ArenaLoadout.restore(p);
+                p.setInvul(true);
+                p.setImmobilized(true);
+                p.teleToLocation(start[s].x(), start[s].y() + memberOffset(i++), start[s].z(), start[s].heading(), m.instanceId);
             }
-            if (p.hasSummon()) {
-                p.getSummon().unSummon(p);
-            }
-            p.abortAttack();
-            p.abortCast();
-            p.setTarget(null);
-            p.stopAllEffects();
-            loadout.applyBuffs(p, p);
-            p.resetTimeStamps();
-            p.resetDisabledSkills();
-            p.sendPacket(new SkillCoolTime(p));
-            ArenaLoadout.restore(p);
-            p.setInvul(true);
-            p.setImmobilized(true);
-            p.teleToLocation(start[s].x(), start[s].y(), start[s].z(), start[s].heading(), m.instanceId);
         }
         m.phase = Phase.COUNTDOWN;
         m.lastAnnounced = -1;
         m.phaseEnds = System.currentTimeMillis() + (ctx.config().getInt("CountdownSeconds") * 1000L);
-        screen(m, ctx.i18n().get(m.player(0), "arena.round", m.score.nextRound()) + "  " + m.names[0] + " " + m.score.wins(0) + " : " + m.score.wins(1) + " " + m.names[1]);
+        final Player any = m.all().isEmpty() ? null : m.all().get(0);
+        screen(m, t(any, "arena.round", m.score.nextRound()) + "  " + m.label(0) + " " + m.score.wins(0) + " : " + m.score.wins(1) + " " + m.label(1));
     }
 
     private void fight(Match m, long now) {
-        for (int s = 0; s < 2; s++) {
-            final Player p = m.player(s);
+        for (Player p : m.all()) {
             ArenaLoadout.restore(p);
             p.setImmobilized(false);
             p.setInvul(false);
@@ -334,19 +717,15 @@ final class ArenaMatches {
             return;
         }
         m.score.round(winner);
-        for (int s = 0; s < 2; s++) {
-            final Player p = m.player(s);
-            if (p != null) {
-                p.abortAttack();
-                p.abortCast();
-                p.setInvul(true);
-            }
+        for (Player p : m.all()) {
+            p.abortAttack();
+            p.abortCast();
+            p.setInvul(true);
         }
-        // death is not a real death: revive at once (closes the restart dialog before "to village" can be pressed)
+        // death is not a real death: everybody dead is revived once the round is over
         ctx.scheduler().schedule("revive", Duration.ofMillis(1500), () -> {
-            for (int s = 0; s < 2; s++) {
-                final Player p = m.player(s);
-                if ((p != null) && p.isOnline() && p.isDead() && byPlayer.containsKey(p.getObjectId())) {
+            for (Player p : m.all()) {
+                if (p.isOnline() && p.isDead() && (byPlayer.get(p.getObjectId()) == m)) {
                     p.doRevive();
                     p.setInvul(true);
                     ArenaLoadout.restore(p);
@@ -354,8 +733,8 @@ final class ArenaMatches {
             }
         });
         final int round = m.score.played();
-        final Player any = m.player(0);
-        final String text = winner == MatchScore.TIE ? ctx.i18n().get(any, "arena.round.tie", round, m.score.wins(0), m.score.wins(1)) : ctx.i18n().get(any, "arena.round.won", round, m.names[winner], m.score.wins(0), m.score.wins(1));
+        final Player any = m.all().isEmpty() ? null : m.all().get(0);
+        final String text = winner == MatchScore.TIE ? t(any, "arena.round.tie", round, m.score.wins(0), m.score.wins(1)) : t(any, "arena.round.won", round, m.label(winner), m.score.wins(0), m.score.wins(1));
         screen(m, text);
         message(m, text);
         m.phase = Phase.BETWEEN;
@@ -367,56 +746,61 @@ final class ArenaMatches {
             return;
         }
         if (m.phase == Phase.FOUND) {
-            cancel(m, loser);
+            cancel(m, loser, m.label(loser));
             return;
         }
         m.score.forfeit(loser);
-        final Player other = m.player(1 - loser);
-        if (other != null) {
-            other.sendMessage(ctx.i18n().get(other, "arena.match.forfeit", m.names[loser]));
+        for (Player o : m.active(1 - loser)) {
+            o.sendMessage(ctx.i18n().get(o, "arena.match.forfeit", m.label(loser)));
         }
-        ctx.log().info("1x1 forfeit: " + m.names[loser]);
+        ctx.log().info((m.mode == Mode.PARTY ? "party" : "1x1") + " forfeit: " + m.label(loser));
         finish(m);
     }
 
     private void finish(Match m) {
         m.phase = Phase.END;
         final int winner = m.score.winner();
-        for (int s = 0; s < 2; s++) {
-            final Player p = m.player(s);
-            if (p != null) {
-                p.abortAttack();
-                p.abortCast();
-                p.setInvul(true);
-            }
+        for (Player p : m.all()) {
+            p.abortAttack();
+            p.abortCast();
+            p.setInvul(true);
         }
         if (winner == MatchScore.TIE) {
             message(m, new SystemMessage(SystemMessageId.THERE_IS_NO_VICTOR_THE_MATCH_ENDS_IN_A_TIE));
         } else {
-            message(m, new SystemMessage(SystemMessageId.CONGRATULATIONS_S1_YOU_WIN_THE_MATCH).addString(m.names[winner]));
-            screen(m, m.names[winner] + "  " + m.score.wins(0) + " : " + m.score.wins(1));
+            message(m, new SystemMessage(SystemMessageId.CONGRATULATIONS_S1_YOU_WIN_THE_MATCH).addString(m.label(winner)));
+            screen(m, m.label(winner) + "  " + m.score.wins(0) + " : " + m.score.wins(1));
         }
         final int back = ctx.config().getInt("ReturnSeconds");
         message(m, new SystemMessage(SystemMessageId.YOU_WILL_BE_MOVED_BACK_TO_TOWN_IN_S1_SECOND_S).addInt(back));
         m.phaseEnds = System.currentTimeMillis() + (back * 1000L);
-        ctx.log().info("1x1 match end: " + m.names[0] + " " + m.score.wins(0) + ":" + m.score.wins(1) + " " + m.names[1] + (winner == MatchScore.TIE ? " tie" : " winner " + m.names[winner]) + (m.score.forfeited() ? " (forfeit)" : ""));
-        ctx.metrics().counter("matches1x1").inc();
+        final String kind = m.mode == Mode.PARTY ? "party" : "1x1";
+        ctx.log().info(kind + " match end: " + m.label(0) + " " + m.score.wins(0) + ":" + m.score.wins(1) + " " + m.label(1) + (winner == MatchScore.TIE ? " tie" : " winner " + m.label(winner)) + (m.score.forfeited() ? " (forfeit)" : ""));
+        ctx.metrics().counter(m.mode == Mode.PARTY ? "matchesParty" : "matches1x1").inc();
         store(m, winner);
     }
 
     private void release(Match m) {
         matches.remove(m);
         for (int s = 0; s < 2; s++) {
-            byPlayer.remove(m.ids[s]);
-            final Player p = m.player(s);
-            if ((p != null) && p.isOnline()) {
-                if (p.isDead()) {
-                    p.doRevive();
+            for (int i = 0; i < m.ids[s].length; i++) {
+                if (m.out[s][i]) {
+                    continue;
                 }
-                p.setImmobilized(false);
-                p.setInvul(false);
-                ArenaLoadout.restore(p);
-                module.toLobby(p);
+                byPlayer.remove(m.ids[s][i]);
+                final Player p = World.getPlayer(m.ids[s][i]);
+                if ((p != null) && p.isOnline()) {
+                    if (p.hasSummon()) {
+                        p.getSummon().unSummon(p);
+                    }
+                    if (p.isDead()) {
+                        p.doRevive();
+                    }
+                    p.setImmobilized(false);
+                    p.setInvul(false);
+                    ArenaLoadout.restore(p);
+                    module.toLobby(p);
+                }
             }
         }
         if (m.instanceId > 0) {
@@ -424,60 +808,64 @@ final class ArenaMatches {
         }
     }
 
-    /** Ends every match at once (module disable / shutdown): players go to the lobby, no result is stored. */
+    /** Ends every match at once (module shutdown, //arena stopall): players go to the lobby, no result is stored. */
     synchronized void stopAll() {
         for (Match m : matches) {
             release(m);
         }
     }
 
+    /** Result columns per mode (V002 solo, V003 party), for every member of each team (out members too). */
+    static String column(Mode mode, int winner, int side) {
+        final String base = winner == MatchScore.TIE ? "draws" : (winner == side ? "wins" : "losses");
+        return mode == Mode.PARTY ? "party_" + base : base;
+    }
+
     private void store(Match m, int winner) {
         final String table = ctx.db().table("player");
-        final int[] ids = m.ids.clone();
+        final int[][] ids = { m.ids[0].clone(), m.ids[1].clone() };
+        final Mode mode = m.mode;
         ctx.scheduler().schedule("match-result", Duration.ZERO, () -> {
             for (int s = 0; s < 2; s++) {
-                final String col = winner == MatchScore.TIE ? "draws" : (winner == s ? "wins" : "losses");
-                try {
-                    ctx.db().update("UPDATE " + table + " SET " + col + " = " + col + " + 1 WHERE char_id = ?", ids[s]);
-                } catch (Exception e) {
-                    ctx.log().warn("match result not stored: " + e.getMessage());
+                final String col = column(mode, winner, s);
+                for (int id : ids[s]) {
+                    try {
+                        ctx.db().update("UPDATE " + table + " SET " + col + " = " + col + " + 1 WHERE char_id = ?", id);
+                    } catch (Exception e) {
+                        ctx.log().warn("match result not stored: " + e.getMessage());
+                    }
                 }
             }
         });
     }
 
     private void message(Match m, SystemMessage sm) {
-        for (int s = 0; s < 2; s++) {
-            final Player p = m.player(s);
-            if (p != null) {
-                p.sendPacket(sm);
-            }
+        for (Player p : m.all()) {
+            p.sendPacket(sm);
         }
     }
 
     private void message(Match m, String text) {
-        for (int s = 0; s < 2; s++) {
-            final Player p = m.player(s);
-            if (p != null) {
-                p.sendMessage(text);
-            }
+        for (Player p : m.all()) {
+            p.sendMessage(text);
         }
     }
 
     private void screen(Match m, String text) {
         final ExShowScreenMessage msg = new ExShowScreenMessage(text, 4000);
-        for (int s = 0; s < 2; s++) {
-            final Player p = m.player(s);
-            if (p != null) {
-                p.sendPacket(msg);
-            }
+        for (Player p : m.all()) {
+            p.sendPacket(msg);
         }
     }
 
+    private String t(Player p, String key, Object... args) {
+        return p == null ? ctx.i18n().get("ru", key, args) : ctx.i18n().get(p, key, args);
+    }
+
     String status() {
-        final StringBuilder sb = new StringBuilder("queue=" + queue.size() + ", matches=" + matches.size());
+        final StringBuilder sb = new StringBuilder("queue 1x1=" + queue.size() + ", parties=" + partiesWaiting() + ", matches=" + matches.size());
         for (Match m : matches) {
-            sb.append("; ").append(m.names[0]).append(' ').append(m.score.wins(0)).append(':').append(m.score.wins(1)).append(' ').append(m.names[1]).append(' ').append(m.phase);
+            sb.append("; ").append(m.mode).append(' ').append(m.label(0)).append(' ').append(m.score.wins(0)).append(':').append(m.score.wins(1)).append(' ').append(m.label(1)).append(' ').append(m.phase);
         }
         return sb.toString();
     }

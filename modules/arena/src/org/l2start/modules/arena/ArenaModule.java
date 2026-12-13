@@ -11,6 +11,7 @@ import org.l2jmobius.gameserver.entity.zone.ZoneType;
 import org.l2jmobius.gameserver.handler.IAdminCommandHandler;
 import org.l2jmobius.gameserver.handler.IBypassHandler;
 import org.l2jmobius.gameserver.handler.IVoicedCommandHandler;
+import org.l2jmobius.gameserver.mechanics.events.holders.actor.creature.OnCreatureAttack;
 import org.l2jmobius.gameserver.mechanics.events.holders.actor.creature.OnCreatureDeath;
 import org.l2jmobius.gameserver.mechanics.events.holders.actor.player.OnPlayerLogout;
 import org.l2jmobius.gameserver.mechanics.effects.EffectType;
@@ -41,7 +42,6 @@ public final class ArenaModule implements GameModule {
     private volatile List<ZoneType> zones = List.of();
     private volatile int fallbackRadius;
     private volatile boolean blockPotions;
-    private volatile boolean blockSummons;
     private ArenaLoadout loadout;
     private ArenaMatches matches;
 
@@ -58,7 +58,7 @@ public final class ArenaModule implements GameModule {
         loadout = new ArenaLoadout(ctx);
         ctx.events().<OnNpcFirstTalk> onNpc(MANAGER_NPC_ID, EventType.ON_NPC_FIRST_TALK, e -> loadout.main(e.getNpc(), e.getPlayer()));
         ctx.handlers().bypass(new ManagerBypass());
-        // E2: arena items stay with their owner; no potions outside the lobby; no summons/pets in battle zones.
+        // E2: arena items stay with their owner; no potions outside the lobby; summons per match mode (E4: allowed by default).
         ctx.lockItems(item -> arenaMode && ArenaLoadout.ISSUED.contains(item.getId()));
         ctx.onItemUse(this::allowItem);
         ctx.events().<OnCreatureSkillUse> vetoPlayers(EventType.ON_CREATURE_SKILL_USE, e -> vetoSkill(e.getCaster(), e.getSkill()));
@@ -70,6 +70,10 @@ public final class ArenaModule implements GameModule {
             }
         });
         ctx.events().<OnPlayerLogout> onPlayers(EventType.ON_PLAYER_LOGOUT, e -> matches.onLogout(e.getPlayer()));
+        // E4: no friendly fire in team matches (auto/forced attacks and offensive skills on a teammate or his summon)
+        ctx.events().<OnCreatureAttack> vetoPlayers(EventType.ON_CREATURE_ATTACK, e -> (e.getAttacker() != null) && e.getAttacker().isPlayer() && matches.teammate(e.getAttacker().asPlayer(), e.getTarget()));
+        // E4: no damage to the own team in a match (players and summons, attacks, skills, DoT): hook P14-DAMAGE-BLOCK
+        ctx.onDamage((target, attacker) -> matches.friendly(attacker, target));
         ctx.handlers().voiced(new QueueCommands());
         ctx.handlers().admin(new AdminArena());
         ctx.log().info("enabled: arenaMode=" + arenaMode + ", lobby=" + lobby + ", zones=" + zoneNames);
@@ -82,6 +86,7 @@ public final class ArenaModule implements GameModule {
         ctx.scheduler().fixedRate("bounds", period, period, this::sweep);
         matches.resolveZone();
         ctx.scheduler().fixedRate("matches", Duration.ofSeconds(1), Duration.ofSeconds(1), matches::tick);
+        ctx.log().info("party: sizes " + ctx.config().getInt("PartyMinSize") + ".." + ctx.config().getInt("PartyMaxSize") + (ctx.config().getBoolean("PartySoloTest") ? " + 1 (solo test)" : "") + ", summons 1x1 " + (ctx.config().getBoolean("BlockSummons1x1") ? "blocked" : "allowed") + ", party " + (ctx.config().getBoolean("BlockSummonsParty") ? "blocked" : "allowed"));
         ctx.log().info("1x1: rounds=" + ctx.config().getInt("Rounds") + ", round=" + ctx.config().getInt("RoundSeconds") + "s, countdown=" + ctx.config().getInt("CountdownSeconds") + "s, max matches=" + ctx.config().getInt("MaxMatches"));
     }
 
@@ -111,7 +116,6 @@ public final class ArenaModule implements GameModule {
         zoneNames = ArenaRules.zoneNames(ctx.config().getList("AllowedZones"));
         fallbackRadius = ctx.config().getInt("FallbackRadius");
         blockPotions = ctx.config().getBoolean("BlockPotions");
-        blockSummons = ctx.config().getBoolean("BlockSummons");
     }
 
     private void resolveZones() {
@@ -168,7 +172,7 @@ public final class ArenaModule implements GameModule {
             if (p.isOnline() && !p.isTeleporting()) {
                 check(p, "outside");
                 loadout.shots(p, false);
-                if (blockSummons && p.hasSummon() && !ArenaLoadout.inLobby(p) && !(p.isGM() && gmFree)) {
+                if (p.hasSummon() && !matches.summonsAllowed(p) && !(p.isGM() && gmFree)) {
                     p.getSummon().unSummon(p);
                     p.sendMessage(ctx.i18n().get(p, "arena.noSummon"));
                 }
@@ -224,30 +228,34 @@ public final class ArenaModule implements GameModule {
             p.sendMessage(ctx.i18n().get(p, "arena.noPotion"));
             return false;
         }
-        if (blockSummons && (item.getEtcItem() != null) && "SummonItems".equals(item.getEtcItem().getHandlerName())) {
+        if ((item.getEtcItem() != null) && "SummonItems".equals(item.getEtcItem().getHandlerName()) && !matches.summonsAllowed(p)) {
             p.sendMessage(ctx.i18n().get(p, "arena.noSummon"));
             return false;
         }
         return true;
     }
 
-    /** ON_CREATURE_SKILL_USE veto: no servitor/pet summoning outside the lobby (BlockSummons; E4 may relax it for parties). */
+    /** ON_CREATURE_SKILL_USE veto: summoning per match mode, hold during countdown (summoning is allowed then), no friendly fire. */
     private boolean vetoSkill(Creature caster, org.l2jmobius.gameserver.mechanics.skill.Skill skill) {
         if ((caster == null) || !caster.isPlayer() || (skill == null)) {
             return false;
         }
         final Player p = caster.asPlayer();
+        final boolean summon = skill.hasEffectType(EffectType.SUMMON, EffectType.SUMMON_PET);
+        if (summon && (matches != null) && !free(p)) {
+            if (!matches.summonsAllowed(p)) {
+                p.sendMessage(ctx.i18n().get(p, "arena.noSummon"));
+                return true;
+            }
+            return false; // summoning is allowed, also during the countdown
+        }
         if ((matches != null) && matches.held(p)) {
             return true; // countdown / between rounds: hold still
         }
-        if (!blockSummons) {
-            return false;
+        if ((matches != null) && skill.hasNegativeEffect() && matches.teammate(p, p.getTarget())) {
+            return true; // no friendly fire
         }
-        if (free(p) || ArenaLoadout.inLobby(p) || !skill.hasEffectType(EffectType.SUMMON, EffectType.SUMMON_PET)) {
-            return false;
-        }
-        p.sendMessage(ctx.i18n().get(p, "arena.noSummon"));
-        return true;
+        return false;
     }
 
     /** npc_<id>_arena main|classes|class <id>|kits|kit <n>|buff <PROFILE>|heal */
@@ -270,6 +278,7 @@ public final class ArenaModule implements GameModule {
                     case "heal" -> loadout.heal(npc, player);
                     case "queue" -> matches.join(player);
                     case "leave" -> matches.leave(player);
+                    case "party" -> matches.joinParty(player);
                     default -> loadout.main(npc, player);
                 }
             } catch (ArrayIndexOutOfBoundsException | NumberFormatException e) {
@@ -290,6 +299,8 @@ public final class ArenaModule implements GameModule {
         public boolean onCommand(String command, Player player, String params) {
             if (command.equalsIgnoreCase("leave")) {
                 matches.leave(player);
+            } else if (command.equalsIgnoreCase("party")) {
+                matches.joinParty(player);
             } else {
                 matches.join(player);
             }
@@ -298,7 +309,7 @@ public final class ArenaModule implements GameModule {
 
         @Override
         public String[] getCommandList() {
-            return new String[] { "1x1", "leave" };
+            return new String[] { "1x1", "party", "leave" };
         }
     }
 
@@ -315,6 +326,12 @@ public final class ArenaModule implements GameModule {
                 final Player p1 = a.length > 2 ? World.getPlayer(a[2]) : null;
                 final Player p2 = a.length > 3 ? World.getPlayer(a[3]) : player;
                 player.sendMessage(matches.force(p1, p2) ? "Arena: match " + p1.getName() + " vs " + p2.getName() + " starts" : "Arena: usage //arena match <name> [name2]; both online, not in a match");
+                return true;
+            }
+            if ((a.length > 1) && a[1].equalsIgnoreCase("party")) {
+                final Player p1 = a.length > 2 ? World.getPlayer(a[2]) : null;
+                final Player p2 = a.length > 3 ? World.getPlayer(a[3]) : player;
+                player.sendMessage(matches.forceParty(p1, p2) ? "Arena: party match of " + p1.getName() + " vs " + p2.getName() + " starts" : "Arena: usage //arena party <name> [name2]; their parties (or each alone), nobody in a match, no common member");
                 return true;
             }
             if ((a.length > 1) && a[1].equalsIgnoreCase("stopall")) {

@@ -1,10 +1,10 @@
 {
   "id": "arena",
   "name": "Arena",
-  "description": "PvP arena server (docs/ARENA_PLAN.md). Stage E1: closed world around the Aden Coliseum: stock world spawns off (hook P12-SPAWNS-STOCK-OFF, API 1.14), lobby in the Coliseum peace zone with the Arena Manager NPC, players outside the allowed zones (login, any teleport incl. unstuck / to village / scrolls, periodic check) go back to the lobby. Stage E2: Arena Manager gives any 3rd profession of the race, preset S+4 sets, free buffs (lobby only), endless shots; arena items are locked to their owner, no potions outside the lobby, no summons/pets in battle zones. Stage E3: 1x1 queue (.1x1/.leave or the Arena Manager), best-of-N rounds in a dynamic copy of the Coliseum instance per match, win counter. Enabled only on the Arena server (docker/overrides/arena).",
-  "version": "0.3.0",
+  "description": "PvP arena server (docs/ARENA_PLAN.md). Stage E1: closed world around the Aden Coliseum: stock world spawns off (hook P12-SPAWNS-STOCK-OFF, API 1.14), lobby in the Coliseum peace zone with the Arena Manager NPC, players outside the allowed zones (login, any teleport incl. unstuck / to village / scrolls, periodic check) go back to the lobby. Stage E2: Arena Manager gives any 3rd profession of the race, preset S+4 sets, free buffs (lobby only), endless shots; arena items are locked to their owner, no potions outside the lobby, no summons/pets in battle zones. Stage E3: 1x1 queue (.1x1/.leave or the Arena Manager), best-of-N rounds in a dynamic copy of the Coliseum instance per match, win counter. Stage E4: party vs party 2..9 (a queue per size, .party by the leader), summons allowed, no friendly fire (players and summons), party counters. Enabled only on the Arena server (docker/overrides/arena).",
+  "version": "0.4.1",
   "kind": "jar",
-  "platform": "^1.15",
+  "platform": "^1.16",
   "entrypoint": "org.l2start.modules.arena.ArenaModule",
   "defaultEnabled": { "solo": false, "online": false },
   "data": { "npcs": "data/npcs", "spawns": "data/spawns", "html": "data/html" },
@@ -28,11 +28,15 @@
     "BetweenSeconds": { "type": "int", "default": 4, "min": 1, "max": 30, "reloadable": true, "description": "1x1: pause after a round before the next one is prepared." },
     "FoundSeconds": { "type": "int", "default": 5, "min": 1, "max": 60, "reloadable": true, "description": "1x1: delay between 'opponent found' and the move to the match (auto-accept)." },
     "ReturnSeconds": { "type": "int", "default": 5, "min": 1, "max": 60, "reloadable": true, "description": "1x1: delay after the match before both players go back to the lobby." },
+    "PartyMinSize": { "type": "int", "default": 2, "min": 2, "max": 9, "reloadable": true, "description": "Party matches: smallest party that may queue. A party of N meets only a party of exactly N (one queue per size)." },
+    "PartyMaxSize": { "type": "int", "default": 9, "min": 2, "max": 9, "reloadable": true, "description": "Party matches: largest party that may queue (9 = a full Interlude party)." },
+    "PartySoloTest": { "type": "bool", "default": false, "reloadable": true, "description": "Test only: a lone player (no party) may queue with .party as a team of 1, so two clients can test party matches." },
     "MaxMatches": { "type": "int", "default": 10, "min": 1, "max": 100, "reloadable": true, "description": "1x1: matches running at once (each is its own Coliseum instance copy)." },
     "MatchZone": { "type": "string", "default": "colosseum_battle3", "description": "1x1: zone of the fight (the Coliseum pit). Leaving it = forfeit." },
     "InstanceTemplate": { "type": "int", "default": 3049, "description": "1x1: instance template copied for every match (stock Coliseum.xml)." },
     "StartA": { "type": "string", "default": "148700,46703,-3414,0", "reloadable": true, "description": "1x1: start point of the first player (x,y,z,heading), west end of the pit." },
     "StartB": { "type": "string", "default": "150250,46714,-3414,32768", "reloadable": true, "description": "1x1: start point of the second player, east end of the pit." },
-    "BlockSummons": { "type": "bool", "default": true, "reloadable": true, "description": "No servitor or pet summoning outside the lobby; a summon brought out of the lobby is dismissed. Stage E4 may turn it off for party fights." }
+    "BlockSummons1x1": { "type": "bool", "default": false, "reloadable": true, "description": "true = no servitor or pet summoning in 1x1 matches (a summon is dismissed). Default: allowed. In the lobby summons are always allowed." },
+    "BlockSummonsParty": { "type": "bool", "default": false, "reloadable": true, "description": "true = no servitor or pet summoning in party matches. Default: allowed." }
   }
 }
