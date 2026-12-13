@@ -55,6 +55,10 @@ final class ArenaMatches {
         volatile Phase phase = Phase.FOUND;
         long phaseEnds;
         int lastAnnounced = -1;
+        /** E5: when the fight part starts (after the "found" pause), damage dealt by each side to opposing players, identities. */
+        final long fightFrom;
+        final double[] damage = new double[2];
+        final List<List<Elo.Identity>> ident;
 
         Match(Mode mode, List<Player> a, List<Player> b, int bestOf, long now, int foundSeconds) {
             this.mode = mode;
@@ -63,6 +67,8 @@ final class ArenaMatches {
             names = new String[] { a.get(0).getName(), b.get(0).getName() };
             score = new MatchScore(bestOf);
             phaseEnds = now + (foundSeconds * 1000L);
+            fightFrom = phaseEnds;
+            ident = List.of(a.stream().map(ArenaRating::identity).toList(), b.stream().map(ArenaRating::identity).toList());
         }
 
         int side(int objectId) {
@@ -106,6 +112,8 @@ final class ArenaMatches {
     }
 
     final MatchQueue queue = new MatchQueue();
+    /** E5 ratings (set by the module right after construction). */
+    ArenaRating rating;
     /** One FIFO per party size: a party of N meets only a party of N. */
     private final Map<Integer, MatchQueue> partyQueues = new ConcurrentHashMap<>();
     private final Map<Integer, QueuedParty> queuedParties = new ConcurrentHashMap<>();
@@ -224,6 +232,33 @@ final class ArenaMatches {
         }
         queue.join(p.getObjectId());
         p.sendMessage(ctx.i18n().get(p, "arena.queue.joined", queue.size()));
+    }
+
+    /** E5: party rating of a queued party = average party rating of its members. */
+    private int partyRating(int leaderId) {
+        final QueuedParty q = queuedParties.get(leaderId);
+        return q == null ? rating.rating(leaderId, true) : rating.teamRating(new ArrayList<>(q.members()));
+    }
+
+    /** E5 anti-feed: damage dealt to an opposing player during a round (summon damage counts for its owner). */
+    void onDamage(Player target, org.l2jmobius.gameserver.entity.actor.Creature attacker, double amount) {
+        if ((attacker == null) || (amount <= 0)) {
+            return;
+        }
+        final Player a = attacker.asPlayer();
+        if (a == null) {
+            return;
+        }
+        final Match m = byPlayer.get(target.getObjectId());
+        if ((m == null) || (m.phase != Phase.FIGHT) || (byPlayer.get(a.getObjectId()) != m)) {
+            return;
+        }
+        final int side = m.side(a.getObjectId());
+        if ((side >= 0) && (side != m.side(target.getObjectId()))) {
+            synchronized (m.damage) {
+                m.damage[side] += amount;
+            }
+        }
     }
 
     /** Party size allowed in party mode: PartyMinSize..PartyMaxSize, and 1 only with PartySoloTest. */
@@ -427,7 +462,7 @@ final class ArenaMatches {
         }
         final int max = ctx.config().getInt("MaxMatches");
         while ((zone != null) && (matches.size() < max)) {
-            final int[] pair = queue.pollPair(id -> ready(World.getPlayer(id)));
+            final int[] pair = queue.pollPair(id -> ready(World.getPlayer(id)), id -> rating.rating(id, false), id -> rating.window(queue.joinedAt(id), now));
             if (pair == null) {
                 break;
             }
@@ -441,7 +476,7 @@ final class ArenaMatches {
         }
         for (MatchQueue pq : partyQueues.values()) {
             while ((zone != null) && (matches.size() < max)) {
-                final int[] pair = pq.pollPair(this::partyValid);
+                final int[] pair = pq.pollPair(this::partyValid, this::partyRating, id -> rating.window(pq.joinedAt(id), now));
                 if (pair == null) {
                     break;
                 }
@@ -778,6 +813,11 @@ final class ArenaMatches {
         ctx.log().info(kind + " match end: " + m.label(0) + " " + m.score.wins(0) + ":" + m.score.wins(1) + " " + m.label(1) + (winner == MatchScore.TIE ? " tie" : " winner " + m.label(winner)) + (m.score.forfeited() ? " (forfeit)" : ""));
         ctx.metrics().counter(m.mode == Mode.PARTY ? "matchesParty" : "matches1x1").inc();
         store(m, winner);
+        final double[] dmg;
+        synchronized (m.damage) {
+            dmg = m.damage.clone();
+        }
+        rating.onMatchEnd(m.mode == Mode.PARTY, new int[][] { m.ids[0].clone(), m.ids[1].clone() }, new String[] { m.label(0), m.label(1) }, m.ident, winner, m.score.wins(0), m.score.wins(1), m.score.forfeited(), Math.max(0, System.currentTimeMillis() - m.fightFrom), dmg);
     }
 
     private void release(Match m) {

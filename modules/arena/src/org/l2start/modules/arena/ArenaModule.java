@@ -12,6 +12,7 @@ import org.l2jmobius.gameserver.handler.IAdminCommandHandler;
 import org.l2jmobius.gameserver.handler.IBypassHandler;
 import org.l2jmobius.gameserver.handler.IVoicedCommandHandler;
 import org.l2jmobius.gameserver.mechanics.events.holders.actor.creature.OnCreatureAttack;
+import org.l2jmobius.gameserver.mechanics.events.holders.actor.creature.OnCreatureDamageReceived;
 import org.l2jmobius.gameserver.mechanics.events.holders.actor.creature.OnCreatureDeath;
 import org.l2jmobius.gameserver.mechanics.events.holders.actor.player.OnPlayerLogout;
 import org.l2jmobius.gameserver.mechanics.effects.EffectType;
@@ -44,6 +45,7 @@ public final class ArenaModule implements GameModule {
     private volatile boolean blockPotions;
     private ArenaLoadout loadout;
     private ArenaMatches matches;
+    private ArenaRating rating;
 
     @Override
     public void onEnable(ModuleContext context) {
@@ -64,12 +66,23 @@ public final class ArenaModule implements GameModule {
         ctx.events().<OnCreatureSkillUse> vetoPlayers(EventType.ON_CREATURE_SKILL_USE, e -> vetoSkill(e.getCaster(), e.getSkill()));
         // E3: 1x1 queue and matches
         matches = new ArenaMatches(ctx, loadout, this);
+        // E5: Elo, anti-feed, titles, .rating
+        rating = new ArenaRating(ctx);
+        matches.rating = rating;
+        ctx.events().<OnCreatureDamageReceived> onPlayers(EventType.ON_CREATURE_DAMAGE_RECEIVED, e -> {
+            if ((e.getTarget() != null) && e.getTarget().isPlayer()) {
+                matches.onDamage(e.getTarget().asPlayer(), e.getAttacker(), e.getDamage());
+            }
+        });
         ctx.events().<OnCreatureDeath> onPlayers(EventType.ON_CREATURE_DEATH, e -> {
             if ((e.getTarget() != null) && e.getTarget().isPlayer()) {
                 matches.onDeath(e.getTarget().asPlayer());
             }
         });
-        ctx.events().<OnPlayerLogout> onPlayers(EventType.ON_PLAYER_LOGOUT, e -> matches.onLogout(e.getPlayer()));
+        ctx.events().<OnPlayerLogout> onPlayers(EventType.ON_PLAYER_LOGOUT, e -> {
+            matches.onLogout(e.getPlayer());
+            rating.forget(e.getPlayer().getObjectId());
+        });
         // E4: no friendly fire in team matches (auto/forced attacks and offensive skills on a teammate or his summon)
         ctx.events().<OnCreatureAttack> vetoPlayers(EventType.ON_CREATURE_ATTACK, e -> (e.getAttacker() != null) && e.getAttacker().isPlayer() && matches.teammate(e.getAttacker().asPlayer(), e.getTarget()));
         // E4: no damage to the own team in a match (players and summons, attacks, skills, DoT): hook P14-DAMAGE-BLOCK
@@ -86,6 +99,11 @@ public final class ArenaModule implements GameModule {
         ctx.scheduler().fixedRate("bounds", period, period, this::sweep);
         matches.resolveZone();
         ctx.scheduler().fixedRate("matches", Duration.ofSeconds(1), Duration.ofSeconds(1), matches::tick);
+        final Duration titles = Duration.ofSeconds(Math.max(30, ctx.config().getInt("TitleRefreshSeconds")));
+        ctx.scheduler().fixedRate("rating-top", Duration.ofSeconds(5), titles, rating::refreshTop);
+        ctx.log().info("rating: start=" + ctx.config().getInt("RatingStart") + ", K=" + ctx.config().getInt("RatingK") + ", window " + ctx.config().getInt("MatchWindow") + "+" + ctx.config().getInt("MatchWindowStep") + "/" + ctx.config().getInt("MatchWindowStepSeconds") + "s"
+            + "; anti-feed: same IP " + ctx.config().getBoolean("AntiFeedSameIp") + ", same HWID " + ctx.config().getBoolean("AntiFeedSameHwid") + ", pair/day " + ctx.config().getInt("AntiFeedPairPerDay") + ", min " + ctx.config().getInt("AntiFeedMinSeconds") + "s, min damage " + ctx.config().getInt("AntiFeedMinDamage")
+            + "; titles " + (ctx.config().getBoolean("Titles") ? "on" : "off"));
         ctx.log().info("party: sizes " + ctx.config().getInt("PartyMinSize") + ".." + ctx.config().getInt("PartyMaxSize") + (ctx.config().getBoolean("PartySoloTest") ? " + 1 (solo test)" : "") + ", summons 1x1 " + (ctx.config().getBoolean("BlockSummons1x1") ? "blocked" : "allowed") + ", party " + (ctx.config().getBoolean("BlockSummonsParty") ? "blocked" : "allowed"));
         ctx.log().info("1x1: rounds=" + ctx.config().getInt("Rounds") + ", round=" + ctx.config().getInt("RoundSeconds") + "s, countdown=" + ctx.config().getInt("CountdownSeconds") + "s, max matches=" + ctx.config().getInt("MaxMatches"));
     }
@@ -207,10 +225,15 @@ public final class ArenaModule implements GameModule {
         final long now = System.currentTimeMillis();
         ctx.scheduler().schedule("remember", Duration.ZERO, () -> {
             try {
-                ctx.db().update("INSERT INTO " + ctx.db().table("player") + " (char_id, char_name, first_seen, last_login) VALUES (?, ?, ?, ?)"
-                    + " ON DUPLICATE KEY UPDATE char_name = VALUES(char_name), last_login = VALUES(last_login)", charId, name, now, now);
+                final int start = ctx.config().getInt("RatingStart");
+                ctx.db().update("INSERT INTO " + ctx.db().table("player") + " (char_id, char_name, first_seen, last_login, rating_1x1, rating_party) VALUES (?, ?, ?, ?, ?, ?)"
+                    + " ON DUPLICATE KEY UPDATE char_name = VALUES(char_name), last_login = VALUES(last_login)", charId, name, now, now, start, start);
             } catch (Exception e) {
                 ctx.log().warn("player record failed: " + e.getMessage());
+            }
+            final Player online = World.getPlayer(charId);
+            if (online != null) {
+                rating.load(online); // E5: after the row exists
             }
         });
     }
@@ -279,6 +302,7 @@ public final class ArenaModule implements GameModule {
                     case "queue" -> matches.join(player);
                     case "leave" -> matches.leave(player);
                     case "party" -> matches.joinParty(player);
+                    case "rating" -> rating.show(player, npc.getObjectId());
                     default -> loadout.main(npc, player);
                 }
             } catch (ArrayIndexOutOfBoundsException | NumberFormatException e) {
@@ -297,7 +321,9 @@ public final class ArenaModule implements GameModule {
     private final class QueueCommands implements IVoicedCommandHandler {
         @Override
         public boolean onCommand(String command, Player player, String params) {
-            if (command.equalsIgnoreCase("leave")) {
+            if (command.equalsIgnoreCase("rating")) {
+                rating.show(player, 0);
+            } else if (command.equalsIgnoreCase("leave")) {
                 matches.leave(player);
             } else if (command.equalsIgnoreCase("party")) {
                 matches.joinParty(player);
@@ -309,7 +335,7 @@ public final class ArenaModule implements GameModule {
 
         @Override
         public String[] getCommandList() {
-            return new String[] { "1x1", "party", "leave" };
+            return new String[] { "1x1", "party", "leave", "rating" };
         }
     }
 
