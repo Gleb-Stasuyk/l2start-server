@@ -2,6 +2,7 @@ package org.l2start.modules.arena;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.l2jmobius.gameserver.entity.World;
@@ -361,6 +362,18 @@ public final class ArenaModule implements GameModule {
         }
     }
 
+    /** Removes and returns the last argument when it is a known map id (a player named like a map can still be given before it). */
+    private String takeMap(List<String> args) {
+        if (args.isEmpty()) {
+            return null;
+        }
+        final String id = matches.mapId(args.get(args.size() - 1));
+        if (id != null) {
+            args.remove(args.size() - 1);
+        }
+        return id;
+    }
+
     /** //arena: state of the closed world; //arena lobby: go to the lobby. */
     private final class AdminArena implements IAdminCommandHandler {
         @Override
@@ -377,22 +390,29 @@ public final class ArenaModule implements GameModule {
                 return true;
             }
             if ((a.length > 1) && a[1].equalsIgnoreCase("party")) {
-                final Player p1 = a.length > 2 ? World.getPlayer(a[2]) : null;
-                final Player p2 = a.length > 3 ? World.getPlayer(a[3]) : player;
-                player.sendMessage(matches.forceParty(p1, p2) ? "Arena: party match of " + p1.getName() + " vs " + p2.getName() + " starts" : "Arena: usage //arena party <name> [name2]; their parties (or each alone), nobody in a match, no common member");
+                // //arena party <name> [name2] [map]: a trailing known map id forces the map
+                final List<String> args = new ArrayList<>(Arrays.asList(a).subList(2, a.length));
+                final String map = takeMap(args);
+                final Player p1 = args.size() > 0 ? World.getPlayer(args.get(0)) : null;
+                final Player p2 = args.size() > 1 ? World.getPlayer(args.get(1)) : player;
+                player.sendMessage(matches.forceParty(p1, p2, map) ? "Arena: party match of " + p1.getName() + " vs " + p2.getName() + " starts" + (map == null ? "" : " on " + map) : "Arena: usage //arena party <name> [name2] [map]; maps " + matches.mapIds() + "; their parties (or each alone), nobody in a match, no common member");
                 return true;
             }
             if ((a.length > 1) && a[1].equalsIgnoreCase("bot")) {
-                // //arena bot [party] [name]: a match against bots now (the player must be ready as for the queue)
-                final boolean party = (a.length > 2) && a[2].equalsIgnoreCase("party");
-                final int ni = party ? 3 : 2;
-                final Player who = a.length > ni ? World.getPlayer(a[ni]) : player;
+                // //arena bot [party] [name] [map]: a match against bots now (the player must be ready as for the queue)
+                final List<String> args = new ArrayList<>(Arrays.asList(a).subList(2, a.length));
+                final String map = takeMap(args);
+                final boolean party = !args.isEmpty() && args.get(0).equalsIgnoreCase("party");
+                if (party) {
+                    args.remove(0);
+                }
+                final Player who = !args.isEmpty() ? World.getPlayer(args.get(0)) : player;
                 if ((who == null) || !matches.ready(who)) {
-                    player.sendMessage("Arena: usage //arena bot [party] [name]; the player must be in the lobby with a 3rd profession and an arena weapon, not in a match");
+                    player.sendMessage("Arena: usage //arena bot [party] [name] [map]; maps " + matches.mapIds() + "; the player must be in the lobby with a 3rd profession and an arena weapon, not in a match");
                     return true;
                 }
-                final String why = matches.startBotMatch(who, party, "//arena bot");
-                player.sendMessage(why == null ? "Arena: bots for " + who.getName() + " are coming" : "Arena: " + why);
+                final String why = matches.startBotMatch(who, party, "//arena bot", map);
+                player.sendMessage(why == null ? "Arena: bots for " + who.getName() + " are coming" + (map == null ? "" : " (map " + map + ")") : "Arena: " + why);
                 return true;
             }
             if ((a.length > 1) && a[1].equalsIgnoreCase("stopall")) {
