@@ -149,7 +149,7 @@ services:
     <<: *server
     container_name: l2s-game-arena
     profiles: ["arena"]
-    mem_limit: ${L2S_ARENA_MEM:-2g}  # container RAM cap; the heap below must leave room for metaspace/ZGC/threads (~0.7 GB)
+    mem_limit: ${L2S_ARENA_MEM:-1536m}  # container RAM cap; the heap below must leave room for metaspace/ZGC/threads (~0.7 GB)
     command: ["game"]
     depends_on:
       login:
@@ -164,7 +164,7 @@ services:
       LOGIN_HOST: login
       PUBLIC_HOST: "${L2S_PUBLIC_HOST:-127.0.0.1}"
       GAME_XMS: "${L2S_ARENA_XMS:-256m}"
-      GAME_XMX: "${L2S_ARENA_XMX:-1280m}"
+      GAME_XMX: "${L2S_ARENA_XMX:-896m}"
       # Server identity: entrypoint writes config/hexid.txt (id + hexid) and GameserverPort. The login server checks the
       # hexid (table gameservers) on every start; AcceptAlternateID=False in overrides/arena/ turns a mismatch into an error.
       L2S_SERVER_ID: "${L2S_ARENA_SERVER_ID:-3}"

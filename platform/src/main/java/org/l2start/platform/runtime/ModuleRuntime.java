@@ -152,6 +152,12 @@ public final class ModuleRuntime implements ModuleContext {
     }
 
     @Override
+    public void disableStockSpawns() {
+        org.l2start.platform.hooks.SpawnHooks.stockOff(entry.id());
+        ownership.add("stockSpawnsOff", entry.id(), () -> org.l2start.platform.hooks.SpawnHooks.remove(entry.id()));
+    }
+
+    @Override
     public void onQuestReward(org.l2start.platform.api.QuestRewardListener listener) {
         java.util.Objects.requireNonNull(listener, "listener");
         final org.l2start.platform.api.QuestRewardListener guarded = (p, id, base, rated) -> {
