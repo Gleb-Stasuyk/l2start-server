@@ -291,8 +291,33 @@ final class ArenaMatches {
 
     // ---------- queues ----------
 
+    /** Missions (waves run, FFA queue or game) of a player: the modes exclude each other. */
+    volatile java.util.function.Predicate<Player> otherMode = p -> false;
+
     boolean ready(Player p) {
+        return readyBase(p) && !otherMode.test(p);
+    }
+
+    /** Ready to fight: online, alive, in the lobby, 3rd profession, arena weapon, not in a 1x1/party match. */
+    boolean readyBase(Player p) {
         return (p != null) && p.isOnline() && !p.isDead() && ArenaLoadout.inLobby(p) && ArenaLoadout.thirdClass(p) && hasArenaWeapon(p) && !inMatch(p);
+    }
+
+    /** A map by id for the missions (unknown or empty = the Coliseum), with the Coliseum starts re-read. */
+    ArenaMaps.ArenaMap mapFor(String id) {
+        ArenaMaps all = maps;
+        if (all == null) {
+            loadMaps();
+            all = maps;
+        }
+        ArenaMaps.ArenaMap m = all.get(id);
+        if (m == null) {
+            if ((id != null) && !id.isBlank()) {
+                ctx.log().warn("unknown arena map '" + id + "', using the Coliseum");
+            }
+            m = all.get(ArenaMaps.COLISEUM);
+        }
+        return live(m);
     }
 
     static boolean hasArenaWeapon(Player p) {
@@ -303,7 +328,7 @@ final class ArenaMatches {
         return teamOf(p).size();
     }
 
-    private boolean queuedAnywhere(Player p) {
+    boolean queuedAnywhere(Player p) {
         if (queue.contains(p.getObjectId())) {
             return true;
         }
@@ -318,6 +343,10 @@ final class ArenaMatches {
     void join(Player p) {
         if (inMatch(p) || queuedAnywhere(p)) {
             p.sendMessage(ctx.i18n().get(p, "arena.queue.already"));
+            return;
+        }
+        if (otherMode.test(p)) {
+            p.sendMessage(ctx.i18n().get(p, "arena.mode.busy"));
             return;
         }
         if (zone == null) {
@@ -403,7 +432,7 @@ final class ArenaMatches {
             return;
         }
         for (Player m : team) {
-            if (inMatch(m) || queuedAnywhere(m)) {
+            if (inMatch(m) || queuedAnywhere(m) || otherMode.test(m)) {
                 p.sendMessage(ctx.i18n().get(p, "arena.party.busy", m.getName()));
                 return;
             }
@@ -477,7 +506,7 @@ final class ArenaMatches {
             return;
         }
         for (Player m : team) {
-            if (inMatch(m) || queuedAnywhere(m)) {
+            if (inMatch(m) || queuedAnywhere(m) || otherMode.test(m)) {
                 p.sendMessage(ctx.i18n().get(p, "arena.party.busy", m.getName()));
                 return;
             }

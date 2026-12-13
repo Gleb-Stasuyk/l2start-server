@@ -48,6 +48,8 @@ public final class ArenaModule implements GameModule {
     private ArenaLoadout loadout;
     private ArenaMatches matches;
     private ArenaShop shop;
+    private ArenaWaves waves;
+    private ArenaFfa ffa;
     private ArenaRating rating;
 
     @Override
@@ -70,6 +72,14 @@ public final class ArenaModule implements GameModule {
         // E3: 1x1 queue and matches
         matches = new ArenaMatches(ctx, loadout, this);
         shop = new ArenaShop(ctx, matches);
+        // missions: "Волны" (solo PvE) and "Каждый сам за себя" (FFA); a player is in one mode at a time
+        waves = new ArenaWaves(ctx, loadout, this);
+        ffa = new ArenaFfa(ctx, loadout, this);
+        waves.matches = matches;
+        waves.ffa = ffa;
+        ffa.matches = matches;
+        ffa.waves = waves;
+        matches.otherMode = p -> waves.active(p) || ffa.involved(p);
         ctx.handlers().bypass(new ShopBypass());
         // E5: Elo, anti-feed, titles, .rating
         rating = new ArenaRating(ctx);
@@ -82,10 +92,14 @@ public final class ArenaModule implements GameModule {
         ctx.events().<OnCreatureDeath> onPlayers(EventType.ON_CREATURE_DEATH, e -> {
             if ((e.getTarget() != null) && e.getTarget().isPlayer()) {
                 matches.onDeath(e.getTarget().asPlayer());
+                waves.onDeath(e.getTarget().asPlayer());
+                ffa.onDeath(e.getTarget().asPlayer(), e.getAttacker());
             }
         });
         ctx.events().<OnPlayerLogout> onPlayers(EventType.ON_PLAYER_LOGOUT, e -> {
             matches.onLogout(e.getPlayer());
+            waves.onLogout(e.getPlayer());
+            ffa.onLogout(e.getPlayer());
             rating.forget(e.getPlayer().getObjectId());
         });
         // E4: no friendly fire in team matches (auto/forced attacks and offensive skills on a teammate or his summon)
@@ -118,6 +132,16 @@ public final class ArenaModule implements GameModule {
         ctx.scheduler().fixedRate("bounds", period, period, this::sweep);
         matches.resolveZone();
         ctx.scheduler().fixedRate("matches", Duration.ofSeconds(1), Duration.ofSeconds(1), matches::tick);
+        ctx.scheduler().fixedRate("missions", Duration.ofSeconds(1), Duration.ofSeconds(1), () -> {
+            waves.tick();
+            ffa.tick();
+        });
+        ctx.cleanup("arena missions stop", () -> {
+            waves.stopAll();
+            ffa.stopAll();
+        });
+        ctx.log().info("waves: " + (ctx.config().getBoolean("WavesEnabled") ? "on" : "off") + ", npcs " + ctx.config().getList("WavesNpcs") + ", " + ctx.config().getInt("WavesBaseCount") + "+" + ctx.config().getInt("WavesCountStep") + "/wave (max " + ctx.config().getInt("WavesMaxMobs") + "), stats +" + ctx.config().getInt("WavesStatStepPercent") + "%/wave, " + ctx.config().getInt("WavesSeconds") + "s per wave, break " + ctx.config().getInt("WavesBreakSeconds") + "s, map " + ctx.config().getString("WavesMap")
+            + "; ffa: " + (ctx.config().getBoolean("FfaEnabled") ? "on" : "off") + ", " + ctx.config().getInt("FfaMin") + ".." + ctx.config().getInt("FfaMax") + " fighters, bots after " + ctx.config().getInt("FfaFillSeconds") + "s, " + ctx.config().getInt("FfaSeconds") + "s, respawn " + ctx.config().getInt("FfaRespawnSeconds") + "s, map " + ctx.config().getString("FfaMap"));
         final Duration titles = Duration.ofSeconds(Math.max(30, ctx.config().getInt("TitleRefreshSeconds")));
         ctx.scheduler().fixedRate("rating-top", Duration.ofSeconds(5), titles, rating::refreshTop);
         ctx.log().info("rating: start=" + ctx.config().getInt("RatingStart") + ", K=" + ctx.config().getInt("RatingK") + ", window " + ctx.config().getInt("MatchWindow") + "+" + ctx.config().getInt("MatchWindowStep") + "/" + ctx.config().getInt("MatchWindowStepSeconds") + "s"
@@ -237,6 +261,9 @@ public final class ArenaModule implements GameModule {
         if ((matches != null) && matches.inMatch(p)) {
             return; // the match engine owns its players (forfeit when they leave the match zone)
         }
+        if (((waves != null) && waves.active(p)) || ((ffa != null) && ffa.inGame(p))) {
+            return; // the missions own their players (they leave the run/game when they leave its instance)
+        }
         if (ArenaRules.decide(arenaMode, p.isGM(), gmFree, inside(p) && (p.getInstanceId() == 0)) != ArenaRules.Action.RETURN_TO_LOBBY) {
             return;
         }
@@ -307,6 +334,9 @@ public final class ArenaModule implements GameModule {
             }
             return false; // summoning is allowed, also during the countdown
         }
+        if ((ffa != null) && ffa.held(p)) {
+            return true;
+        }
         if ((matches != null) && matches.held(p)) {
             return true; // countdown / between rounds: hold still
         }
@@ -335,12 +365,19 @@ public final class ArenaModule implements GameModule {
                     case "buff" -> loadout.buffs(npc, player, a[2]);
                     case "heal" -> loadout.heal(npc, player);
                     case "queue" -> matches.join(player);
-                    case "leave" -> matches.leave(player);
+                    case "leave" -> {
+                        if (!waves.leave(player) && !ffa.leave(player)) {
+                            matches.leave(player);
+                        }
+                    }
                     case "party" -> partyMenu(npc, player);
                     case "partyjoin" -> matches.joinParty(player);
                     case "allies" -> matches.joinAllies(player, Integer.parseInt(a[2]), false);
                     case "alliesnow" -> matches.joinAllies(player, Integer.parseInt(a[2]), true);
                     case "shop" -> shop.handle(player, "arenashop");
+                    case "waves" -> waves.start(player);
+                    case "wavestop" -> waves.showTop(player, npc.getObjectId());
+                    case "ffa" -> ffa.join(player);
                     case "rating" -> rating.show(player, npc.getObjectId());
                     default -> loadout.main(npc, player);
                 }
@@ -363,7 +400,17 @@ public final class ArenaModule implements GameModule {
             if (command.equalsIgnoreCase("rating")) {
                 rating.show(player, 0);
             } else if (command.equalsIgnoreCase("leave")) {
-                matches.leave(player);
+                if (!waves.leave(player) && !ffa.leave(player)) {
+                    matches.leave(player);
+                }
+            } else if (command.equalsIgnoreCase("waves")) {
+                if ((params != null) && params.trim().equalsIgnoreCase("top")) {
+                    waves.showTop(player, 0);
+                } else {
+                    waves.start(player);
+                }
+            } else if (command.equalsIgnoreCase("ffa")) {
+                ffa.join(player);
             } else if (command.equalsIgnoreCase("shop")) {
                 if (arenaMode) {
                     shop.handle(player, "arenashop");
@@ -384,7 +431,7 @@ public final class ArenaModule implements GameModule {
 
         @Override
         public String[] getCommandList() {
-            return new String[] { "1x1", "party", "leave", "rating", "shop" };
+            return new String[] { "1x1", "party", "leave", "rating", "shop", "waves", "ffa" };
         }
     }
 
@@ -479,8 +526,15 @@ public final class ArenaModule implements GameModule {
                 player.sendMessage(why == null ? "Arena: bots for " + who.getName() + " are coming" + (map == null ? "" : " (map " + map + ")") : "Arena: " + why);
                 return true;
             }
+            if ((a.length > 1) && a[1].equalsIgnoreCase("ffa")) {
+                // //arena ffa: the FFA queue stops waiting (start now, bots fill up to FfaMin)
+                player.sendMessage("Arena: " + ffa.hurry());
+                return true;
+            }
             if ((a.length > 1) && a[1].equalsIgnoreCase("stopall")) {
                 matches.stopAll();
+                waves.stopAll();
+                ffa.stopAll();
                 player.sendMessage("Arena: all matches stopped");
                 return true;
             }
@@ -495,6 +549,7 @@ public final class ArenaModule implements GameModule {
             player.sendMessage("Arena: mode=" + arenaMode + ", stock spawns=" + ctx.config().getBoolean("StockSpawns") + ", zones=" + zones.size() + "/" + zoneNames.size()
                 + ", lobby=" + lobby.x() + "," + lobby.y() + "," + lobby.z() + ", players " + in + "/" + online + " inside, you inside=" + inside(player));
             player.sendMessage("Arena 1x1: " + matches.status());
+            player.sendMessage("Arena missions: waves runs=" + waves.running() + ", " + ffa.status());
             return true;
         }
 
