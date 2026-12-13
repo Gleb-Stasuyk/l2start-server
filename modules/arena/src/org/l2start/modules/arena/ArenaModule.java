@@ -11,6 +11,7 @@ import org.l2jmobius.gameserver.entity.zone.ZoneType;
 import org.l2jmobius.gameserver.handler.IAdminCommandHandler;
 import org.l2jmobius.gameserver.handler.IBypassHandler;
 import org.l2jmobius.gameserver.handler.IVoicedCommandHandler;
+import org.l2jmobius.gameserver.mechanics.events.holders.actor.creature.OnCreatureAttack;
 import org.l2jmobius.gameserver.mechanics.events.holders.actor.creature.OnCreatureDeath;
 import org.l2jmobius.gameserver.mechanics.events.holders.actor.player.OnPlayerLogout;
 import org.l2jmobius.gameserver.mechanics.effects.EffectType;
@@ -70,6 +71,8 @@ public final class ArenaModule implements GameModule {
             }
         });
         ctx.events().<OnPlayerLogout> onPlayers(EventType.ON_PLAYER_LOGOUT, e -> matches.onLogout(e.getPlayer()));
+        // E4: no friendly fire in team matches (auto/forced attacks and offensive skills on a teammate or his summon)
+        ctx.events().<OnCreatureAttack> vetoPlayers(EventType.ON_CREATURE_ATTACK, e -> (e.getAttacker() != null) && e.getAttacker().isPlayer() && matches.teammate(e.getAttacker().asPlayer(), e.getTarget()));
         ctx.handlers().voiced(new QueueCommands());
         ctx.handlers().admin(new AdminArena());
         ctx.log().info("enabled: arenaMode=" + arenaMode + ", lobby=" + lobby + ", zones=" + zoneNames);
@@ -82,6 +85,7 @@ public final class ArenaModule implements GameModule {
         ctx.scheduler().fixedRate("bounds", period, period, this::sweep);
         matches.resolveZone();
         ctx.scheduler().fixedRate("matches", Duration.ofSeconds(1), Duration.ofSeconds(1), matches::tick);
+        ctx.log().info("party: size=" + ctx.config().getInt("PartySize") + ", summons " + (ctx.config().getBoolean("BlockSummons") ? "blocked" : "allowed"));
         ctx.log().info("1x1: rounds=" + ctx.config().getInt("Rounds") + ", round=" + ctx.config().getInt("RoundSeconds") + "s, countdown=" + ctx.config().getInt("CountdownSeconds") + "s, max matches=" + ctx.config().getInt("MaxMatches"));
     }
 
@@ -240,6 +244,9 @@ public final class ArenaModule implements GameModule {
         if ((matches != null) && matches.held(p)) {
             return true; // countdown / between rounds: hold still
         }
+        if ((matches != null) && skill.hasNegativeEffect() && matches.teammate(p, p.getTarget())) {
+            return true; // no friendly fire
+        }
         if (!blockSummons) {
             return false;
         }
@@ -270,6 +277,7 @@ public final class ArenaModule implements GameModule {
                     case "heal" -> loadout.heal(npc, player);
                     case "queue" -> matches.join(player);
                     case "leave" -> matches.leave(player);
+                    case "party" -> matches.joinParty(player);
                     default -> loadout.main(npc, player);
                 }
             } catch (ArrayIndexOutOfBoundsException | NumberFormatException e) {
@@ -290,6 +298,8 @@ public final class ArenaModule implements GameModule {
         public boolean onCommand(String command, Player player, String params) {
             if (command.equalsIgnoreCase("leave")) {
                 matches.leave(player);
+            } else if (command.equalsIgnoreCase("party")) {
+                matches.joinParty(player);
             } else {
                 matches.join(player);
             }
@@ -298,7 +308,7 @@ public final class ArenaModule implements GameModule {
 
         @Override
         public String[] getCommandList() {
-            return new String[] { "1x1", "leave" };
+            return new String[] { "1x1", "party", "leave" };
         }
     }
 
@@ -315,6 +325,12 @@ public final class ArenaModule implements GameModule {
                 final Player p1 = a.length > 2 ? World.getPlayer(a[2]) : null;
                 final Player p2 = a.length > 3 ? World.getPlayer(a[3]) : player;
                 player.sendMessage(matches.force(p1, p2) ? "Arena: match " + p1.getName() + " vs " + p2.getName() + " starts" : "Arena: usage //arena match <name> [name2]; both online, not in a match");
+                return true;
+            }
+            if ((a.length > 1) && a[1].equalsIgnoreCase("party")) {
+                final Player p1 = a.length > 2 ? World.getPlayer(a[2]) : null;
+                final Player p2 = a.length > 3 ? World.getPlayer(a[3]) : player;
+                player.sendMessage(matches.forceParty(p1, p2) ? "Arena: party match of " + p1.getName() + " vs " + p2.getName() + " starts" : "Arena: usage //arena party <name> [name2]; their parties (or each alone), nobody in a match, no common member");
                 return true;
             }
             if ((a.length > 1) && a[1].equalsIgnoreCase("stopall")) {
