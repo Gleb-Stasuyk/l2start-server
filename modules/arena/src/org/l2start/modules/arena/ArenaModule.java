@@ -66,7 +66,7 @@ public final class ArenaModule implements GameModule {
         ctx.events().<OnNpcFirstTalk> onNpc(MANAGER_NPC_ID, EventType.ON_NPC_FIRST_TALK, e -> loadout.main(e.getNpc(), e.getPlayer()));
         ctx.handlers().bypass(new ManagerBypass());
         // E2: arena items stay with their owner; no potions outside the lobby; summons per match mode (E4: allowed by default).
-        ctx.lockItems(item -> arenaMode && (ArenaLoadout.ISSUED.contains(item.getId()) || ArenaShop.ITEMS.contains(item.getId())));
+        ctx.lockItems(item -> arenaMode && ArenaLoadout.ISSUED.contains(item.getId()));
         ctx.onItemUse(this::allowItem);
         ctx.events().<OnCreatureSkillUse> vetoPlayers(EventType.ON_CREATURE_SKILL_USE, e -> vetoSkill(e.getCaster(), e.getSkill()));
         // E3: 1x1 queue and matches
@@ -81,6 +81,8 @@ public final class ArenaModule implements GameModule {
         ffa.waves = waves;
         matches.otherMode = p -> waves.active(p) || ffa.involved(p);
         ctx.handlers().bypass(new ShopBypass());
+        // fixes2: the standard Mobius GM shop; buying from a list it opened goes through hook P15-BUYLIST (no merchant)
+        ctx.allowBuyList((player, listId) -> arenaMode && (shop != null) && shop.buyAllowed(player, listId));
         // E5: Elo, anti-feed, titles, .rating
         rating = new ArenaRating(ctx);
         matches.rating = rating;
@@ -99,6 +101,7 @@ public final class ArenaModule implements GameModule {
         ctx.events().<OnPlayerLogout> onPlayers(EventType.ON_PLAYER_LOGOUT, e -> {
             matches.onLogout(e.getPlayer());
             waves.onLogout(e.getPlayer());
+            shop.forget(e.getPlayer().getObjectId());
             ffa.onLogout(e.getPlayer());
             rating.forget(e.getPlayer().getObjectId());
         });
@@ -375,7 +378,8 @@ public final class ArenaModule implements GameModule {
                     case "allies" -> matches.joinAllies(player, Integer.parseInt(a[2]), false);
                     case "alliesnow" -> matches.joinAllies(player, Integer.parseInt(a[2]), true);
                     case "shop" -> shop.handle(player, "arenashop");
-                    case "waves" -> waves.start(player);
+                    case "waves" -> waves.menu(npc, player);
+                    case "wavesgo" -> waves.start(player, Integer.parseInt(a[2]));
                     case "wavestop" -> waves.showTop(player, npc.getObjectId());
                     case "ffa" -> ffa.join(player);
                     case "rating" -> rating.show(player, npc.getObjectId());
@@ -407,7 +411,8 @@ public final class ArenaModule implements GameModule {
                 if ((params != null) && params.trim().equalsIgnoreCase("top")) {
                     waves.showTop(player, 0);
                 } else {
-                    waves.start(player);
+                    final String n = params == null ? "" : params.trim();
+                    waves.start(player, n.matches("\\d") ? Integer.parseInt(n) : 0);
                 }
             } else if (command.equalsIgnoreCase("ffa")) {
                 ffa.join(player);
