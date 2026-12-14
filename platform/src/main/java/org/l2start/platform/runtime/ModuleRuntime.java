@@ -185,6 +185,17 @@ public final class ModuleRuntime implements ModuleContext {
     }
 
     @Override
+    public void allowBuyList(org.l2start.platform.api.BuyListFilter filter) {
+        java.util.Objects.requireNonNull(filter, "filter");
+        final org.l2start.platform.api.BuyListFilter guarded = (player, listId) -> {
+            final Boolean r = guard.call("buylist filter", () -> filter.allow(player, listId), Boolean.FALSE);
+            return (r != null) && r;
+        };
+        org.l2start.platform.hooks.BuyListHooks.add(entry.id(), guarded);
+        ownership.add("buyList", entry.id(), () -> org.l2start.platform.hooks.BuyListHooks.remove(entry.id(), guarded));
+    }
+
+    @Override
     public void disableStockSpawns() {
         org.l2start.platform.hooks.SpawnHooks.stockOff(entry.id());
         ownership.add("stockSpawnsOff", entry.id(), () -> org.l2start.platform.hooks.SpawnHooks.remove(entry.id()));

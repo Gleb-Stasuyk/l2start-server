@@ -349,4 +349,17 @@ public final class CoreHooks {
             return false;
         }
     }
+
+    /**
+     * [HOOK:P15-BUYLIST] RequestBuyItem.runImpl: a module ({@code ctx.allowBuyList}, API 1.17) opened this buylist for this
+     * player.
+     */
+    public static boolean moduleBuy(org.l2jmobius.gameserver.entity.actor.Player player, int listId, java.util.List<org.l2jmobius.gameserver.entity.item.holders.ItemHolder> items) {
+        try {
+            return (player != null) && ModuleBuy.buy(player, listId, items);
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: module buylist purchase failed", t);
+            return false;
+        }
+    }
 }

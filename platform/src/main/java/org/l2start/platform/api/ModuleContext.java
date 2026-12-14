@@ -150,4 +150,9 @@ public interface ModuleContext {
     default void onDamage(DamageFilter filter) {
         throw new UnsupportedOperationException("onDamage needs platform API 1.16");
     }
+
+    /** API 1.17: allow the player to buy from a buylist without a merchant (hook P15-BUYLIST), e.g. the standard GM shop. */
+    default void allowBuyList(BuyListFilter filter) {
+        throw new UnsupportedOperationException("allowBuyList needs platform API 1.17");
+    }
 }

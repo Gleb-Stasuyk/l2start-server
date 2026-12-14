@@ -152,4 +152,41 @@ class ModeRulesTest {
         final String ffa = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaFfa.java"), StandardCharsets.UTF_8);
         assertTrue(ffa.contains("matches.inMatch(p) || matches.queuedAnywhere(p) || waves.active(p)"));
     }
+
+    @Test
+    void groupWavesScaleWithParticipants() {
+        assertEquals(3, ModeRules.groupWaveCount(3, 1, 60, 40));
+        assertEquals(5, ModeRules.groupWaveCount(3, 2, 60, 40));
+        assertEquals(10, ModeRules.groupWaveCount(3, 5, 60, 40));
+        assertEquals(40, ModeRules.groupWaveCount(20, 9, 60, 40), "capped");
+    }
+
+    @Test
+    void waveMixHasMeleeArchersAndMages() {
+        final List<Integer> melee = List.of(1, 2);
+        final List<Integer> archers = List.of(10);
+        final List<Integer> mages = List.of(20);
+        final List<Integer> mix = ModeRules.mixOrder(melee, archers, mages, 3, 1, 1, 1);
+        long a = mix.stream().filter(i -> i == 10).count();
+        long g = mix.stream().filter(i -> i == 20).count();
+        long m = mix.size() - a - g;
+        assertEquals(3 * a, m, "3 melee per archer");
+        assertEquals(a, g);
+        final List<Integer> noRanged = ModeRules.mixOrder(melee, List.of(), List.of(), 3, 1, 1, 2);
+        assertTrue(noRanged.stream().allMatch(i -> i < 10));
+        assertTrue(ModeRules.mixOrder(List.of(), List.of(), List.of(), 3, 1, 1, 1).isEmpty());
+    }
+
+    @Test
+    void fixes2ConfigAndMigration() throws IOException {
+        final String cfg = Files.readString(MOD.resolve("module.json"), StandardCharsets.UTF_8);
+        for (String k : List.of("WavesNpcsMelee", "WavesNpcsArcher", "WavesNpcsMage", "WavesMixMelee", "WavesMixArcher", "WavesMixMage", "WavesExtraPerParticipantPercent", "WavesReviveOnBreak")) {
+            assertTrue(cfg.contains(String.valueOf((char) 34) + k + (char) 34), k);
+        }
+        final String sql = Files.readString(MOD.resolve("sql/V007__arena_waves_group.sql"), StandardCharsets.UTF_8);
+        assertTrue(sql.contains("group_best_wave"));
+        final String matches = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaMatches.java"), StandardCharsets.UTF_8);
+        assertTrue(matches.contains("instance.setEjectTime(0)"), "dead fighters are not ejected from the match instance");
+        assertTrue(matches.contains("brought back"), "a fighter taken out of the instance returns");
+    }
 }
