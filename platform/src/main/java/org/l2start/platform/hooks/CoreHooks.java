@@ -190,6 +190,22 @@ public final class CoreHooks {
     }
 
     /**
+     * [HOOK:P16-DOOR-NPC] Door.isAutoAttackable, when the attacker is not a player: stock refuses every NPC hit on a
+     * door. A module may allow it for doors it spawned (defense gates). Inert without listeners.
+     */
+    public static boolean npcMayAttackDoor(org.l2jmobius.gameserver.entity.actor.instance.Door door, org.l2jmobius.gameserver.entity.actor.Creature attacker) {
+        try {
+            if ((DoorNpcHooks.size() == 0) || (door == null) || (attacker == null)) {
+                return false;
+            }
+            return DoorNpcHooks.allow(door, attacker);
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: door attack listener failed", t);
+            return false;
+        }
+    }
+
+    /**
      * [HOOK:P7-ATTACKABLE] Player.isAutoAttackable, when stock would return false: a module may still allow the attack
      * (PK bot opening on a white outside mutual PvP). Inert without listeners.
      */

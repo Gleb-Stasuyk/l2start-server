@@ -4,5 +4,6 @@
 	<!-- Placeholder: registration for 1x1 / party matches comes in stage E2. Point = stock TvT buffer spot. -->
 	<spawn name="arena_lobby">
 		<npc id="95100" x="147450" y="46913" z="-3400" heading="49000" respawnDelay="60" /> <!-- Arena Manager -->
+		<npc id="95109" x="147800" y="46740" z="-3400" heading="32768" respawnDelay="60" /> <!-- Торвальд, оборона -->
 	</spawn>
 </list>
