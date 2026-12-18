@@ -104,6 +104,7 @@ final class ArenaWaves {
     private final ArenaModule module;
     ArenaMatches matches;
     ArenaFfa ffa;
+    ArenaDefense defense;
     /** participant object id (players and bot allies) -> run */
     private final Map<Integer, Run> runs = new ConcurrentHashMap<>();
     private final java.util.Set<Run> all = ConcurrentHashMap.newKeySet();
@@ -139,7 +140,7 @@ final class ArenaWaves {
             p.sendMessage(t(p, "arena.waves.off"));
             return;
         }
-        if (active(p) || matches.inMatch(p) || matches.queuedAnywhere(p) || ffa.involved(p)) {
+        if (active(p) || matches.inMatch(p) || matches.queuedAnywhere(p) || ffa.involved(p) || ((defense != null) && defense.active(p))) {
             p.sendMessage(t(p, "arena.mode.busy"));
             return;
         }
@@ -158,7 +159,7 @@ final class ArenaWaves {
             }
         }
         for (Player o : team) {
-            if (active(o) || matches.inMatch(o) || matches.queuedAnywhere(o) || ffa.involved(o) || !matches.readyBase(o)) {
+            if (active(o) || matches.inMatch(o) || matches.queuedAnywhere(o) || ffa.involved(o) || ((defense != null) && defense.active(o)) || !matches.readyBase(o)) {
                 for (Player x : team) {
                     x.sendMessage(t(x, "arena.party.notReady", o.getName()));
                 }

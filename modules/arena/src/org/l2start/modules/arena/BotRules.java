@@ -7,8 +7,10 @@ import java.util.Set;
 
 /** Stage E6: pure bot rules (classes, team composition, hesitation). Unit tested. */
 final class BotRules {
-    /** Healers and the Hierophant: the olympiad fight AI does not heal or buff allies, so they are not used by default. */
+    /** Healers and the Hierophant. Left out of the random pool; a party of 5 or more gets one of {@link #HEALERS}. */
     static final Set<Integer> SUPPORT = Set.of(97, 98, 105, 112);
+    /** Cardinal, Hierophant, Shillien Saint. One of these joins a party of 5 or more. */
+    static final int[] HEALERS = { 97, 98, 112 };
     /** Tanks: Phoenix Knight, Hell Knight, Eva's Templar, Shillien Templar. */
     static final Set<Integer> TANKS = Set.of(90, 91, 99, 106);
     /** Mages and summoners. */
@@ -57,6 +59,30 @@ final class BotRules {
             addOf(out, pool, CASTERS, rnd);
         }
         while (out.size() < size) {
+            out.add(pool.get(rnd.nextInt(pool.size())));
+        }
+        return out;
+    }
+
+    /**
+     * {@code slots} bots for a side of {@code partySize} (players and bots together). From 3: a tank and a caster, when a
+     * slot remains. From 5: the first slot is a healer.
+     */
+    static List<Integer> partyBots(int slots, int partySize, List<Integer> pool, Random rnd) {
+        final List<Integer> out = new ArrayList<>();
+        if ((slots < 1) || pool.isEmpty()) {
+            return out;
+        }
+        if (partySize >= 5) {
+            out.add(HEALERS[rnd.nextInt(HEALERS.length)]);
+        }
+        if ((partySize >= 3) && (out.size() < slots)) {
+            addOf(out, pool, TANKS, rnd);
+        }
+        if ((partySize >= 3) && (out.size() < slots)) {
+            addOf(out, pool, CASTERS, rnd);
+        }
+        while (out.size() < slots) {
             out.add(pool.get(rnd.nextInt(pool.size())));
         }
         return out;

@@ -1,0 +1,129 @@
+package org.l2start.modules.arena;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+/** Defense: who may enter, the grounds, the wave size and who the mobs hit. */
+class DefenseRulesTest {
+    private static final String POLY = "79028,-17588;84640,-19528;86952,-16888;83636,-13448;79196,-13584";
+    private static final Path MOD = Path.of("").toAbsolutePath().resolve("modules/arena");
+
+    @Test
+    void partyOfOneToNineMayEnter() {
+        assertEquals(DefenseRules.Verdict.OK, DefenseRules.check(true, 0, 2, 9, List.of(mate("A", true, true, false))));
+        assertEquals(DefenseRules.Verdict.OK, DefenseRules.check(true, 1, 2, 9, nine(true)));
+    }
+
+    @Test
+    void refusesABadParty() {
+        assertEquals(DefenseRules.Verdict.OFF, DefenseRules.check(false, 0, 2, 9, List.of(mate("A", true, true, false))));
+        assertEquals(DefenseRules.Verdict.NOT_LOBBY, DefenseRules.check(true, 0, 2, 9, List.of()));
+        assertEquals(DefenseRules.Verdict.NOT_LEADER, DefenseRules.check(true, 0, 2, 9, List.of(mate("A", false, true, false), mate("B", false, true, false))));
+        assertEquals(DefenseRules.Verdict.TOO_MANY, DefenseRules.check(true, 0, 2, 9, ninePlus()));
+        assertEquals(DefenseRules.Verdict.BUSY, DefenseRules.check(true, 0, 2, 9, List.of(mate("A", true, true, false), mate("B", false, true, true))));
+        assertEquals(DefenseRules.Verdict.NOT_LOBBY, DefenseRules.check(true, 0, 2, 9, List.of(mate("A", true, true, false), mate("B", false, false, false))));
+        assertEquals(DefenseRules.Verdict.FULL, DefenseRules.check(true, 2, 2, 9, List.of(mate("A", true, true, false))));
+        assertEquals("B", DefenseRules.problem(DefenseRules.Verdict.BUSY, List.of(mate("A", true, true, false), mate("B", false, true, true))));
+        assertEquals("B", DefenseRules.problem(DefenseRules.Verdict.NOT_LOBBY, List.of(mate("A", true, true, false), mate("B", false, false, false))));
+    }
+
+    @Test
+    void strongholdContainsTheCourtAndTheCrystal() {
+        final DefenseRules.Zone zone = DefenseRules.zone(POLY, -2920, 80);
+        assertTrue(zone.contains(82400, -16000, -1824), "court");
+        for (int slot = 0; slot < 9; slot++) {
+            assertTrue(zone.contains(82400, -16000 + (slot * 80), -1824), "slot " + slot);
+        }
+        assertTrue(zone.contains(80150, -15440, -1800), "crystal");
+        assertFalse(zone.contains(147450, 46913, -3400), "lobby");
+        assertFalse(zone.contains(85000, -20000, -1824), "south of the gates");
+        assertFalse(zone.contains(82400, -16000, -3000), "below the grounds");
+    }
+
+    @Test
+    void zoneTextMustBeAPolygon() {
+        assertThrows(IllegalArgumentException.class, () -> DefenseRules.zone("", -1, 1));
+        assertThrows(IllegalArgumentException.class, () -> DefenseRules.zone("1,2;3,4", -1, 1));
+        assertThrows(IllegalArgumentException.class, () -> DefenseRules.zone(POLY, 10, 0));
+    }
+
+    @Test
+    void configNpcAndTexts() throws Exception {
+        final String json = Files.readString(MOD.resolve("module.json"), StandardCharsets.UTF_8);
+        for (String k : List.of("DefenseEnabled", "DefenseMaxPlayers", "DefenseMaxRuns", "DefenseDoors", "DefenseCourt", "DefenseCrystal", "DefenseCrystalNpc", "DefenseZone", "DefenseZoneMinZ", "DefenseZoneMaxZ", "DefenseSlotStep", "DefenseWaves", "DefenseBreakSeconds", "DefenseReviveSeconds", "DefenseGateHp", "DefenseCrystalHp", "DefenseSpawn", "DefenseMelee", "DefenseBoss", "DefenseStartLevel", "DefenseExpRate", "DefenseAdenaRate", "DefenseTierFrom", "DefenseShop", "DefensePriceArmor", "DefensePriceWeapon", "DefensePriceScroll", "DefensePriceBlessed", "DefenseGateRepair", "DefenseGateUpgrade", "DefenseGuardLimit", "DefenseGuardPrice", "DefenseBots", "DefensePartySize")) {
+            assertTrue(json.contains("\"" + k + "\": {"), k);
+        }
+        assertTrue(json.contains("\"DefenseCrystalNpc\": { \"type\": \"int\", \"default\": 95104,"));
+        assertTrue(json.contains("22170001,22170002,22170003,22170004"));
+        final String npcs = Files.readString(MOD.resolve("data/npcs/95100-arena.xml"), StandardCharsets.UTF_8);
+        assertTrue(npcs.contains("id=\"95104\"") && npcs.contains("id=\"95109\"") && npcs.contains("id=\"95105\"") && npcs.contains("id=\"95108\"") && npcs.contains("id=\"95110\"") && npcs.contains("id=\"95121\""));
+        assertTrue(Files.readString(MOD.resolve("data/spawns/arena.xml"), StandardCharsets.UTF_8).contains("id=\"95109\""));
+        for (String lang : List.of("ru", "en")) {
+            final String text = Files.readString(MOD.resolve("i18n/messages_" + lang + ".properties"), StandardCharsets.UTF_8);
+            for (String k : List.of("arena.defense.title", "arena.defense.menu", "arena.defense.go", "arena.defense.start", "arena.defense.back", "arena.defense.end", "arena.defense.busy", "arena.defense.notLobby", "arena.defense.wave", "arena.defense.crystal", "arena.defense.win", "arena.defense.dead", "arena.defense.subclass", "arena.defense.level", "arena.defense.noElixir", "arena.defense.shop.broke", "arena.defense.merchant", "arena.defense.commandant", "arena.defense.yard.limit", "arena.defense.noBots", "arena.defense.shop.greet", "arena.defense.yard.greet")) {
+                assertTrue(text.contains(k + "="), lang + " " + k);
+            }
+        }
+    }
+
+    @Test
+    void waveSizeGrowsWithWaveAndPlayersThenCaps() {
+        assertEquals(8, DefenseRules.mobCount(1, 8, 2, 1, 50, 40));
+        assertEquals(16, DefenseRules.mobCount(1, 8, 2, 3, 50, 40));
+        assertEquals(30, DefenseRules.mobCount(12, 8, 2, 1, 50, 40));
+        assertEquals(40, DefenseRules.mobCount(12, 8, 2, 9, 50, 40));
+        assertEquals(1.0, DefenseRules.playerScale(1, 50));
+        assertEquals(2.0, DefenseRules.playerScale(3, 50));
+    }
+
+    @Test
+    void rosterAndAim() {
+        final List<DefenseRules.Slot> first = DefenseRules.roster(1, 8, 5, 8, 9, 40, false, false);
+        assertEquals(8, first.size());
+        assertTrue(first.stream().allMatch(s -> s == DefenseRules.Slot.MELEE));
+        final List<DefenseRules.Slot> mini = DefenseRules.roster(4, 8, 5, 8, 9, 40, true, false);
+        assertEquals(9, mini.size());
+        assertEquals(DefenseRules.Slot.MINI, mini.get(0));
+        final List<DefenseRules.Slot> late = DefenseRules.roster(9, 10, 5, 8, 9, 40, false, false);
+        assertEquals(4, late.stream().filter(s -> s == DefenseRules.Slot.RUNNER).count());
+        assertTrue(late.contains(DefenseRules.Slot.ARCHER));
+        assertTrue(late.contains(DefenseRules.Slot.MAGE));
+        final List<DefenseRules.Slot> last = DefenseRules.roster(12, 8, 5, 8, 9, 40, false, true);
+        assertEquals(DefenseRules.Slot.BOSS, last.get(0));
+        assertEquals(9, last.size());
+        assertTrue(DefenseRules.hitPlayer(false, true));
+        assertFalse(DefenseRules.hitPlayer(true, true));
+        assertFalse(DefenseRules.hitPlayer(false, false));
+        assertEquals(0, DefenseRules.obstacle(true, true));
+        assertEquals(1, DefenseRules.obstacle(false, true));
+        assertEquals(-1, DefenseRules.obstacle(false, false));
+    }
+
+    private static DefenseRules.Mate mate(String name, boolean leader, boolean lobby, boolean busy) {
+        return new DefenseRules.Mate(name, leader, lobby, busy);
+    }
+
+    private static List<DefenseRules.Mate> nine(boolean ok) {
+        final List<DefenseRules.Mate> mates = new java.util.ArrayList<>();
+        mates.add(mate("L", true, ok, false));
+        for (int i = 1; i < 9; i++) {
+            mates.add(mate("P" + i, false, ok, false));
+        }
+        return mates;
+    }
+
+    private static List<DefenseRules.Mate> ninePlus() {
+        final List<DefenseRules.Mate> mates = new java.util.ArrayList<>(nine(true));
+        mates.add(mate("Extra", false, true, false));
+        return mates;
+    }
+}

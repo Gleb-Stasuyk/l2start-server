@@ -155,4 +155,12 @@ public interface ModuleContext {
     default void allowBuyList(BuyListFilter filter) {
         throw new UnsupportedOperationException("allowBuyList needs platform API 1.17");
     }
+
+    /**
+     * Since API 1.18. An NPC may damage a door (hook P16-DOOR-NPC). Stock refuses every NPC hit on a door. The filter
+     * returns true only for doors the module owns. Removed when the module is disabled.
+     */
+    default void allowNpcDoorAttack(DoorNpcAttack attack) {
+        throw new UnsupportedOperationException("allowNpcDoorAttack needs platform API 1.18");
+    }
 }

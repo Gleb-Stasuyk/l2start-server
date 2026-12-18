@@ -112,7 +112,8 @@ final class MobiusWorldView implements WorldView {
             // max level
         }
         final WorldObject t = p.getTarget();
-        final ArenaFightBoard.Entry arena = ArenaFightBoard.get(p.getObjectId()); // stage E6: an arena match looks like an olympiad game
+        final ArenaFightBoard.Entry arena = ArenaFightBoard.get(p.getObjectId()); // stage E6: a PvP arena match looks like an olympiad game
+        final boolean pvpArena = (arena != null) && !arena.pve();
         final Summon pet = p.getSummon();
         final boolean petUp = (pet != null) && pet.isSpawned() && !pet.isDead();
         final WorldObject petTarget = petUp ? pet.getTarget() : null;
@@ -121,13 +122,31 @@ final class MobiusWorldView implements WorldView {
             p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.TOWN), p.isTeleporting(), String.valueOf(p.getAI().getIntention()), p.getActiveWeaponInstance() != null, List.copyOf(skills),
             p.getCurrentCp(), p.getMaxCp(), p.getPhysicalAttackRange(), (p.getActiveWeaponItem() != null) && (p.getActiveWeaponItem().getItemType() == WeaponType.BOW),
             p.getCharges(), petUp ? pet.getObjectId() : 0, petUp && (pet.getMaxHp() > 0) ? (pet.getCurrentHp() * 100) / pet.getMaxHp() : 0, petTarget == null ? 0 : petTarget.getObjectId(),
-            p.getClanId(), p.isClanLeader(), (arena != null) || p.isInOlympiadMode(), arena != null ? arena.gameId() : p.getOlympiadGameId(),
-            arena != null ? arena.started() : p.isOlympiadStart());
+            p.getClanId(), p.isClanLeader(), pvpArena || p.isInOlympiadMode(), pvpArena ? arena.gameId() : p.getOlympiadGameId(),
+            pvpArena ? arena.started() : p.isOlympiadStart());
     }
 
     @Override
     public SelfView self() {
         return self;
+    }
+
+    @Override
+    public boolean arenaPve() {
+        final ArenaFightBoard.Entry arena = ArenaFightBoard.get(p.getObjectId());
+        return (arena != null) && arena.pve();
+    }
+
+    @Override
+    public boolean arenaGo() {
+        final ArenaFightBoard.Entry arena = ArenaFightBoard.get(p.getObjectId());
+        return (arena != null) && arena.pve() && arena.started();
+    }
+
+    @Override
+    public java.util.Set<Integer> arenaMobs() {
+        final ArenaFightBoard.Entry arena = ArenaFightBoard.get(p.getObjectId());
+        return ((arena != null) && arena.pve()) ? arena.enemies() : java.util.Set.of();
     }
 
     NpcView view(Npc n) {
@@ -171,14 +190,15 @@ final class MobiusWorldView implements WorldView {
         if (players == null) {
             final List<PlayerView> l = new ArrayList<>();
             final ArenaFightBoard.Entry arena = ArenaFightBoard.get(p.getObjectId());
+            final boolean pvpArena = (arena != null) && !arena.pve();
             for (Player o : World.getVisibleObjectsInRange(p, Player.class, playersRadius(radius, self.inOlympiadMatch()))) {
-                final boolean rival = (arena != null) && arena.enemies().contains(o.getObjectId()) && !o.isDead();
+                final boolean rival = pvpArena && arena.enemies().contains(o.getObjectId()) && !o.isDead();
                 final Pos at = pos(o);
                 final WorldObject t = o.getTarget();
                 final boolean theirPeace = o.isInsideZone(ZoneId.PEACE) || o.isInsideZone(ZoneId.TOWN);
                 l.add(new PlayerView(o.getObjectId(), o.getName(), o.getLevel(), o.getPlayerClass().getId(), at, at.distance(self.pos()), o.getKarma(), o.getPvpFlag() != 0, o.isInCombat(),
                     t == null ? 0 : t.getObjectId(), registry.isBot(o), o.isInStoreMode(), o.getLastFolkNPC() != null, !theirPeace, o.getClanId(),
-                    o.getMaxHp() <= 0 ? 0 : (o.getCurrentHp() * 100) / o.getMaxHp(), o.getHeading(), arena != null ? rival : o.isInOlympiadMode(), arena != null ? (rival ? arena.gameId() : -1) : o.getOlympiadGameId()));
+                    o.getMaxHp() <= 0 ? 0 : (o.getCurrentHp() * 100) / o.getMaxHp(), o.getHeading(), pvpArena ? rival : o.isInOlympiadMode(), pvpArena ? (rival ? arena.gameId() : -1) : o.getOlympiadGameId()));
             }
             l.sort(Comparator.comparingDouble(PlayerView::distance));
             players = l.size() > MAX_OBJECTS ? List.copyOf(l.subList(0, MAX_OBJECTS)) : l;

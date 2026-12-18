@@ -1172,7 +1172,7 @@ public final class BotsCoreModule implements GameModule {
 
     /** Stock olympiad owns the corpse until the match ends; never press "To village" from a stadium. */
     static boolean olympiadHoldsCorpse(Player p) {
-        return (p != null) && (p.isInOlympiadMode() || (p.getOlympiadGameId() >= 0));
+        return (p != null) && (p.isInOlympiadMode() || (p.getOlympiadGameId() >= 0) || (ArenaFightBoard.get(p.getObjectId()) != null));
     }
 
     private long deathLogWindow;

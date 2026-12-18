@@ -20,4 +20,265 @@
 			<height normal="23.5" />
 		</collision>
 	</npc>
+	<!-- Defense crystal: Oren holy-artifact mesh, spawned only inside a defense instance. Not a world spawn. -->
+	<npc id="95104" displayId="35189" type="Folk" name="Кристалл" usingServerSideName="true" title="Крепость бандитов" usingServerSideTitle="true">
+		<race>ETC</race>
+		<sex>ETC</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2444.46819" hpRegen="7.5" mp="1345.8" mpRegen="2.7" />
+			<attack physical="688.86373" magical="470.40463" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="295.91597" magical="216.53847" />
+			<speed>
+				<walk ground="50" />
+				<run ground="1" />
+			</speed>
+		</stats>
+		<status attackable="false" canMove="false" />
+		<collision>
+			<radius normal="25" />
+			<height normal="98" />
+		</collision>
+	</npc>
+	<!-- Defense lobby NPC: stock captain look. Starts a run; the crystal and the gates are created in the instance. -->
+	<npc id="95109" displayId="30916" type="Folk" name="Торвальд" usingServerSideName="true" title="Капитан стражи" usingServerSideTitle="true">
+		<race>HUMAN</race>
+		<sex>MALE</sex>
+		<equipment rhand="70" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2444.46819" hpRegen="7.5" mp="1345.8" mpRegen="2.7" />
+			<attack physical="688.86373" magical="470.40463" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="295.91597" magical="216.53847" />
+			<speed>
+				<walk ground="50" />
+				<run ground="120" />
+			</speed>
+		</stats>
+		<status attackable="false" canMove="false" />
+		<collision>
+			<radius normal="8" />
+			<height normal="23.5" />
+		</collision>
+	</npc>
+	<!-- Defense merchant, spawned only inside a run, next to the crystal. -->
+	<npc id="95105" displayId="30081" type="Folk" name="Торговец" usingServerSideName="true" title="Бакалея" usingServerSideTitle="true">
+		<race>HUMAN</race>
+		<sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2444.46819" hpRegen="7.5" mp="1345.8" mpRegen="2.7" />
+			<attack physical="688.86373" magical="470.40463" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="295.91597" magical="216.53847" />
+			<speed>
+				<walk ground="50" />
+				<run ground="120" />
+			</speed>
+		</stats>
+		<status attackable="false" canMove="false" />
+		<collision>
+			<radius normal="8" />
+			<height normal="23.5" />
+		</collision>
+	</npc>
+	<!-- Defense class master and buffer, spawned only inside a run. -->
+	<npc id="95106" displayId="30031" type="Folk" name="Мастер" usingServerSideName="true" title="Профессии" usingServerSideTitle="true">
+		<race>HUMAN</race>
+		<sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2444.46819" hpRegen="7.5" mp="1345.8" mpRegen="2.7" />
+			<attack physical="688.86373" magical="470.40463" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="295.91597" magical="216.53847" />
+			<speed>
+				<walk ground="50" />
+				<run ground="120" />
+			</speed>
+		</stats>
+		<status attackable="false" canMove="false" />
+		<collision>
+			<radius normal="8" />
+			<height normal="23.5" />
+		</collision>
+	</npc>
+	<!-- Defense blacksmith, spawned only inside a run. Scrolls use the stock enchant window. -->
+	<npc id="95107" displayId="30300" type="Folk" name="Кузнец" usingServerSideName="true" title="Заточка" usingServerSideTitle="true">
+		<race>HUMAN</race>
+		<sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2444.46819" hpRegen="7.5" mp="1345.8" mpRegen="2.7" />
+			<attack physical="688.86373" magical="470.40463" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="295.91597" magical="216.53847" />
+			<speed>
+				<walk ground="50" />
+				<run ground="120" />
+			</speed>
+		</stats>
+		<status attackable="false" canMove="false" />
+		<collision>
+			<radius normal="8" />
+			<height normal="23.5" />
+		</collision>
+	</npc>
+	<!-- Defense commandant, spawned only inside a run. Repairs gates and hires guards during a pause. -->
+	<npc id="95108" displayId="30916" type="Folk" name="Комендант" usingServerSideName="true" title="Ворота" usingServerSideTitle="true">
+		<race>HUMAN</race>
+		<sex>MALE</sex>
+		<equipment rhand="70" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2444.46819" hpRegen="7.5" mp="1345.8" mpRegen="2.7" />
+			<attack physical="688.86373" magical="470.40463" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="295.91597" magical="216.53847" />
+			<speed>
+				<walk ground="50" />
+				<run ground="120" />
+			</speed>
+		</stats>
+		<status attackable="false" canMove="false" />
+		<collision>
+			<radius normal="8" />
+			<height normal="23.5" />
+		</collision>
+	</npc>
+	<!-- Defense guards. Hired during a pause, up to four alive. They hit wave mobs and not players. -->
+	<npc id="95110" displayId="30916" type="Monster" name="Щитоносец I" usingServerSideName="true" title="Гвардия" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="70" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="12000" hpRegen="20" mp="1000" mpRegen="5" />
+			<attack physical="400" magical="80" random="30" critical="4" accuracy="5" attackSpeed="300" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="500" magical="300" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95111" displayId="30754" type="Monster" name="Лучник I" usingServerSideName="true" title="Гвардия" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="275" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="6000" hpRegen="12" mp="1000" mpRegen="5" />
+			<attack physical="500" magical="80" random="10" critical="8" accuracy="5" attackSpeed="300" type="BOW" range="900" distance="10" width="0" />
+			<defence physical="250" magical="200" />
+			<speed><walk ground="50" /><run ground="150" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai type="ARCHER" aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95112" displayId="30031" type="Monster" name="Маг I" usingServerSideName="true" title="Гвардия" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="178" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="5000" hpRegen="10" mp="4000" mpRegen="15" />
+			<attack physical="80" magical="600" random="30" critical="4" accuracy="5" attackSpeed="250" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="200" magical="280" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95113" displayId="30031" type="Monster" name="Целитель I" usingServerSideName="true" title="Гвардия" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>FEMALE</sex><equipment rhand="178" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="5500" hpRegen="12" mp="4000" mpRegen="15" />
+			<attack physical="80" magical="400" random="30" critical="4" accuracy="5" attackSpeed="250" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="220" magical="280" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95114" displayId="30916" type="Monster" name="Щитоносец II" usingServerSideName="true" title="Гвардия" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="70" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="12000" hpRegen="20" mp="1000" mpRegen="5" />
+			<attack physical="400" magical="80" random="30" critical="4" accuracy="5" attackSpeed="300" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="500" magical="300" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95115" displayId="30754" type="Monster" name="Лучник II" usingServerSideName="true" title="Гвардия" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="275" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="6000" hpRegen="12" mp="1000" mpRegen="5" />
+			<attack physical="500" magical="80" random="10" critical="8" accuracy="5" attackSpeed="300" type="BOW" range="900" distance="10" width="0" />
+			<defence physical="250" magical="200" />
+			<speed><walk ground="50" /><run ground="150" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai type="ARCHER" aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95116" displayId="30031" type="Monster" name="Маг II" usingServerSideName="true" title="Гвардия" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="178" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="5000" hpRegen="10" mp="4000" mpRegen="15" />
+			<attack physical="80" magical="600" random="30" critical="4" accuracy="5" attackSpeed="250" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="200" magical="280" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95117" displayId="30031" type="Monster" name="Целитель II" usingServerSideName="true" title="Гвардия" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>FEMALE</sex><equipment rhand="178" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="5500" hpRegen="12" mp="4000" mpRegen="15" />
+			<attack physical="80" magical="400" random="30" critical="4" accuracy="5" attackSpeed="250" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="220" magical="280" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95118" displayId="30916" type="Monster" name="Щитоносец III" usingServerSideName="true" title="Гвардия" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="70" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="12000" hpRegen="20" mp="1000" mpRegen="5" />
+			<attack physical="400" magical="80" random="30" critical="4" accuracy="5" attackSpeed="300" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="500" magical="300" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95119" displayId="30754" type="Monster" name="Лучник III" usingServerSideName="true" title="Гвардия" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="275" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="6000" hpRegen="12" mp="1000" mpRegen="5" />
+			<attack physical="500" magical="80" random="10" critical="8" accuracy="5" attackSpeed="300" type="BOW" range="900" distance="10" width="0" />
+			<defence physical="250" magical="200" />
+			<speed><walk ground="50" /><run ground="150" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai type="ARCHER" aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95120" displayId="30031" type="Monster" name="Маг III" usingServerSideName="true" title="Гвардия" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="178" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="5000" hpRegen="10" mp="4000" mpRegen="15" />
+			<attack physical="80" magical="600" random="30" critical="4" accuracy="5" attackSpeed="250" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="200" magical="280" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95121" displayId="30031" type="Monster" name="Целитель III" usingServerSideName="true" title="Гвардия" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>FEMALE</sex><equipment rhand="178" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="5500" hpRegen="12" mp="4000" mpRegen="15" />
+			<attack physical="80" magical="400" random="30" critical="4" accuracy="5" attackSpeed="250" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="220" magical="280" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
 </list>
