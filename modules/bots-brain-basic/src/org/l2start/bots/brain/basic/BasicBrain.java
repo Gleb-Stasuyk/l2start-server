@@ -64,6 +64,8 @@ public final class BasicBrain implements Brain {
     private long nextIdleAction;
     private LevelZone zone;
     private int fightId;
+    /** Defense and waves: the monsters of the wave are ours. Do not drop them as someone else's, do not flee, do not give up. */
+    private boolean waveHunt;
     private String fightName = "";
     private long fightSince;
     private double fightHp = 101;
@@ -158,6 +160,9 @@ public final class BasicBrain implements Brain {
         final SelfView me = w.self();
         final long now = ctx.now();
         ctxNow = now;
+        if (w.arenaPve()) {
+            return pveTick(ctx, w, me, now);
+        }
         if (olyMatch && !OlympiadCombat.inMatch(me)) {
             leaveOlympiad(ctx, me, now);
         }
@@ -177,6 +182,83 @@ public final class BasicBrain implements Brain {
         final long d = tickMain(ctx, w, me, now);
         final long due = socialDue();
         return due > 0 ? Math.max(100, Math.min(d, due - now)) : d;
+    }
+
+    /**
+     * Hunt the monsters of this wave. They belong to the party, so a monster the player is already hitting is still ours.
+     * Hold still before the wave and on the break. A death stays a death until the run revives everyone.
+     */
+    private long pveTick(BrainContext ctx, WorldView w, SelfView me, long now) {
+        waveHunt = true;
+        try {
+            started = true;
+            standIfSitting(ctx, me);
+            if (me.dead()) {
+                endFight();
+                if (phase != Phase.DEAD) {
+                    enter(ctx, Phase.DEAD, "waves");
+                }
+                detail = "waves: down";
+                return 1000;
+            }
+            if (phase == Phase.DEAD) {
+                enter(ctx, Phase.LEVEL, "waves");
+            }
+            if (!w.arenaGo()) {
+                endFight();
+                if (!me.casting()) {
+                    final long cared = partyHealOnly(ctx, w, me, now);
+                    if (cared > 0) {
+                        return cared;
+                    }
+                    final long buffed = selfBuff(ctx, me, now);
+                    if (buffed > 0) {
+                        return buffed;
+                    }
+                }
+                ctx.act().stop();
+                detail = "waves: hold";
+                return 500;
+            }
+            if (me.casting()) {
+                return 400;
+            }
+            drink(ctx, w, me, now);
+            drinkMana(ctx, w, me, now);
+            final long cared = partyHealOnly(ctx, w, me, now);
+            if (cared > 0) {
+                return cared;
+            }
+            final List<NpcView> living = new ArrayList<>();
+            for (int id : w.arenaMobs()) {
+                final NpcView n = w.npc(id);
+                if ((n != null) && !n.dead()) {
+                    living.add(n);
+                }
+            }
+            final int id = WaveTargets.pick(w.arenaMobs(), living, fightId);
+            final NpcView mob = id == 0 ? null : w.npc(id);
+            if ((mob == null) || mob.dead() || (mob.distance() > 900)) {
+                endFight();
+                final long buffed = selfBuff(ctx, me, now);
+                if (buffed > 0) {
+                    return buffed;
+                }
+                final Pos dest = ((mob != null) && (mob.distance() <= 2500)) ? mob.pos() : nearMate(w, me);
+                detail = dest == null ? "waves: wait" : "waves: close";
+                return dest == null ? 400 : walk(ctx, w, me, dest, now);
+            }
+            if (fightId != id) {
+                return startFight(ctx, me, mob, now, true);
+            }
+            final long d = fight(ctx, w, me, now);
+            if (d > 0) {
+                return d;
+            }
+            return 400;
+        } finally {
+            waveHunt = false;
+        }
     }
 
     // ------------------------------------------------------------------ olympiad stadium (phase 9 D)
@@ -1338,10 +1420,14 @@ public final class BasicBrain implements Brain {
             lastMovedAt = now;
         }
         if (stuck >= 6) {
-            ctx.note("stuck on the way to " + (zone == null ? "?" : zone.id()) + ": back to town");
             stuck = 0;
-            zone = null;
             detourSide = 0;
+            if (waveHunt) {
+                ctx.act().stop();
+                return 1000;
+            }
+            ctx.note("stuck on the way to " + (zone == null ? "?" : zone.id()) + ": back to town");
+            zone = null;
             ctx.act().returnToTown();
             return 3000;
         }
@@ -1352,7 +1438,7 @@ public final class BasicBrain implements Brain {
                 return 2000;
             }
         }
-        if (w.geo().pathfinding() && !stuckNow) {
+        if (!waveHunt && w.geo().pathfinding() && !stuckNow) {
             // no straight leg (inside a building, e.g. Einhovant's School): stock pathfinding finds the way round the walls
             final Pos to = me.pos().distance2d(dest) <= 3500 ? dest : me.pos().toward(dest, LEG);
             if (ctx.act().moveTo(new Pos(to.x(), to.y(), w.geo().height(to))).ok()) {
@@ -1372,8 +1458,9 @@ public final class BasicBrain implements Brain {
         }
         detourSide = -detourSide;
         stuck++;
-        // with pathfinding the stock may still find a way where a straight line does not exist
-        ctx.act().moveTo(me.pos().toward(dest, LEG));
+        if (!waveHunt) {
+            ctx.act().moveTo(me.pos().toward(dest, LEG));
+        }
         return 2000;
     }
 
@@ -2200,7 +2287,7 @@ public final class BasicBrain implements Brain {
             return 0;
         }
         final boolean raidFight = rbEngaged;
-        if (!raidFight && !rbInParty && mob.engagedByOther() && (mob.targetId() != me.objectId())) { // RB party: assisting a member is ours
+        if (!raidFight && !waveHunt && !rbInParty && mob.engagedByOther() && (mob.targetId() != me.objectId())) { // RB party / waves: assisting is ours
             ctx.note("left " + fightName + ": someone else's");
             abandon(now, 60_000);
             ctx.act().stop();
@@ -2209,7 +2296,7 @@ public final class BasicBrain implements Brain {
         if (mob.hpPct() < fightHp - 0.5) {
             fightHp = mob.hpPct();
             fightHpAt = now;
-        } else if (!raidFight && (((now - fightHpAt) > 25_000) || ((now - fightSince) > (FIGHT_TIMEOUT * 3)))) {
+        } else if (!raidFight && !waveHunt && (((now - fightHpAt) > 25_000) || ((now - fightSince) > (FIGHT_TIMEOUT * 3)))) {
             ctx.note("gave up on " + fightName + ": no progress");
             abandon(now, BLACKLIST_MS);
             ctx.act().stop();
@@ -2222,10 +2309,12 @@ public final class BasicBrain implements Brain {
                 rbKeepHitting(ctx, me, mob);
                 return 400;
             }
-            abandon(now, 60_000);
-            return 0;
+            if (!waveHunt) {
+                abandon(now, 60_000);
+                return 0;
+            }
         }
-        if (!raidFight && shouldFlee(w, me, mob, now)) {
+        if (!raidFight && !waveHunt && shouldFlee(w, me, mob, now)) {
             ctx.note(String.format(java.util.Locale.ROOT, "hurt badly by %s (hp %.0f%%, no potion at hand): runs", fightName, me.hpPct()));
             abandon(now, BLACKLIST_MS);
             return startMobFlee(ctx, me, mob, now);
@@ -2355,6 +2444,12 @@ public final class BasicBrain implements Brain {
                 rbBowHasShot = true;
             }
             if ((r == ActionResult.NOT_REACHABLE) || ((r == ActionResult.INVALID) && !"ATTACK".equals(me.intention()))) {
+                if (waveHunt) {
+                    if (mob.distance() > (me.bow() ? Math.max(80, me.attackRange() - 50) : 80)) {
+                        walk(ctx, w, me, mob.pos(), now);
+                    }
+                    return;
+                }
                 if (raidFight) {
                     // keep fightId: dropping it re-startFight and looks like a pause while standing
                     if (raidMage) {
@@ -2614,6 +2709,40 @@ public final class BasicBrain implements Brain {
 
     public int raised() {
         return raised;
+    }
+
+    /** Nearest living real party member. Null when the bot is alone. */
+    private static Pos nearMate(WorldView w, SelfView me) {
+        Pos best = null;
+        double bestD = Double.MAX_VALUE;
+        for (PartyMember m : w.party()) {
+            if (m.dead() || m.bot() || (m.objectId() == me.objectId())) {
+                continue;
+            }
+            if (m.distance() < bestD) {
+                bestD = m.distance();
+                best = m.pos();
+            }
+        }
+        return best;
+    }
+
+    /** A healer in an arena party heals a hurt ally before it keeps fighting. */
+    private long partyHealOnly(BrainContext ctx, WorldView w, SelfView me, long now) {
+        if (!support(me.classId()) || (!partyPlay && !waveHunt) || me.casting() || me.sitting() || (me.mpPct() < 10)) {
+            return 0;
+        }
+        final List<PartyMember> pm = w.party();
+        if (pm.isEmpty()) {
+            return 0;
+        }
+        PartyMember hurt = null;
+        for (PartyMember m : pm) {
+            if (!m.dead() && (m.hpPct() < PARTY_HEAL_HP) && (m.distance() < 1200) && ((hurt == null) || (m.hpPct() < hurt.hpPct()))) {
+                hurt = m;
+            }
+        }
+        return hurt == null ? 0 : tryPartyHeal(ctx, w, me, hurt, now);
     }
 
     private long partyCare(BrainContext ctx, WorldView w, SelfView me, long now, NpcView attacker) {
@@ -6977,6 +7106,8 @@ public final class BasicBrain implements Brain {
     static final long POTION_REUSE = 10_000;
 
     private long nextPotion;
+    private long nextManaPotion;
+    private static final int MANA_POTION = 728;
     private long kiteUntil;
     private long kiteNext;
     private int kiteFails;
@@ -7004,10 +7135,10 @@ public final class BasicBrain implements Brain {
         if (!OlympiadCombat.allowConsumables(me.inOlympiadMatch())) {
             return; // stock ItemSkills refuse potions in olympiad; do not try
         }
-        if (!potions || me.sitting() || (now < nextPotion) || (me.hpPct() >= potionAt(ctx.info().seed(), potionLo, potionHi))) {
+        if ((!potions && !waveHunt) || me.sitting() || (now < nextPotion) || (me.hpPct() >= potionAt(ctx.info().seed(), potionLo, potionHi))) {
             return;
         }
-        if ((fightId == 0) && (pvpId == 0) && (attacker(w, me) == null)) {
+        if (!waveHunt && (fightId == 0) && (pvpId == 0) && (attacker(w, me) == null)) {
             return;
         }
         for (int id : HP_POTIONS) {
@@ -7021,6 +7152,21 @@ public final class BasicBrain implements Brain {
             }
         }
         nextPotion = now + 5000; // none left
+    }
+
+    private void drinkMana(BrainContext ctx, WorldView w, SelfView me, long now) {
+        if (!waveHunt || me.sitting() || (now < nextManaPotion) || (me.mpPct() >= 45)) {
+            return;
+        }
+        if (w.itemCount(MANA_POTION) > 0) {
+            final ActionResult r = ctx.act().useItem(MANA_POTION);
+            nextManaPotion = now + (r.ok() ? POTION_REUSE : 2000);
+            if (r.ok()) {
+                ctx.note(String.format(java.util.Locale.ROOT, "mana potion %d (mp %.0f%%)", MANA_POTION, me.mpPct()));
+            }
+            return;
+        }
+        nextManaPotion = now + 5000;
     }
 
     private boolean potionSoon(WorldView w, long now) {

@@ -318,6 +318,12 @@ public class Door extends Creature
 		// Doors can`t be attacked by NPCs.
 		if (!attacker.isPlayable())
 		{
+			// >>> [HOOK:P16-DOOR-NPC]
+			if (org.l2start.platform.hooks.CoreHooks.npcMayAttackDoor(this, attacker))
+			{
+				return true;
+			}
+			// <<< [HOOK:P16-DOOR-NPC]
 			return false;
 		}
 		
