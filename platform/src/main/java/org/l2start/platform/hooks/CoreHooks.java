@@ -328,18 +328,34 @@ public final class CoreHooks {
     /**
      * [HOOK:P12-SPAWNS-STOCK-OFF] SpawnData.load(), guard prefix of the stock {@code data/spawns} parse and its missing-files check.
      * False only while an active module asked for its own spawns only ({@code ctx.disableStockSpawns()}, API 1.14); module spawns
-     * (hook P1-DATA-SPAWN) always load. Any platform error: stock spawns.
+     * (hook P1-DATA-SPAWN) always load. When false, {@link #stockSpawnAllow()} may still name relative stock paths to load
+     * (API 1.21). Any platform error: stock spawns.
      */
     public static boolean stockSpawns() {
         try {
             final boolean stock = SpawnHooks.stockSpawns();
             if (!stock) {
-                LOGGER.info("Platform: stock data/spawns skipped, module spawns only (requested by " + SpawnHooks.owners() + ")");
+                final java.util.List<String> allow = SpawnHooks.allowedPaths();
+                LOGGER.info("Platform: full stock data/spawns skipped (requested by " + SpawnHooks.owners() + ")"
+                    + (allow.isEmpty() ? ", module spawns only" : ", allowlist " + allow));
             }
             return stock;
         } catch (Throwable t) {
             LOGGER.log(Level.WARNING, "Platform: stock spawns check failed, loading stock spawns", t);
             return true;
+        }
+    }
+
+    /**
+     * [HOOK:P12-SPAWNS-STOCK-OFF] Relative paths under {@code data/spawns} still loaded while {@link #stockSpawns()} is false
+     * ({@code ctx.allowStockSpawnPaths}, API 1.21). Empty on error or when stock is fully on.
+     */
+    public static java.util.List<String> stockSpawnAllow() {
+        try {
+            return SpawnHooks.allowedPaths();
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: stock spawn allowlist failed, loading none of the stock paths", t);
+            return java.util.List.of();
         }
     }
 

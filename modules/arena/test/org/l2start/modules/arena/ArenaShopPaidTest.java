@@ -14,7 +14,8 @@ class ArenaShopPaidTest {
         assertEquals(104_500, ArenaShop.paidPrice(2_090_000, 5));
         assertEquals(48_800_000, ArenaShop.paidPrice(48_800_000, 100));
         assertEquals(1, ArenaShop.paidPrice(10, 5));
-        assertEquals(Integer.MAX_VALUE, ArenaShop.paidPrice(48_800_000, 1000));
+        assertEquals(488_000_000, ArenaShop.paidPrice(48_800_000, 1000));
+        assertEquals(Integer.MAX_VALUE, ArenaShop.paidPrice(Integer.MAX_VALUE, 200));
     }
 
     @Test
