@@ -118,6 +118,11 @@ final class CoreBotSupply implements BotSupply {
     }
 
     @Override
+    public void markPve(Player bot, int gameId, Set<Integer> mobs, boolean started) {
+        fight.setPve(bot.getObjectId(), gameId, mobs, started);
+    }
+
+    @Override
     public void unmark(int objectId) {
         fight.clear(objectId);
     }

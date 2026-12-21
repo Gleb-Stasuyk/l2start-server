@@ -191,7 +191,7 @@ final class ArenaRating {
         for (int s = 0; s < 2; s++) {
             final int[] r = new int[ids[s].length];
             for (int i = 0; i < r.length; i++) {
-                r[i] = bot && (s == 1) ? 0 : rating(ids[s][i], party);
+                r[i] = bot ? 0 : rating(ids[s][i], party); // bots may be on both sides (allies)
             }
             avg[s] = Elo.average(r);
         }

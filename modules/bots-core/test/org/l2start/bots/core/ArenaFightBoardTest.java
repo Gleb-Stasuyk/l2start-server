@@ -23,7 +23,12 @@ class ArenaFightBoardTest {
         assertFalse(ArenaFightBoard.get(1).started());
         board.set(1, 77, Set.of(2), true);
         assertTrue(ArenaFightBoard.get(1).started());
+        assertFalse(ArenaFightBoard.get(1).pve());
         assertEquals(77, ArenaFightBoard.get(1).gameId());
+        board.setPve(1, 9, Set.of(10, 11), true);
+        assertTrue(ArenaFightBoard.get(1).pve());
+        assertEquals(Set.of(10, 11), ArenaFightBoard.get(1).enemies());
+        assertTrue(ArenaFightBoard.get(1).started());
         board.clear(1);
         assertNull(ArenaFightBoard.get(1));
         board.set(5, 1, Set.of(), false);

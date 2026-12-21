@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<item id="4729" price="0" /> <!-- Battle Axe - Anger (ref 2290000) -->
+	<item id="4731" price="0" /> <!-- Battle Axe - Haste (ref 2290000) -->
+	<item id="4730" price="0" /> <!-- Battle Axe - Rsk. Focus (ref 2290000) -->
+	<item id="4728" price="0" /> <!-- Big Hammer - Haste (ref 2290000) -->
+	<item id="4726" price="0" /> <!-- Big Hammer - Health (ref 2290000) -->
+	<item id="4727" price="0" /> <!-- Big Hammer - Rsk. Focus (ref 2290000) -->
+	<item id="4869" price="0" /> <!-- Crystal Staff - Blessed Body (ref 2290000) -->
+	<item id="4868" price="0" /> <!-- Crystal Staff - Mana Up (ref 2290000) -->
+	<item id="4867" price="0" /> <!-- Crystal Staff - Rsk. Evasion (ref 2290000) -->
+	<item id="4872" price="0" /> <!-- Heavy Doom Axe - Magic Chaos (ref 2290000) -->
+	<item id="4870" price="0" /> <!-- Heavy Doom Axe - Magic Poison (ref 2290000) -->
+	<item id="4871" price="0" /> <!-- Heavy Doom Axe - Magic Weakness (ref 2290000) -->
+	<item id="4866" price="0" /> <!-- Heavy Doom Hammer - Magic Hold (ref 2290000) -->
+	<item id="4864" price="0" /> <!-- Heavy Doom Hammer - Magic Regeneration (ref 2290000) -->
+	<item id="4865" price="0" /> <!-- Heavy Doom Hammer - Mental Shield (ref 2290000) -->
+	<item id="4732" price="0" /> <!-- Silver Axe - Anger (ref 2290000) -->
+	<item id="4734" price="0" /> <!-- Silver Axe - Haste (ref 2290000) -->
+	<item id="4733" price="0" /> <!-- Silver Axe - Rsk. Focus (ref 2290000) -->
+	<item id="4735" price="0" /> <!-- Skull Graver - Anger (ref 2290000) -->
+	<item id="4736" price="0" /> <!-- Skull Graver - Health (ref 2290000) -->
+	<item id="4737" price="0" /> <!-- Skull Graver - Rsk. Focus (ref 2290000) -->
+	<item id="7702" price="0" /> <!-- Stick of Faith - Magic Hold (ref 2290000) -->
+	<item id="7703" price="0" /> <!-- Stick of Faith - Magic Shield (ref 2290000) -->
+	<item id="7701" price="0" /> <!-- Stick of Faith - Mana Up (ref 2290000) -->
+	<item id="4738" price="0" /> <!-- Dwarven War Hammer - Anger (ref 2870000) -->
+	<item id="4740" price="0" /> <!-- Dwarven War Hammer - Haste (ref 2870000) -->
+	<item id="4739" price="0" /> <!-- Dwarven War Hammer - Health (ref 2870000) -->
+	<item id="8125" price="0" /> <!-- Karik Horn - Critical Drain (ref 4295590) -->
+	<item id="8123" price="0" /> <!-- Karik Horn - Focus (ref 4295590) -->
+	<item id="8124" price="0" /> <!-- Karik Horn - Haste (ref 4295590) -->
+	<item id="7710" price="0" /> <!-- Club of Nature - Acumen (ref 4300000) -->
+	<item id="7712" price="0" /> <!-- Club of Nature - Magic Hold (ref 4300000) -->
+	<item id="7711" price="0" /> <!-- Club of Nature - Mental Shield (ref 4300000) -->
+	<item id="7716" price="0" /> <!-- Inferno Staff - Acumen (ref 4300000) -->
+	<item id="7718" price="0" /> <!-- Inferno Staff - Magic Paralyze (ref 4300000) -->
+	<item id="7717" price="0" /> <!-- Inferno Staff - Magic Silence (ref 4300000) -->
+	<item id="7715" price="0" /> <!-- Mace of Underworld - Conversion (ref 4300000) -->
+	<item id="7714" price="0" /> <!-- Mace of Underworld - Magic Silence (ref 4300000) -->
+	<item id="7713" price="0" /> <!-- Mace of Underworld - Mana Up (ref 4300000) -->
+	<item id="7707" price="0" /> <!-- Nirvana Axe - M. Atk. (ref 4300000) -->
+	<item id="7708" price="0" /> <!-- Nirvana Axe - Magic Poison (ref 4300000) -->
+	<item id="7709" price="0" /> <!-- Nirvana Axe - Magic Weakness (ref 4300000) -->
+	<item id="4880" price="0" /> <!-- Pa'agrian Hammer - Magic Poison (ref 4300000) -->
+	<item id="4881" price="0" /> <!-- Pa'agrian Hammer - Magic Weakness (ref 4300000) -->
+	<item id="4879" price="0" /> <!-- Pa'agrian Hammer - Rsk. Evasion (ref 4300000) -->
+	<item id="4878" price="0" /> <!-- Paradia Staff - Magic Hold (ref 4300000) -->
+	<item id="4876" price="0" /> <!-- Paradia Staff - Magic Regeneration (ref 4300000) -->
+	<item id="4877" price="0" /> <!-- Paradia Staff - Mental Shield (ref 4300000) -->
+	<item id="4882" price="0" /> <!-- Sage's Staff - Magic Hold (ref 4300000) -->
+	<item id="4883" price="0" /> <!-- Sage's Staff - Magic Poison (ref 4300000) -->
+	<item id="4884" price="0" /> <!-- Sage's Staff - Magic Weakness (ref 4300000) -->
+	<item id="7706" price="0" /> <!-- Stick of Eternity - Blessed Body (ref 4300000) -->
+	<item id="7704" price="0" /> <!-- Stick of Eternity - Empower (ref 4300000) -->
+	<item id="7705" price="0" /> <!-- Stick of Eternity - Rsk. Evasion (ref 4300000) -->
+	<item id="4741" price="0" /> <!-- War Axe - Anger (ref 4300000) -->
+	<item id="4743" price="0" /> <!-- War Axe - Haste (ref 4300000) -->
+	<item id="4742" price="0" /> <!-- War Axe - Health (ref 4300000) -->
+	<item id="4887" price="0" /> <!-- Pa'agrian Axe - Magic Chaos (ref 4780000) -->
+	<item id="4886" price="0" /> <!-- Pa'agrian Axe - Magic Weakness (ref 4780000) -->
+	<item id="4885" price="0" /> <!-- Pa'agrian Axe - Mana Up (ref 4780000) -->
+	<item id="8121" price="0" /> <!-- Dwarven Hammer - Anger (ref 6127550) -->
+	<item id="8122" price="0" /> <!-- Dwarven Hammer - Critical Bleed (ref 6127550) -->
+	<item id="8120" price="0" /> <!-- Dwarven Hammer - Health (ref 6127550) -->
+	<item id="8138" price="0" /> <!-- Ecliptic Axe - Conversion (ref 6127550) -->
+	<item id="8139" price="0" /> <!-- Ecliptic Axe - M. Atk. (ref 6127550) -->
+	<item id="8140" price="0" /> <!-- Ecliptic Axe - Magic Hold (ref 6127550) -->
+	<item id="4890" price="0" /> <!-- Deadman's Staff - Magic Hold (ref 6130000) -->
+	<item id="4888" price="0" /> <!-- Deadman's Staff - Magic Regeneration (ref 6130000) -->
+	<item id="4889" price="0" /> <!-- Deadman's Staff - Mental Shield (ref 6130000) -->
+	<item id="4896" price="0" /> <!-- Demon's Staff - Magic Chaos (ref 6130000) -->
+	<item id="4894" price="0" /> <!-- Demon's Staff - Magic Poison (ref 6130000) -->
+	<item id="4895" price="0" /> <!-- Demon's Staff - Magic Weakness (ref 6130000) -->
+	<item id="4893" price="0" /> <!-- Ghoul's Staff - Blessed Body (ref 6130000) -->
+	<item id="4892" price="0" /> <!-- Ghoul's Staff - Mana Up (ref 6130000) -->
+	<item id="4891" price="0" /> <!-- Ghoul's Staff - Rsk. Evasion (ref 6130000) -->
+	<item id="4744" price="0" /> <!-- Yaksa Mace - Anger (ref 6130000) -->
+	<item id="4745" price="0" /> <!-- Yaksa Mace - Health (ref 6130000) -->
+	<item id="4746" price="0" /> <!-- Yaksa Mace - Rsk. Focus (ref 6130000) -->
+</list>
