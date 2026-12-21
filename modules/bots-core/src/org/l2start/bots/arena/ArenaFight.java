@@ -1,0 +1,25 @@
+package org.l2start.bots.arena;
+
+import java.util.Set;
+
+/**
+ * Service of bots-core for the arena module (stage E6): marks a bot as a fighter of an arena match, so the basic brain plays its
+ * stadium combat (the Grand Olympiad fight AI by role: tank, melee, archer, mage, summoner) against the given enemies, without
+ * the stock olympiad flags. While a bot is marked, the world AI (strolling, hunting, town errands) is off.
+ */
+public interface ArenaFight {
+    /**
+     * @param objectId character object id of the bot (known before it enters the world)
+     * @param gameId any id shared by the bots of one match
+     * @param enemies object ids of the players the bot fights (dead ones are ignored)
+     * @param started false = hold (countdown, between rounds, hesitation): stand, maybe self-buff, no attacks
+     */
+    void set(int objectId, int gameId, Set<Integer> enemies, boolean started);
+
+    /**
+     * PvE: {@code mobs} are the npc object ids to hunt. {@code started} false = hold still. Not a player fight.
+     */
+    void setPve(int objectId, int gameId, Set<Integer> mobs, boolean started);
+
+    void clear(int objectId);
+}

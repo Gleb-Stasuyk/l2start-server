@@ -64,10 +64,13 @@ public final class BotsCoreModule implements GameModule {
     private org.l2start.bots.clan.AcademyRewards academyRewards;
     private volatile boolean clanInvitePlayers = true;
     private volatile boolean clanJoinPlayers = true;
+    /** Stage E6 (arena): only the bot runtime, brains and service pools; no director, clans, recruiters, RB party. */
+    private boolean lean;
 
     @Override
     public void onEnable(ModuleContext context) throws Exception {
         ctx = context;
+        lean = ctx.config().getBoolean("Lean");
         repo = new BotRepository(ctx.db());
         pkLedger = new PkLedger(ctx.db());
         clans = new org.l2start.bots.clan.ClanService(ctx, registry, repo, ctx.resources().path("data/clans/BotClans.xml"));
@@ -136,7 +139,7 @@ public final class BotsCoreModule implements GameModule {
         world.setStarterZones(zones, terrain());
         brains.setStarterZones(zones);
         factory.setHomePicker(race -> zones.villagePoint(race, List.of(), 0, terrain(), new java.util.Random()));
-        if ("director".equals(ctx.config().getString("Presence"))) {
+        if (!lean && "director".equals(ctx.config().getString("Presence"))) {
             // bad catalogue or gear table: the module fails to enable with a clear message
             final List<String> unreachable = new ArrayList<>();
             final int[] checked = new int[3]; // routes asked, answered "reached", answered "cannot tell"
@@ -194,6 +197,9 @@ public final class BotsCoreModule implements GameModule {
         ctx.services().provide(org.l2start.bots.trade.TraderPool.class, new TraderService(this, factory, repo, GearTable.load(ctx.resources().path("data/gear.xml"))));
         // phase 9: olympiad nobles for bots-olympiad (separate pool; the director never uses them)
         ctx.services().provide(org.l2start.bots.olympiad.OlympiadPool.class, new OlympiadService(this, factory, repo, GearTable.load(ctx.resources().path("data/gear.xml"))));
+        // stage E6: arena matches drive the olympiad fight AI of these nobles (module arena)
+        ctx.services().provide(org.l2start.bots.arena.ArenaFight.class, new ArenaFightBoard());
+        ctx.cleanup("arena fight marks", ArenaFightBoard::clearAll);
 
         // phase 6f: party mate gifts shots/potions via P6-BOT-TRADE (bot puts nothing, confirms last)
         final PartyTrades partyTrades = new PartyTrades(ctx, registry, memories);
@@ -376,9 +382,13 @@ public final class BotsCoreModule implements GameModule {
         if (!geo && ctx.config().getBoolean("RequireGeodata")) {
             ctx.log().warn("no geodata: bots cannot enter the world (RequireGeodata=true). See docs/GEODATA.md");
         }
-        relocateStarters();
-        rbRecruit = new RbRecruit(this);
-        ctx.scheduler().fixedRate("rb party", Duration.ofSeconds(10), Duration.ofSeconds(10), rbRecruit::tick);
+        if (lean) {
+            ctx.log().info("lean mode: no director, bot clans, recruiters, RB party (Lean=true)");
+        } else {
+            relocateStarters();
+            rbRecruit = new RbRecruit(this);
+            ctx.scheduler().fixedRate("rb party", Duration.ofSeconds(10), Duration.ofSeconds(10), rbRecruit::tick);
+        }
         ctx.scheduler().fixedRate("teleports", Duration.ofMillis(500), Duration.ofMillis(500), () -> {
             final int n = world.completeTeleports(registry.all());
             if (n > 0) {
@@ -386,7 +396,7 @@ public final class BotsCoreModule implements GameModule {
             }
         });
         brains.start();
-        if (clans != null) {
+        if (!lean && clans != null) {
             clans.load();
             clans.ensureFilled();
             ctx.scheduler().fixedRate("bot clans", Duration.ofMinutes(2), Duration.ofMinutes(2), () -> {
@@ -397,7 +407,7 @@ public final class BotsCoreModule implements GameModule {
                 }
             });
         }
-        if (clanHallBids != null) {
+        if (!lean && clanHallBids != null) {
             if (academyRecruiters != null) {
                 clanHallBids.setSkipClans(academyRecruiters::recruiterClanIds);
             }
@@ -409,7 +419,7 @@ public final class BotsCoreModule implements GameModule {
                 }
             });
         }
-        if (clanHallAssign != null) {
+        if (!lean && clanHallAssign != null) {
             // initialDelay seconds (not 6h): fix unpaid halls soon after restart
             ctx.scheduler().fixedRate("clan hall cwh top-up", Duration.ofSeconds(30), Duration.ofHours(1), () -> {
                 try {
@@ -419,7 +429,7 @@ public final class BotsCoreModule implements GameModule {
                 }
             });
         }
-        if (clanRecruiters != null) {
+        if (!lean && clanRecruiters != null) {
             if (director != null) {
                 clanRecruiters.setForceEnter(director::requestClanLeaderEnter);
             }
@@ -438,7 +448,7 @@ public final class BotsCoreModule implements GameModule {
                 }
             });
         }
-        if (academyRecruiters != null) {
+        if (!lean && academyRecruiters != null) {
             if (director != null) {
                 academyRecruiters.setForceEnter(director::requestClanLeaderEnter);
             }
@@ -1162,7 +1172,7 @@ public final class BotsCoreModule implements GameModule {
 
     /** Stock olympiad owns the corpse until the match ends; never press "To village" from a stadium. */
     static boolean olympiadHoldsCorpse(Player p) {
-        return (p != null) && (p.isInOlympiadMode() || (p.getOlympiadGameId() >= 0));
+        return (p != null) && (p.isInOlympiadMode() || (p.getOlympiadGameId() >= 0) || (ArenaFightBoard.get(p.getObjectId()) != null));
     }
 
     private long deathLogWindow;
