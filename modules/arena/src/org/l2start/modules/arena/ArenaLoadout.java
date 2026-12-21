@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Set;
 
 import org.l2jmobius.gameserver.data.xml.SkillData;
+import org.l2jmobius.gameserver.data.xml.SkillTreeData;
 import org.l2jmobius.gameserver.entity.actor.Creature;
 import org.l2jmobius.gameserver.entity.actor.Npc;
 import org.l2jmobius.gameserver.entity.actor.Player;
@@ -13,8 +14,10 @@ import org.l2jmobius.gameserver.entity.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.entity.item.instance.Item;
 import org.l2jmobius.gameserver.entity.zone.ZoneId;
 import org.l2jmobius.gameserver.mechanics.skill.Skill;
+import org.l2jmobius.gameserver.mechanics.skill.holders.SkillLearn;
 import org.l2jmobius.gameserver.network.serverpackets.ExAutoSoulShot;
 import org.l2jmobius.gameserver.network.serverpackets.NpcHtmlMessage;
+import org.l2jmobius.gameserver.network.serverpackets.ShortcutInit;
 import org.l2start.platform.api.ModuleContext;
 
 /** Stage E2: Arena Manager dialogs and actions (class, gear, buffs, restore, shots). Everything only in the lobby (peace zone). */
@@ -117,19 +120,48 @@ final class ArenaLoadout {
             p.getSummon().unSummon(p);
         }
         removeGear(p);
-        for (Skill s : new ArrayList<>(p.getAllSkills())) {
-            p.removeSkill(s, true, true);
-        }
-        p.setPlayerClass(classId); // stock: template, hennas, rewardSkills (AutoLearnSkills = all class skills)
+        final int before = p.getAllSkills().size();
+        final PlayerClass oldClass = p.getPlayerClass();
+        p.setPlayerClass(classId); // stock: template, hennas, rewardSkills (only what the global AutoLearn* keys allow)
         p.setBaseClass(PlayerClass.getPlayerClass(classId));
+        final int[] changed = relearn(p, oldClass);
         p.setCurrentCp(p.getMaxCp());
         p.setCurrentHpMp(p.getMaxHp(), p.getMaxMp());
         p.sendSkillList();
+        p.sendPacket(new ShortcutInit(p));
         p.broadcastUserInfo();
         p.storeMe();
         ctx.metrics().counter("classChanges").inc();
-        ctx.log().debug("class: " + p.getName() + " -> " + classId);
+        ctx.log().info("class: " + p.getName() + " -> " + classId + ", skills " + before + " -> " + p.getAllSkills().size() + " (removed " + changed[0] + " of the old class, learned " + changed[1] + ")");
         kits(npc, p);
+    }
+
+    /**
+     * Skills after a class change, independent of the global AutoLearn* keys: drops what the new class (and its
+     * 1st/2nd profession chain) may not have, then learns every skill of the complete class tree up to the player's
+     * level, including the ones stock gives for a spellbook (AutoLearnSkillsWithoutItems=False skipped ~50 of every
+     * mage's skills and 2-16 of every fighter's, and a missing level 1 blocks all higher levels). Only removed skills
+     * lose their shortcuts; kept ones stay on the bar. Stored in character_skills, so they survive a relog.
+     * Only skills of the old class tree are candidates for removal: item, armor set, clan, noble and hero skills are untouched.
+     * @param oldClass the class before the change (null = only learn, e.g. the login repair)
+     * @return { removed, learned }
+     */
+    static int[] relearn(Player p, PlayerClass oldClass) {
+        int removed = 0;
+        final Set<Integer> oldIds = new java.util.HashSet<>();
+        if (oldClass != null) {
+            for (SkillLearn l : SkillTreeData.getInstance().getCompleteClassSkillTree(oldClass).values()) {
+                oldIds.add(l.getSkillId());
+            }
+        }
+        for (Skill s : new ArrayList<>(p.getAllSkills())) {
+            if (oldIds.contains(s.getId()) && !SkillTreeData.getInstance().isSkillAllowed(p, s)) {
+                p.removeSkill(s, true, true);
+                removed++;
+            }
+        }
+        final int learned = p.giveAvailableSkills(false, true, true);
+        return new int[] { removed, learned };
     }
 
     void giveKit(Npc npc, Player p, int index) {
@@ -157,6 +189,36 @@ final class ArenaLoadout {
         p.broadcastUserInfo();
         ctx.metrics().counter("kits").inc();
         info(npc, p, "Выдан комплект: <font color=\"LEVEL\">" + kits.get(index).name() + "</font>.<br>Заряды пополняются сами.");
+    }
+
+    /**
+     * E6: arms a bot like a player at the Arena Manager: the olympiad gear it came with is destroyed, a random arena S set of its
+     * class (+GearEnchant) is put on, shots topped up and auto-used, lobby buffs and full HP/MP/CP.
+     */
+    void equipBot(Player p) {
+        for (Item it : new ArrayList<>(p.getInventory().getItems())) {
+            if (it.isEquipable() || ((it.getEtcItem() != null) && !Loadouts.issuedItems().contains(it.getId()))) {
+                if (it.isEquipped()) {
+                    p.getInventory().unEquipItemInSlot(it.getLocationSlot());
+                }
+                p.destroyItem(ItemProcessType.DESTROY, it, null, false);
+            }
+        }
+        final List<Loadouts.Kit> kits = Loadouts.kits(p.getPlayerClass().getId());
+        if (!kits.isEmpty()) {
+            final int enchant = enchant();
+            for (int id : kits.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(kits.size())).items()) {
+                final Item it = p.addItem(ItemProcessType.REWARD, id, 1, enchant, null, false);
+                if ((it != null) && it.isEquipable() && !it.isEquipped()) {
+                    p.useEquippableItem(it, true);
+                }
+            }
+        }
+        shots(p, true);
+        p.stopAllEffects();
+        applyBuffs(p, p);
+        restore(p);
+        p.broadcastUserInfo();
     }
 
     /** Destroys the arena gear (equipped or not) of the player. */
@@ -201,7 +263,17 @@ final class ArenaLoadout {
         main(npc, p);
     }
 
-    private static void restore(Player p) {
+    /** The standard buffs of the player's class profile (lobby buffs), cast by {@code caster}. */
+    void applyBuffs(Creature caster, Player p) {
+        for (int[] b : Loadouts.buffs(Loadouts.profile(p.getPlayerClass().getId()))) {
+            final Skill s = SkillData.getInstance().getSkill(b[0], b[1]);
+            if (s != null) {
+                s.applyEffects(caster, p);
+            }
+        }
+    }
+
+    static void restore(Player p) {
         p.setCurrentCp(p.getMaxCp());
         p.setCurrentHpMp(p.getMaxHp(), p.getMaxMp());
     }

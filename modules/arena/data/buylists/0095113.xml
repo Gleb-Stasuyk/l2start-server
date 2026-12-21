@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<item id="4840" price="0" /> <!-- Body Slasher - Critical Stun (ref 2290000) -->
+	<item id="4841" price="0" /> <!-- Body Slasher - Towering Blow (ref 2290000) -->
+	<item id="4842" price="0" /> <!-- Body Slasher - Wide Blow (ref 2290000) -->
+	<item id="4811" price="0" /> <!-- Crystallized Ice Bow - Evasion (ref 2290000) -->
+	<item id="4810" price="0" /> <!-- Crystallized Ice Bow - Guidance (ref 2290000) -->
+	<item id="4812" price="0" /> <!-- Crystallized Ice Bow - Quick Recovery (ref 2290000) -->
+	<item id="4837" price="0" /> <!-- Orcish Glaive - Anger (ref 2290000) -->
+	<item id="4838" price="0" /> <!-- Orcish Glaive - Critical Stun (ref 2290000) -->
+	<item id="4839" price="0" /> <!-- Orcish Glaive - Towering Blow (ref 2290000) -->
+	<item id="4834" price="0" /> <!-- Scythe - Anger (ref 2290000) -->
+	<item id="4835" price="0" /> <!-- Scythe - Critical Stun (ref 2290000) -->
+	<item id="4836" price="0" /> <!-- Scythe - Light (ref 2290000) -->
+	<item id="4843" price="0" /> <!-- Bec de Corbin - Critical Stun (ref 2870000) -->
+	<item id="4845" price="0" /> <!-- Bec de Corbin - Light (ref 2870000) -->
+	<item id="4844" price="0" /> <!-- Bec de Corbin - Towering Blow (ref 2870000) -->
+	<item id="4813" price="0" /> <!-- Elemental Bow - Guidance (ref 2870000) -->
+	<item id="4814" price="0" /> <!-- Elemental Bow - Miser (ref 2870000) -->
+	<item id="4815" price="0" /> <!-- Elemental Bow - Quick Recovery (ref 2870000) -->
+	<item id="4818" price="0" /> <!-- Noble Elven Bow - Cheap Shot (ref 2870000) -->
+	<item id="4816" price="0" /> <!-- Noble Elven Bow - Evasion (ref 2870000) -->
+	<item id="4817" price="0" /> <!-- Noble Elven Bow - Miser (ref 2870000) -->
+	<item id="4820" price="0" /> <!-- Akat Long Bow - Evasion (ref 4300000) -->
+	<item id="4819" price="0" /> <!-- Akat Long Bow - Guidance (ref 4300000) -->
+	<item id="4821" price="0" /> <!-- Akat Long Bow - Miser (ref 4300000) -->
+	<item id="7719" price="0" /> <!-- Poleaxe - Critical Stun (ref 4300000) -->
+	<item id="7720" price="0" /> <!-- Poleaxe - Towering Blow (ref 4300000) -->
+	<item id="7721" price="0" /> <!-- Poleaxe - Wide Blow (ref 4300000) -->
+	<item id="4846" price="0" /> <!-- Scorpion - Anger (ref 4780000) -->
+	<item id="4847" price="0" /> <!-- Scorpion - Critical Stun (ref 4780000) -->
+	<item id="4848" price="0" /> <!-- Scorpion - Towering Blow (ref 4780000) -->
+	<item id="4849" price="0" /> <!-- Widow Maker - Critical Stun (ref 4780000) -->
+	<item id="4850" price="0" /> <!-- Widow Maker - Towering Blow (ref 4780000) -->
+	<item id="4851" price="0" /> <!-- Widow Maker - Wide Blow (ref 4780000) -->
+	<item id="4824" price="0" /> <!-- Eminence Bow - Cheap Shot (ref 6130000) -->
+	<item id="4822" price="0" /> <!-- Eminence Bow - Guidance (ref 6130000) -->
+	<item id="4823" price="0" /> <!-- Eminence Bow - Miser (ref 6130000) -->
+	<item id="4852" price="0" /> <!-- Orcish Poleaxe - Critical Stun (ref 6130000) -->
+	<item id="4853" price="0" /> <!-- Orcish Poleaxe - Towering Blow (ref 6130000) -->
+	<item id="4854" price="0" /> <!-- Orcish Poleaxe - Wide Blow (ref 6130000) -->
+</list>

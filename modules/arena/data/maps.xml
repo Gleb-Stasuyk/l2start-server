@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Arena maps. Every match runs in its own copy of the PvP instance template (InstanceTemplate, stock
+  Coliseum.xml: PvPInstance=true), so at these coordinates there is no peace/town rule, no karma, no
+  script mobs (dungeon spawns live in instance 0) and parallel matches do not see each other.
+  a / b: team start points (the team stands on a line across the a-b axis, "spacing" apart, facing the
+  other start; heading is computed). bounds: a fighter outside the box (or, for the Coliseum, outside
+  MatchZone) is put back on the team start. Coordinates come from stock spawn territories / room data,
+  so the floor and geodata there are walkable.
+  Geodata regions (data/geodata/X_Y.l2j) the maps need for bot pathing: coliseum 24_19, heretic 18_10,
+  necro_sacrifice 18_24, sepulcher 25_15, rift 16_12.
+-->
+<maps>
+	<!-- Aden Coliseum pit: starts are StartA / StartB, the pit is MatchZone (colosseum_battle3); this box only backs it up. -->
+	<map id="coliseum" spacing="80">
+		<bounds xMin="148047" xMax="150956" yMin="46276" yMax="47053" zMin="-3587" zMax="-3387" />
+	</map>
+	<!-- Catacomb of the Heretic, hall ssq36 (stock spawn territory x -44993..-44325, y -248093..-246247, z -7945..-7795). -->
+	<map id="heretic" spacing="65">
+		<a x="-44659" y="-247900" z="-7870" />
+		<b x="-44659" y="-246440" z="-7870" />
+		<bounds xMin="-45100" xMax="-44220" yMin="-248250" yMax="-246090" zMin="-8100" zMax="-7650" />
+	</map>
+	<!-- Necropolis of Sacrifice, hall ssq33 (stock spawn territory x -52220..-51525, y 211900..213285, z -5123..-4973). -->
+	<map id="necro_sacrifice" spacing="70">
+		<a x="-51872" y="212050" z="-5048" />
+		<b x="-51872" y="213135" z="-5048" />
+		<bounds xMin="-52360" xMax="-51390" yMin="211750" yMax="213440" zMin="-5300" zMax="-4850" />
+	</map>
+	<!-- Four Sepulchers (Conquerors' sepulcher), first hall (stock room 1 spawns x 181626..182499, y -85909..-85232, z -7219). -->
+	<map id="sepulcher" spacing="70">
+		<a x="181700" y="-85570" z="-7219" />
+		<b x="182420" y="-85570" z="-7219" />
+		<bounds xMin="181450" xMax="182650" yMin="-86100" yMax="-85050" zMin="-7400" zMax="-7050" />
+	</map>
+	<!-- Dimensional Rift, large room 1/6 (stock dimensional_rift box x -112368..-110816, y -181008..-180112, z -6816..-6240). -->
+	<map id="rift" spacing="80">
+		<a x="-112150" y="-180560" z="-6752" />
+		<b x="-111030" y="-180560" z="-6752" />
+		<bounds xMin="-112368" xMax="-110816" yMin="-181008" yMax="-180112" zMin="-6816" zMax="-6240" />
+	</map>
+</maps>

@@ -1,0 +1,5 @@
+-- arena (stage E3): minimal 1x1 counters. Elo / seasons come in E5.
+ALTER TABLE mod_arena_player
+  ADD COLUMN IF NOT EXISTS wins   INT UNSIGNED NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS losses INT UNSIGNED NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS draws  INT UNSIGNED NOT NULL DEFAULT 0;

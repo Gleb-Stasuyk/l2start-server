@@ -174,9 +174,38 @@ public final class ModuleRuntime implements ModuleContext {
     }
 
     @Override
+    public void onDamage(org.l2start.platform.api.DamageFilter filter) {
+        java.util.Objects.requireNonNull(filter, "filter");
+        final org.l2start.platform.api.DamageFilter guarded = (target, attacker) -> {
+            final Boolean r = guard.call("damage filter", () -> filter.block(target, attacker), Boolean.FALSE);
+            return (r != null) && r;
+        };
+        org.l2start.platform.hooks.DamageHooks.add(entry.id(), guarded);
+        ownership.add("damage", entry.id(), () -> org.l2start.platform.hooks.DamageHooks.remove(entry.id(), guarded));
+    }
+
+    @Override
+    public void allowBuyList(org.l2start.platform.api.BuyListFilter filter) {
+        java.util.Objects.requireNonNull(filter, "filter");
+        final org.l2start.platform.api.BuyListFilter guarded = (player, listId) -> {
+            final Boolean r = guard.call("buylist filter", () -> filter.allow(player, listId), Boolean.FALSE);
+            return (r != null) && r;
+        };
+        org.l2start.platform.hooks.BuyListHooks.add(entry.id(), guarded);
+        ownership.add("buyList", entry.id(), () -> org.l2start.platform.hooks.BuyListHooks.remove(entry.id(), guarded));
+    }
+
+    @Override
     public void disableStockSpawns() {
         org.l2start.platform.hooks.SpawnHooks.stockOff(entry.id());
         ownership.add("stockSpawnsOff", entry.id(), () -> org.l2start.platform.hooks.SpawnHooks.remove(entry.id()));
+    }
+
+    @Override
+    public void allowStockSpawnPaths(java.util.Collection<String> relativePaths) {
+        org.l2start.platform.hooks.SpawnHooks.allow(entry.id(), relativePaths);
+        // Same owner cleanup as disableStockSpawns: remove() clears both the off-flag and the allowlist.
+        ownership.add("stockSpawnsAllow", entry.id(), () -> org.l2start.platform.hooks.SpawnHooks.allow(entry.id(), java.util.List.of()));
     }
 
     @Override
@@ -247,6 +276,30 @@ public final class ModuleRuntime implements ModuleContext {
         };
         org.l2start.platform.hooks.AttackableHooks.add(entry.id(), guarded);
         ownership.add("botAttackable", entry.id(), () -> org.l2start.platform.hooks.AttackableHooks.remove(entry.id(), guarded));
+    }
+
+    @Override
+    public void allowNpcDoorAttack(org.l2start.platform.api.DoorNpcAttack attack) {
+        java.util.Objects.requireNonNull(attack, "attack");
+        final org.l2start.platform.api.DoorNpcAttack guarded = (door, attacker) -> {
+            final boolean[] out = { false };
+            guard.run("npc door attack", () -> out[0] = attack.allow(door, attacker));
+            return out[0];
+        };
+        org.l2start.platform.hooks.DoorNpcHooks.add(entry.id(), guarded);
+        ownership.add("npcDoor", entry.id(), () -> org.l2start.platform.hooks.DoorNpcHooks.remove(entry.id(), guarded));
+    }
+
+    @Override
+    public void allowNpcFight(org.l2start.platform.api.NpcFight fight) {
+        java.util.Objects.requireNonNull(fight, "fight");
+        final org.l2start.platform.api.NpcFight guarded = (target, attacker) -> {
+            final boolean[] out = { false };
+            guard.run("npc fight", () -> out[0] = fight.allow(target, attacker));
+            return out[0];
+        };
+        org.l2start.platform.hooks.NpcFightHooks.add(entry.id(), guarded);
+        ownership.add("npcFight", entry.id(), () -> org.l2start.platform.hooks.NpcFightHooks.remove(entry.id(), guarded));
     }
 
     @Override
