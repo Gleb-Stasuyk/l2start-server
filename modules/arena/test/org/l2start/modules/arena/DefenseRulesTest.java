@@ -62,11 +62,19 @@ class DefenseRulesTest {
     @Test
     void configNpcAndTexts() throws Exception {
         final String json = Files.readString(MOD.resolve("module.json"), StandardCharsets.UTF_8);
-        for (String k : List.of("DefenseEnabled", "DefenseMaxPlayers", "DefenseMaxRuns", "DefenseDoors", "DefenseCourt", "DefenseCrystal", "DefenseYardCrystal", "DefenseCrystalNpc", "DefenseZone", "DefenseZoneMinZ", "DefenseZoneMaxZ", "DefenseSlotStep", "DefenseWaves", "DefenseBreakSeconds", "DefenseReviveSeconds", "DefenseGateHp", "DefenseCrystalHp", "DefenseSpawn", "DefenseMelee", "DefensePack0", "DefenseBoss", "DefenseStartLevel", "DefenseExpRate", "DefenseAdenaRate", "DefenseTierFrom", "DefenseShop", "DefensePriceArmor", "DefensePriceWeapon", "DefensePriceScroll", "DefensePriceBlessed", "DefenseGateRepair", "DefenseGateUpgrade", "DefenseGuardLimit", "DefenseGuardPrice", "DefenseBots", "DefensePartySize")) {
+        for (String k : List.of("DefenseEnabled", "DefenseMaxPlayers", "DefenseMaxRuns", "DefenseDoors", "DefenseCourt", "DefenseCrystal", "DefenseYardCrystal", "DefenseCrystalNpc", "DefenseZone", "DefenseZoneMinZ", "DefenseZoneMaxZ", "DefenseSlotStep", "DefenseWaves", "DefenseBreakSeconds", "DefenseReviveSeconds", "DefenseGateHp", "DefenseCrystalHp", "DefenseSpawn", "DefenseMelee", "DefensePack0", "DefenseBoss", "DefenseStartLevel", "DefenseExpRate", "DefenseAdenaRate", "DefenseTierFrom", "DefenseShop", "DefensePriceArmor", "DefensePriceWeapon", "DefensePriceScroll", "DefensePriceBlessed", "DefenseGateRepair", "DefenseGateUpgrade", "DefenseGuardLimit", "DefenseGuardPrice", "DefenseBots", "DefensePartySize", "DefenseHpStepPercent", "DefenseMobHpMul", "DefenseMobDefMul")) {
             assertTrue(json.contains("\"" + k + "\": {"), k);
         }
+        assertTrue(json.contains("\"DefenseHpStepPercent\": { \"type\": \"int\", \"default\": 25,"));
+        assertTrue(json.contains("\"DefenseMobHpMul\": { \"type\": \"int\", \"default\": 65,"));
+        assertTrue(json.contains("\"DefenseMobDefMul\": { \"type\": \"int\", \"default\": 70,"));
+        assertTrue(json.contains("\"DefenseExpRate\": { \"type\": \"int\", \"default\": 800,"));
         assertTrue(json.contains("\"DefenseCrystalNpc\": { \"type\": \"int\", \"default\": 95104,"));
         assertTrue(json.contains("22170001,22170002,22170003,22170004"));
+        // Waves 10-15 rebalanced to ~61-68; mini-boss / boss lowered from Varka/Ketra 78-80.
+        assertTrue(json.contains("\"default\": \"20772,20652,21524,21007,21076,21008,20976,21526\""));
+        assertTrue(json.contains("\"default\": \"20980\"") && json.contains("Hallate's Follower Mul"));
+        assertTrue(json.contains("\"default\": \"21078\"") && json.contains("Magus Valac"));
         final String npcs = Files.readString(MOD.resolve("data/npcs/95100-arena.xml"), StandardCharsets.UTF_8);
         assertTrue(npcs.contains("id=\"95104\"") && npcs.contains("id=\"95109\"") && npcs.contains("id=\"95105\"") && npcs.contains("id=\"95108\"") && npcs.contains("id=\"95110\"") && npcs.contains("id=\"95121\""));
         assertTrue(Files.readString(MOD.resolve("data/spawns/arena.xml"), StandardCharsets.UTF_8).contains("id=\"95109\""));
@@ -86,6 +94,9 @@ class DefenseRulesTest {
         assertEquals(40, DefenseRules.mobCount(12, 8, 2, 9, 50, 40));
         assertEquals(1.0, DefenseRules.playerScale(1, 50));
         assertEquals(2.0, DefenseRules.playerScale(3, 50));
+        assertEquals(3.0, DefenseRules.playerScale(9, 25), 1e-9);
+        assertEquals(1.95, DefenseRules.mobHpScale(9, 25, 65), 1e-9);
+        assertEquals(0.65, DefenseRules.mobHpScale(1, 25, 65), 1e-9);
     }
 
     @Test

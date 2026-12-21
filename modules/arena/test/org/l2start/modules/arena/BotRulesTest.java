@@ -61,6 +61,27 @@ class BotRulesTest {
         assertTrue(BotRules.partyBots(0, 9, pool, rnd).isEmpty());
     }
 
+    @Test
+    void defenseBotsAlwaysSeatACardinalWhenAnyBotFills() {
+        final List<Integer> pool = BotRules.pool("", Loadouts.classes());
+        final Random rnd = new Random(11);
+        final List<Integer> one = BotRules.defenseBots(1, 2, pool, rnd);
+        assertEquals(List.of(BotRules.CARDINAL), one);
+        final List<Integer> duo = BotRules.defenseBots(2, 3, pool, rnd);
+        assertEquals(BotRules.CARDINAL, duo.get(0));
+        assertTrue(duo.stream().anyMatch(BotRules.TANKS::contains) || duo.stream().anyMatch(BotRules.CASTERS::contains));
+        final List<Integer> full = BotRules.defenseBots(8, 9, pool, rnd);
+        assertEquals(8, full.size());
+        assertEquals(BotRules.CARDINAL, full.get(0));
+        assertEquals(1, full.stream().filter(id -> id == BotRules.CARDINAL).count());
+        assertTrue(full.stream().anyMatch(BotRules.TANKS::contains));
+        assertTrue(full.stream().anyMatch(BotRules.CASTERS::contains));
+        assertTrue(BotRules.defenseBots(0, 9, pool, rnd).isEmpty());
+        assertEquals(97, BotRules.CARDINAL);
+        assertTrue(Loadouts.classes().contains(BotRules.CARDINAL));
+        assertTrue(Loadouts.kits(BotRules.CARDINAL).stream().allMatch(k -> k.armor() == Loadouts.Armor.ROBE));
+    }
+
     private static boolean contains(int[] ids, int id) {
         for (int n : ids) {
             if (n == id) {
