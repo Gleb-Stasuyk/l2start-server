@@ -69,25 +69,41 @@ class ArenaDataTest {
     }
 
     @Test
-    void lobbyNpcAndLobbyPointAreInTheColiseumPeaceZone() throws Exception {
-        // colosseum_peace1 (data/zones/peace.xml): x 147078..148047, y 46196..47258, z -3468..-3268
-        final Matcher m = XYZ.matcher(Files.readString(MOD.resolve("data/spawns/arena.xml"), StandardCharsets.UTF_8));
-        assertTrue(m.find());
-        assertInPeace1(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)));
+    void lobbyNpcAndLobbyPointAreOnGiranSquare() throws Exception {
+        // giran_town_peace2 (data/zones/peace.xml): roughly x 79193..85148, y 144748..149864, z -3598..-1598
+        final String spawnXml = Files.readString(MOD.resolve("data/spawns/arena.xml"), StandardCharsets.UTF_8);
+        final Matcher m = XYZ.matcher(spawnXml);
+        int npcCount = 0;
+        while (m.find()) {
+            assertInGiranPeace2(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)));
+            npcCount++;
+        }
+        assertTrue(npcCount >= 2, "expected Arena Manager and Torvald on the square");
         final String def = Files.readString(MOD.resolve("module.json"), StandardCharsets.UTF_8);
         final Matcher lm = Pattern.compile("\"Lobby\": \\{[^}]*\"default\": \"([^\"]+)\"").matcher(def);
         assertTrue(lm.find());
         final ArenaRules.Point lobby = ArenaRules.parsePoint(lm.group(1));
-        assertInPeace1(lobby.x(), lobby.y(), lobby.z());
+        assertInGiranPeace2(lobby.x(), lobby.y(), lobby.z());
+        final Matcher zones = Pattern.compile("\"AllowedZones\": \\{[^}]*\"default\": \"([^\"]+)\"").matcher(def);
+        assertTrue(zones.find());
+        assertTrue(zones.group(1).contains("giran_town_peace2"));
+        assertFalse(zones.group(1).contains("colosseum"));
+        final Matcher allow = Pattern.compile("\"StockSpawnAllow\": \\{[^}]*\"default\": \"([^\"]+)\"").matcher(def);
+        assertTrue(allow.find());
+        assertEquals("Giran/GiranNPCs.xml", allow.group(1));
         final Properties start = ini(OVR.resolve("Custom/StartingLocation.ini"));
         assertEquals("True", start.getProperty("CustomStartingLocation"));
         assertEquals(lobby.x(), Integer.parseInt(start.getProperty("CustomStartingLocX")));
         assertEquals(lobby.y(), Integer.parseInt(start.getProperty("CustomStartingLocY")));
         assertEquals(lobby.z(), Integer.parseInt(start.getProperty("CustomStartingLocZ")));
+        final Properties arenaIni = ini(OVR.resolve("modules/arena.ini"));
+        assertEquals("Giran/GiranNPCs.xml", arenaIni.getProperty("StockSpawnAllow"));
+        assertTrue(arenaIni.getProperty("AllowedZones").contains("giran_town_peace1"));
+        assertTrue(Files.isRegularFile(ROOT.resolve("core/dist/game/data/spawns/Giran/GiranNPCs.xml")));
     }
 
-    private static void assertInPeace1(int x, int y, int z) {
-        assertTrue((x >= 147078) && (x <= 148047) && (y >= 46196) && (y <= 47258) && (z >= -3468) && (z <= -3268), x + "," + y + "," + z);
+    private static void assertInGiranPeace2(int x, int y, int z) {
+        assertTrue((x >= 79193) && (x <= 85148) && (y >= 144748) && (y <= 149864) && (z >= -3598) && (z <= -1598), x + "," + y + "," + z);
     }
 
     @Test

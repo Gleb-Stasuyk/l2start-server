@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<item id="5598" price="0" /> <!-- Dasparion's Staff - Acumen (ref 18300000) -->
+	<item id="5597" price="0" /> <!-- Dasparion's Staff - Conversion (ref 18300000) -->
+	<item id="5596" price="0" /> <!-- Dasparion's Staff - Mana Up (ref 18300000) -->
+	<item id="5600" price="0" /> <!-- Meteor Shower - Critical Bleed (ref 18300000) -->
+	<item id="4757" price="0" /> <!-- Meteor Shower - Focus (ref 18300000) -->
+	<item id="5599" price="0" /> <!-- Meteor Shower - Focus (ref 18300000) -->
+	<item id="4756" price="0" /> <!-- Meteor Shower - Health (ref 18300000) -->
+	<item id="4758" price="0" /> <!-- Meteor Shower - P.Focus (ref 18300000) -->
+	<item id="5601" price="0" /> <!-- Meteor Shower - Rsk. Haste (ref 18300000) -->
+	<item id="8128" price="0" /> <!-- Destroyer Hammer - Critical Drain (ref 18327400) -->
+	<item id="8127" price="0" /> <!-- Destroyer Hammer - Haste (ref 18327400) -->
+	<item id="8126" price="0" /> <!-- Destroyer Hammer - Health (ref 18327400) -->
+	<item id="8149" price="0" /> <!-- Spiritual Eye - Acumen (ref 18327400) -->
+	<item id="8148" price="0" /> <!-- Spiritual Eye - Magic Poison (ref 18327400) -->
+	<item id="8147" price="0" /> <!-- Spiritual Eye - Mana Up (ref 18327400) -->
+	<item id="8136" price="0" /> <!-- Doom Crusher - Anger (ref 26963300) -->
+	<item id="8135" price="0" /> <!-- Doom Crusher - Health (ref 26963300) -->
+	<item id="8137" price="0" /> <!-- Doom Crusher - Rsk. Haste (ref 26963300) -->
+	<item id="8150" price="0" /> <!-- Flaming Dragon Skull - Acumen (ref 26963300) -->
+	<item id="8151" price="0" /> <!-- Flaming Dragon Skull - M. Atk. (ref 26963300) -->
+	<item id="8152" price="0" /> <!-- Flaming Dragon Skull - Magic Silence (ref 26963300) -->
+	<item id="5607" price="0" /> <!-- Branch of the Mother Tree - Acumen (ref 27000000) -->
+	<item id="5605" price="0" /> <!-- Branch of the Mother Tree - Conversion (ref 27000000) -->
+	<item id="5606" price="0" /> <!-- Branch of the Mother Tree - Magic Damage (ref 27000000) -->
+	<item id="5603" price="0" /> <!-- Elysian - Anger (ref 27000000) -->
+	<item id="5604" price="0" /> <!-- Elysian - Critical Drain (ref 27000000) -->
+	<item id="5602" price="0" /> <!-- Elysian - Health (ref 27000000) -->
+	<item id="8796" price="0" /> <!-- Barakiel's Axe - Focus (ref 35300000) -->
+	<item id="8795" price="0" /> <!-- Barakiel's Axe - Haste (ref 35300000) -->
+	<item id="8794" price="0" /> <!-- Barakiel's Axe - Health (ref 35300000) -->
+	<item id="8799" price="0" /> <!-- Behemoth's Tuning Fork - Anger (ref 35300000) -->
+	<item id="8797" price="0" /> <!-- Behemoth's Tuning Fork - Focus (ref 35300000) -->
+	<item id="8798" price="0" /> <!-- Behemoth's Tuning Fork - Health (ref 35300000) -->
+	<item id="8815" price="0" /> <!-- Cabrio's Hand - Conversion (ref 35300000) -->
+	<item id="8817" price="0" /> <!-- Cabrio's Hand - Magic Silence (ref 35300000) -->
+	<item id="8816" price="0" /> <!-- Cabrio's Hand - Mana Up (ref 35300000) -->
+	<item id="8819" price="0" /> <!-- Daimon Crystal - Acumen (ref 35300000) -->
+	<item id="8818" price="0" /> <!-- Daimon Crystal - Mana Up (ref 35300000) -->
+	<item id="8820" price="0" /> <!-- Daimon Crystal - Mental Shield (ref 35300000) -->
+</list>
