@@ -1,14 +1,15 @@
 {
   "id": "bots-core",
   "name": "Bots: core",
-  "description": "Bot framework core: bots are stock Player objects without a client on their own banned accounts. Phase 3a-3c: bot accounts and characters with personas (names, looks, traits, play times), login/logout into the world, restore after a restart, bot presence for hooks P3-BOT-*, the bot runtime (shards, mailboxes, LOD) and the brain API (service org.l2start.bots.api.BrainRegistry), //bots admin commands. Phase 3e: the presence director: bots appear only around real players, out of their sight, with level, class, skills and gear of the zone, and leave unseen.",
-  "version": "0.7.3",
+  "description": "Bot framework core: bots are stock Player objects without a client on their own banned accounts. Phase 3a-3c: bot accounts and characters with personas (names, looks, traits, play times), login/logout into the world, restore after a restart, bot presence for hooks P3-BOT-*, the bot runtime (shards, mailboxes, LOD) and the brain API (service org.l2start.bots.api.BrainRegistry), //bots admin commands. Phase 3e: the presence director: bots appear only around real players, out of their sight, with level, class, skills and gear of the zone, and leave unseen. Stage E6: service ArenaFight (the arena module drives the olympiad fight AI of nobles in arena matches) and Lean mode for the Arena server.",
+  "version": "0.8.0",
   "kind": "jar",
   "platform": "^1.11",
   "entrypoint": "org.l2start.bots.core.BotsCoreModule",
   "defaultEnabled": { "solo": true, "online": false },
   "migrations": "sql",
   "config": {
+    "Lean": { "type": "bool", "default": false, "description": "Stage E6 (Arena server): only the bot runtime, brains and the olympiad/arena pools. No presence director, bot clans, clan halls, recruiters, RB party. Read at start." },
     "RequireGeodata": { "type": "bool", "default": true, "reloadable": true, "description": "Bots enter the world only where geodata is loaded (GeoEngine.hasGeo)." },
     "MaxBots": { "type": "int", "default": 1000, "min": 0, "max": 5000, "reloadable": true, "description": "Upper limit of ACTIVE bots in the world at once (store traders and offline personas do not count). New personas are created on demand; the database is not capped." },
     "MaxInWorld": { "type": "int", "default": 300, "min": 0, "max": 2000, "reloadable": true, "description": "Upper limit of bots in the world at the same time." },

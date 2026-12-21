@@ -78,7 +78,7 @@ class PartyRulesTest {
         }
         assertTrue(n >= 3, "unSummon calls: " + n);
         final String module = Files.readString(Path.of("modules/arena/src/org/l2start/modules/arena/ArenaModule.java"), StandardCharsets.UTF_8);
-        assertTrue(module.contains("ctx.onDamage((target, attacker) -> matches.friendly(attacker, target))"));
+        assertTrue(module.contains("ctx.onDamage((target, attacker) -> matches.friendly(attacker, target)"));
         final String creature = Files.readString(Path.of("core/java/org/l2jmobius/gameserver/entity/actor/Creature.java"), StandardCharsets.UTF_8);
         final String player = Files.readString(Path.of("core/java/org/l2jmobius/gameserver/entity/actor/Player.java"), StandardCharsets.UTF_8);
         assertTrue(creature.contains("CoreHooks.blockDamage(this, attacker)) // [HOOK:P14-DAMAGE-BLOCK]"));
