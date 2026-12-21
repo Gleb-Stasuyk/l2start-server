@@ -11,6 +11,8 @@ final class BotRules {
     static final Set<Integer> SUPPORT = Set.of(97, 98, 105, 112);
     /** Cardinal, Hierophant, Shillien Saint. One of these joins a party of 5 or more. */
     static final int[] HEALERS = { 97, 98, 112 };
+    /** Cardinal (Bishop line: Cleric 15 → Bishop 16 → Cardinal 97). Defense always seats one when any bot fills. */
+    static final int CARDINAL = 97;
     /** Tanks: Phoenix Knight, Hell Knight, Eva's Templar, Shillien Templar. */
     static final Set<Integer> TANKS = Set.of(90, 91, 99, 106);
     /** Mages and summoners. */
@@ -76,6 +78,28 @@ final class BotRules {
         if (partySize >= 5) {
             out.add(HEALERS[rnd.nextInt(HEALERS.length)]);
         }
+        if ((partySize >= 3) && (out.size() < slots)) {
+            addOf(out, pool, TANKS, rnd);
+        }
+        if ((partySize >= 3) && (out.size() < slots)) {
+            addOf(out, pool, CASTERS, rnd);
+        }
+        while (out.size() < slots) {
+            out.add(pool.get(rnd.nextInt(pool.size())));
+        }
+        return out;
+    }
+
+    /**
+     * Defense party fill: whenever at least one bot is spawned, the first bot is always {@link #CARDINAL}
+     * (Bishop line). Then, like {@link #partyBots}, a tank and a caster when the full party is 3+ and slots remain.
+     */
+    static List<Integer> defenseBots(int slots, int partySize, List<Integer> pool, Random rnd) {
+        final List<Integer> out = new ArrayList<>();
+        if ((slots < 1) || pool.isEmpty()) {
+            return out;
+        }
+        out.add(CARDINAL);
         if ((partySize >= 3) && (out.size() < slots)) {
             addOf(out, pool, TANKS, rnd);
         }

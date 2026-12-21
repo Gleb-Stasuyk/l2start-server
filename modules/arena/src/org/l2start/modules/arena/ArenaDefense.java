@@ -755,6 +755,7 @@ final class ArenaDefense {
                     countAdena(r, p, waveBonus);
                 }
             }
+            logWaveLevels(r);
             r.phase = Phase.BREAK;
             r.phaseEnds = now + (ctx.config().getInt("DefenseBreakSeconds") * 1000L);
             say(r, "arena.defense.break", ctx.config().getInt("DefenseBreakSeconds"));
@@ -854,9 +855,14 @@ final class ArenaDefense {
         if ((mob == null) || !mob.isAttackable()) {
             return;
         }
-        if (next.scale > 1.01) {
+        if (Math.abs(next.scale - 1.0) > 0.01) {
             mob.addStatFunc(new FuncMul(Stat.MAX_HP, 0x50, mob, next.scale, null));
             mob.setCurrentHp(mob.getMaxHp());
+        }
+        final double defMul = ctx.config().getInt("DefenseMobDefMul") / 100.0;
+        if (Math.abs(defMul - 1.0) > 0.01) {
+            mob.addStatFunc(new FuncMul(Stat.POWER_DEFENCE, 0x40, mob, defMul, null));
+            mob.addStatFunc(new FuncMul(Stat.MAGIC_DEFENCE, 0x40, mob, defMul, null));
         }
         final double speedMul = next.runner
             ? (1.04 + ThreadLocalRandom.current().nextDouble(0.14))
@@ -924,7 +930,7 @@ final class ArenaDefense {
         final boolean mini = listed("DefenseMiniWaves", r.wave) && !ids("DefenseMiniBoss").isEmpty();
         final boolean boss = r.wave == ctx.config().getInt("DefenseBossWave");
         final List<DefenseRules.Slot> roster = DefenseRules.roster(r.wave, count, ctx.config().getInt("DefenseArcherFrom"), ctx.config().getInt("DefenseMageFrom"), ctx.config().getInt("DefenseRunnerFrom"), ctx.config().getInt("DefenseRunnerPercent"), mini, boss);
-        final double scale = DefenseRules.playerScale(players, ctx.config().getInt("DefensePlayersStepPercent"));
+        final double scale = DefenseRules.playerScale(players, ctx.config().getInt("DefenseHpStepPercent")) * (ctx.config().getInt("DefenseMobHpMul") / 100.0);
         int i = 0;
         for (DefenseRules.Slot slot : roster) {
             final int npcId = ((slot == DefenseRules.Slot.MINI) || (slot == DefenseRules.Slot.BOSS)) ? npcFor(slot, pack, tier, i) : pack.get(i % pack.size());
@@ -939,6 +945,7 @@ final class ArenaDefense {
         }
         r.lastCountdown = -1;
         ctx.log().info("defense: " + r.name + " wave " + r.wave + ": " + roster.size() + " mobs, " + players + " players");
+        logWaveLevels(r);
         say(r, "arena.defense.wave", r.wave, roster.size());
         screen(r, "Волна " + r.wave + " началась!", ExShowScreenMessage.MIDDLE_CENTER, 3000);
         if (boss) {
@@ -946,6 +953,28 @@ final class ArenaDefense {
         } else if (mini) {
             say(r, "arena.defense.mini");
         }
+    }
+
+    /** One INFO line with each real player's level and Defense adena at wave start/clear, for run verification. */
+    private void logWaveLevels(Run r) {
+        final StringBuilder levels = new StringBuilder();
+        for (Member m : r.members) {
+            if (m.bot) {
+                continue;
+            }
+            final Player p = World.getPlayer(m.id);
+            if ((p == null) || !p.isOnline() || (p.getInstanceId() != r.instanceId)) {
+                continue;
+            }
+            if (levels.length() > 0) {
+                levels.append(", ");
+            }
+            levels.append(p.getName()).append('=').append(p.getLevel()).append('(').append(p.getAdena()).append('a').append(')');
+        }
+        if (levels.length() == 0) {
+            return;
+        }
+        ctx.log().info("defense: " + r.name + " wave " + r.wave + " levels: " + levels);
     }
 
     /**
@@ -2627,7 +2656,7 @@ final class ArenaDefense {
             return 0;
         }
         r.botsComing = true;
-        final List<Integer> classes = BotRules.partyBots(n, r.members.size() + n, BotRules.pool(ctx.config().getString("BotClasses"), Loadouts.classes()), ThreadLocalRandom.current());
+        final List<Integer> classes = BotRules.defenseBots(n, r.members.size() + n, BotRules.pool(ctx.config().getString("BotClasses"), Loadouts.classes()), ThreadLocalRandom.current());
         final ArenaRules.Point court = ArenaRules.parsePoint(ctx.config().getString("DefenseCourt"));
         supply.spawn(classes, court.x(), court.y(), court.z(), ctx.config().getInt("BotLevel"), bot -> {
         }, list -> {

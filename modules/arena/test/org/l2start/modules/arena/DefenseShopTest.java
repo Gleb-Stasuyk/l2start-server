@@ -58,6 +58,8 @@ class DefenseShopTest {
         assertEquals(2, DefenseShop.stepToward(1, 88, 40));
         assertEquals(88, DefenseShop.stepToward(2, 88, 76));
         assertEquals(15, DefenseShop.stepToward(10, 97, 20));
+        assertEquals(16, DefenseShop.stepToward(15, 97, 40));
+        assertEquals(97, DefenseShop.stepToward(16, 97, 76));
         assertEquals(0, DefenseShop.stepToward(88, 88, 80));
     }
 }

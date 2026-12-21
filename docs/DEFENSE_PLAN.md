@@ -58,7 +58,10 @@
 | DefenseStartLevel | 20 | Уровень на входе |
 | DefenseExpRate | подбирается на этапе 3 | Множитель опыта моба, цель — 80 к 12-й волне |
 | DefenseAdenaRate | подбирается на этапе 3 | Множитель адены моба |
-| DefensePlayersStepPercent | 50 | На каждого игрока сверх первого: +50% мобов и +50% HP боссов |
+| DefensePlayersStepPercent | 50 | На каждого игрока сверх первого: +50% мобов |
+| DefenseHpStepPercent | 25 | На каждого игрока сверх первого: +25% HP мобов (до DefenseMobHpMul) |
+| DefenseMobHpMul | 65 | % множитель HP всех мобов волны (после шага по игрокам) |
+| DefenseMobDefMul | 70 | % шаблонной P.Def/M.Def у мобов волны |
 | DefenseGateHp | 316500 | HP одной створки на уровне 1, сток |
 | DefenseGateLevels | 5 | Укрепление, множитель HP и защиты на уровень |
 | DefenseCrystalHp | из конфига | HP кристалла на старте |

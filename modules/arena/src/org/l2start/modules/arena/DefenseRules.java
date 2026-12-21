@@ -144,6 +144,14 @@ final class DefenseRules {
         return 1.0 + (stepPercent / 100.0) * Math.max(0, players - 1);
     }
 
+    /**
+     * Combined mob HP multiplier: per-member HP step, then {@code hpMulPercent} (DefenseMobHpMul).
+     * Example: 9 players, step 25, mul 65 → 3.0 × 0.65 = 1.95.
+     */
+    static double mobHpScale(int players, int hpStepPercent, int hpMulPercent) {
+        return playerScale(players, hpStepPercent) * (Math.max(0, hpMulPercent) / 100.0);
+    }
+
     /** Early mobs turn on a player who stands close. Runners ignore players and go for the gate, then the crystal. */
     static boolean hitPlayer(boolean runner, boolean playerNear) {
         return !runner && playerNear;
