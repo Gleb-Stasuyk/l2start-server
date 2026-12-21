@@ -62,9 +62,10 @@ class DefenseRulesTest {
     @Test
     void configNpcAndTexts() throws Exception {
         final String json = Files.readString(MOD.resolve("module.json"), StandardCharsets.UTF_8);
-        for (String k : List.of("DefenseEnabled", "DefenseMaxPlayers", "DefenseMaxRuns", "DefenseDoors", "DefenseCourt", "DefenseCrystal", "DefenseYardCrystal", "DefenseCrystalNpc", "DefenseZone", "DefenseZoneMinZ", "DefenseZoneMaxZ", "DefenseSlotStep", "DefenseWaves", "DefenseBreakSeconds", "DefenseReviveSeconds", "DefenseGateHp", "DefenseCrystalHp", "DefenseSpawn", "DefenseMelee", "DefensePack0", "DefenseBoss", "DefenseStartLevel", "DefenseExpRate", "DefenseAdenaRate", "DefenseTierFrom", "DefenseShop", "DefensePriceArmor", "DefensePriceWeapon", "DefensePriceScroll", "DefensePriceBlessed", "DefenseGateRepair", "DefenseGateUpgrade", "DefenseGuardLimit", "DefenseGuardPrice", "DefenseBots", "DefensePartySize", "DefenseHpStepPercent", "DefenseMobHpMul", "DefenseMobDefMul")) {
+        for (String k : List.of("DefenseEnabled", "DefenseMaxPlayers", "DefenseMaxRuns", "DefenseDoors", "DefenseCourt", "DefenseCrystal", "DefenseYardCrystal", "DefenseCrystalNpc", "DefenseZone", "DefenseZoneMinZ", "DefenseZoneMaxZ", "DefenseSlotStep", "DefenseWaves", "DefenseBreakSeconds", "DefenseReviveSeconds", "DefenseGateHp", "DefenseCrystalHp", "DefenseSpawn", "DefenseMelee", "DefensePack0", "DefenseBoss", "DefenseStartLevel", "DefenseExpRate", "DefenseAdenaRate", "DefenseTierFrom", "DefenseShop", "DefensePriceArmor", "DefensePriceWeapon", "DefensePriceScroll", "DefensePriceBlessed", "DefenseGateRepair", "DefenseGateUpgrade", "DefenseBuffSeconds", "DefenseGuardLimit", "DefenseGuardPrice", "DefenseBots", "DefensePartySize", "DefenseHpStepPercent", "DefenseMobHpMul", "DefenseMobDefMul")) {
             assertTrue(json.contains("\"" + k + "\": {"), k);
         }
+        assertTrue(json.contains("\"DefenseBuffSeconds\": { \"type\": \"int\", \"default\": 3600,"), "buffs last 1 hour by default");
         assertTrue(json.contains("\"DefenseHpStepPercent\": { \"type\": \"int\", \"default\": 25,"));
         assertTrue(json.contains("\"DefenseMobHpMul\": { \"type\": \"int\", \"default\": 65,"));
         assertTrue(json.contains("\"DefenseMobDefMul\": { \"type\": \"int\", \"default\": 70,"));

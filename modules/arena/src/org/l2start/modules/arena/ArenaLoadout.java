@@ -243,13 +243,7 @@ final class ArenaLoadout {
         } catch (IllegalArgumentException e) {
             return;
         }
-        final Creature caster = npc;
-        for (int[] b : Loadouts.buffs(pr)) {
-            final Skill s = SkillData.getInstance().getSkill(b[0], b[1]);
-            if (s != null) {
-                s.applyEffects(caster, p);
-            }
-        }
+        applyPack(npc, p, Loadouts.buffs(pr));
         restore(p);
         ctx.metrics().counter("buffs").inc();
         main(npc, p);
@@ -265,10 +259,16 @@ final class ArenaLoadout {
 
     /** The standard buffs of the player's class profile (lobby buffs), cast by {@code caster}. */
     void applyBuffs(Creature caster, Player p) {
-        for (int[] b : Loadouts.buffs(Loadouts.profile(p.getPlayerClass().getId()))) {
+        applyPack(caster, p, Loadouts.buffs(Loadouts.profile(p.getPlayerClass().getId())));
+    }
+
+    /** Applies a Loadouts pack with {@code DefenseBuffSeconds} (default 1 hour). */
+    private void applyPack(Creature caster, Creature target, int[][] pack) {
+        final int seconds = ArenaBuffs.seconds(ctx.config().getInt("DefenseBuffSeconds"));
+        for (int[] b : pack) {
             final Skill s = SkillData.getInstance().getSkill(b[0], b[1]);
             if (s != null) {
-                s.applyEffects(caster, p);
+                s.applyEffects(caster, target, false, seconds);
             }
         }
     }

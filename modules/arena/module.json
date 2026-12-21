@@ -193,7 +193,7 @@
     "DefenseGateDefMul": { "type": "list", "default": "120,150,190,240,300", "reloadable": true, "description": "Defense: gate physical and magical defence percent at levels 1 through 5." },
     "DefenseCrystalRepair": { "type": "int", "default": 40000, "min": 0, "max": 2000000000, "reloadable": true, "description": "Defense: adena to fill the crystal back to DefenseCrystalHp." },
     "DefenseBuffPrice": { "type": "int", "default": 20000, "min": 0, "max": 2000000000, "reloadable": true, "description": "Defense: adena for the commandant buff on living players and guards." },
-    "DefenseBuffSeconds": { "type": "int", "default": 180, "min": 10, "max": 3600, "reloadable": true, "description": "Defense: how long that buff lasts." },
+    "DefenseBuffSeconds": { "type": "int", "default": 3600, "min": 0, "max": 86400, "reloadable": true, "description": "Seconds each arena/Defense Loadouts buff and the commandant pack last (lobby Arena Manager, Defense master, match/waves restore, commandant). 0 = stock skill duration. Default 3600 (1 hour)." },
     "DefenseGuardLimit": { "type": "int", "default": 4, "min": 0, "max": 4, "reloadable": true, "description": "Defense: guards alive at once. A dead one can be hired again during a pause." },
     "DefenseGuardPrice": { "type": "list", "default": "25000,200000,1000000", "reloadable": true, "description": "Defense: adena to hire a guard of tier 1, 2 or 3. The role does not change the price." },
     "DefenseGuardHpMul": { "type": "list", "default": "20,50,107", "reloadable": true, "description": "Defense: guard HP percent of the template at tiers 1, 2 and 3." },
