@@ -17,11 +17,11 @@ class BotsOlympiadManifestTest {
         final Path dir = Path.of("modules/bots-olympiad");
         final ModuleManifest m = ManifestReader.read(dir);
         assertEquals("bots-olympiad", m.id());
-        assertEquals("0.4.1", m.version().toString());
+        assertEquals("0.4.2", m.version().toString());
         final String json = Files.readString(dir.resolve("module.json"));
         assertTrue(json.contains("\"entrypoint\": \"org.l2start.olympiad.BotsOlympiadModule\""));
         assertTrue(json.contains("\"id\": \"bots-core\""));
-        assertTrue(json.contains("\"version\": \"^0.7.0\""), "must match main bots-core, no REFUSED downgrade");
+        assertTrue(json.contains("\"version\": \"^0.8.0\""), "must match main bots-core, no REFUSED downgrade");
         assertTrue(json.contains("RosterSize"));
         assertTrue(json.contains("DailyPointsReset") && json.contains("DailyPoints"));
         assertTrue(json.contains("GatherNpcId"));

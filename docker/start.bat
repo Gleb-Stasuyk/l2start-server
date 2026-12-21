@@ -1,16 +1,26 @@
 @echo off
 setlocal EnableDelayedExpansion
 cd /d "%~dp0"
-rem l2start-server in Docker: start.  Usage: start.bat [solo^|online] [rebuild]
+rem l2start-server in Docker: start.  Usage: start.bat [solo^|online] [arena] [rebuild]   (arguments in any order)
+rem   arena   = also start the second game server "Arena" (compose profile arena, profiles\arena.env): login 2106 is shared,
+rem             Sieghardt stays on 7777, Arena listens on 7778. "start.bat arena" = "start.bat solo arena".
 
-set "PROFILE=%~1"
-if "%PROFILE%"=="" set "PROFILE=solo"
+set "PROFILE=solo"
+set "ARENA="
+set "BUILD="
+for %%A in (%*) do (
+  if /i "%%~A"=="arena" (
+    set "ARENA=1"
+  ) else if /i "%%~A"=="rebuild" (
+    set "BUILD=--build"
+  ) else (
+    set "PROFILE=%%~A"
+  )
+)
 if not exist "profiles\%PROFILE%.env" (
-  echo Unknown profile "%PROFILE%". Use: start.bat solo   or   start.bat online
+  echo Unknown profile "%PROFILE%". Use: start.bat solo   or   start.bat online   [arena] [rebuild]
   exit /b 1
 )
-set "BUILD="
-if /i "%~2"=="rebuild" set "BUILD=--build"
 
 docker info >nul 2>&1
 if errorlevel 1 (
@@ -20,9 +30,15 @@ if errorlevel 1 (
 )
 
 set "ENVFILES=--env-file profiles\%PROFILE%.env"
+set "PROFARG="
+if defined ARENA (
+  set "ENVFILES=%ENVFILES% --env-file profiles\arena.env"
+  set "PROFARG=--profile arena"
+)
 if exist ".env" set "ENVFILES=%ENVFILES% --env-file .env"
 
 rem Before rebuild: dump DB so a bad compose/rebuild cannot wipe characters unnoticed.
+rem (backup-db.bat dumps the main database l2start only; the arena database l2arena is not part of it yet.)
 if defined BUILD (
   call "%~dp0backup-db.bat" %PROFILE%
   if errorlevel 1 (
@@ -42,8 +58,12 @@ if defined BUSY (
   docker stop%BUSY%
 )
 
-echo Starting l2start-server, profile %PROFILE%: l2s-db, l2s-db-init, l2s-login, l2s-game ...
-docker compose %ENVFILES% up -d %BUILD%
+if defined ARENA (
+  echo Starting l2start-server, profile %PROFILE% + arena: l2s-db, l2s-db-init, l2s-login, l2s-game, l2s-db-init-arena, l2s-game-arena ...
+) else (
+  echo Starting l2start-server, profile %PROFILE%: l2s-db, l2s-db-init, l2s-login, l2s-game ...
+)
+docker compose %ENVFILES% %PROFARG% up -d %BUILD%
 if errorlevel 1 (
   echo docker compose failed - see messages above.
   pause
@@ -51,26 +71,44 @@ if errorlevel 1 (
 )
 
 echo Waiting for the game server (first start can take a few minutes) ...
-set /a TRIES=0
-:wait
-set "HS="
-for /f %%S in ('docker inspect -f "{{.State.Health.Status}}" l2s-game 2^>nul') do set "HS=%%S"
-if /i "%HS%"=="healthy" goto :ready
-set /a TRIES+=1
-if %TRIES% GEQ 120 goto :slow
-ping -n 6 127.0.0.1 >nul
-goto :wait
+call :waitc l2s-game
+if errorlevel 1 goto :slow
+if defined ARENA (
+  call :waitc l2s-game-arena
+  if errorlevel 1 goto :slow
+)
 
 :ready
 echo.
 echo l2start-server is up: login 127.0.0.1:2106, game 127.0.0.1:7777 (profile %PROFILE%)
-echo Logs: docker logs -f l2s-game
-echo Stop: stop.bat
+if defined ARENA (
+  echo Arena server: 127.0.0.1:7778 - server id 3, same accounts, own database l2arena
+  echo Logs: docker logs -f l2s-game   /   docker logs -f l2s-game-arena
+  echo Stop: stop.bat   - only Arena: stop.bat arena
+) else (
+  echo Logs: docker logs -f l2s-game
+  echo Stop: stop.bat
+)
 pause
 exit /b 0
 
+:waitc
+rem wait until container %1 is healthy (max 10 minutes)
+set /a TRIES=0
+:waitc_loop
+set "HS="
+for /f %%S in ('docker inspect -f "{{.State.Health.Status}}" %1 2^>nul') do set "HS=%%S"
+if /i "%HS%"=="healthy" exit /b 0
+set /a TRIES+=1
+if %TRIES% GEQ 120 (
+  set "SLOWC=%1"
+  exit /b 1
+)
+ping -n 6 127.0.0.1 >nul
+goto :waitc_loop
+
 :slow
-echo Game server is not ready after 10 minutes. Check: docker logs --tail 100 l2s-game
+echo %SLOWC% is not ready after 10 minutes. Check: docker logs --tail 100 %SLOWC%
 pause
 exit /b 1
 

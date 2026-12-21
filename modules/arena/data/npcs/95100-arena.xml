@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../data/xsd/npcs.xsd">
+	<!-- Arena Manager: stock Grand Olympiad Manager look (displayId 31688), lobby placeholder of stage E1. -->
+	<npc id="95100" displayId="31688" type="Folk" name="Arena Manager" usingServerSideName="true" title="Arena" usingServerSideTitle="true">
+		<race>HUMAN</race>
+		<sex>MALE</sex>
+		<equipment rhand="70" /> <!-- rhand: Claymore, as the stock Grand Olympiad Manager -->
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2444.46819" hpRegen="7.5" mp="1345.8" mpRegen="2.7" />
+			<attack physical="688.86373" magical="470.40463" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="295.91597" magical="216.53847" />
+			<speed>
+				<walk ground="50" />
+				<run ground="120" />
+			</speed>
+		</stats>
+		<status attackable="false" canMove="false" />
+		<collision>
+			<radius normal="8" />
+			<height normal="23.5" />
+		</collision>
+	</npc>
+	<!-- Defense crystal: Oren holy-artifact mesh, spawned only inside a defense instance. Not a world spawn. -->
+	<npc id="95104" displayId="35189" type="Monster" name="Crystal" usingServerSideName="true" title="Bandit Stronghold" usingServerSideTitle="true">
+		<race>ETC</race>
+		<sex>ETC</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2444.46819" hpRegen="7.5" mp="1345.8" mpRegen="2.7" />
+			<attack physical="1" magical="1" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="295.91597" magical="216.53847" />
+			<speed>
+				<walk ground="50" />
+				<run ground="1" />
+			</speed>
+		</stats>
+		<status attackable="true" canMove="false" />
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+		<collision>
+			<radius normal="25" />
+			<height normal="98" />
+		</collision>
+	</npc>
+	<!-- Defense lobby NPC: stock captain look. Starts a run; the crystal and the gates are created in the instance. -->
+	<npc id="95109" displayId="30916" type="Folk" name="Torvald" usingServerSideName="true" title="Guard Captain" usingServerSideTitle="true">
+		<race>HUMAN</race>
+		<sex>MALE</sex>
+		<equipment rhand="70" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2444.46819" hpRegen="7.5" mp="1345.8" mpRegen="2.7" />
+			<attack physical="688.86373" magical="470.40463" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="295.91597" magical="216.53847" />
+			<speed>
+				<walk ground="50" />
+				<run ground="120" />
+			</speed>
+		</stats>
+		<status attackable="false" canMove="false" />
+		<collision>
+			<radius normal="8" />
+			<height normal="23.5" />
+		</collision>
+	</npc>
+	<!-- Defense merchant, spawned only inside a run, next to the crystal. -->
+	<npc id="95105" displayId="30081" type="Folk" name="Merchant" usingServerSideName="true" title="GM Shop" usingServerSideTitle="true">
+		<race>HUMAN</race>
+		<sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2444.46819" hpRegen="7.5" mp="1345.8" mpRegen="2.7" />
+			<attack physical="688.86373" magical="470.40463" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="295.91597" magical="216.53847" />
+			<speed>
+				<walk ground="50" />
+				<run ground="120" />
+			</speed>
+		</stats>
+		<status attackable="false" canMove="false" />
+		<collision>
+			<radius normal="8" />
+			<height normal="23.5" />
+		</collision>
+	</npc>
+	<!-- Defense class master and buffer, spawned only inside a run. -->
+	<npc id="95106" displayId="30031" type="Folk" name="Master" usingServerSideName="true" title="Classes" usingServerSideTitle="true">
+		<race>HUMAN</race>
+		<sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2444.46819" hpRegen="7.5" mp="1345.8" mpRegen="2.7" />
+			<attack physical="688.86373" magical="470.40463" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="295.91597" magical="216.53847" />
+			<speed>
+				<walk ground="50" />
+				<run ground="120" />
+			</speed>
+		</stats>
+		<status attackable="false" canMove="false" />
+		<collision>
+			<radius normal="8" />
+			<height normal="23.5" />
+		</collision>
+	</npc>
+	<!-- Defense blacksmith, spawned only inside a run. Scrolls use the stock enchant window. -->
+	<npc id="95107" displayId="30300" type="Folk" name="Blacksmith" usingServerSideName="true" title="Enchant" usingServerSideTitle="true">
+		<race>HUMAN</race>
+		<sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2444.46819" hpRegen="7.5" mp="1345.8" mpRegen="2.7" />
+			<attack physical="688.86373" magical="470.40463" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="295.91597" magical="216.53847" />
+			<speed>
+				<walk ground="50" />
+				<run ground="120" />
+			</speed>
+		</stats>
+		<status attackable="false" canMove="false" />
+		<collision>
+			<radius normal="8" />
+			<height normal="23.5" />
+		</collision>
+	</npc>
+	<!-- Defense commandant, spawned only inside a run. Repairs gates and hires guards during a pause. -->
+	<npc id="95108" displayId="30916" type="Folk" name="Commandant" usingServerSideName="true" title="Gates" usingServerSideTitle="true">
+		<race>HUMAN</race>
+		<sex>MALE</sex>
+		<equipment rhand="70" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2444.46819" hpRegen="7.5" mp="1345.8" mpRegen="2.7" />
+			<attack physical="688.86373" magical="470.40463" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="295.91597" magical="216.53847" />
+			<speed>
+				<walk ground="50" />
+				<run ground="120" />
+			</speed>
+		</stats>
+		<status attackable="false" canMove="false" />
+		<collision>
+			<radius normal="8" />
+			<height normal="23.5" />
+		</collision>
+	</npc>
+	<!-- Defense guards. Hired during a pause, up to four alive. They hit wave mobs and not players. -->
+	<npc id="95110" level="60" displayId="30916" type="Monster" name="Shieldbearer I" usingServerSideName="true" title="Guard" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="70" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="12000" hpRegen="20" mp="1000" mpRegen="5" />
+			<attack physical="400" magical="80" random="30" critical="4" accuracy="5" attackSpeed="300" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="500" magical="300" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95111" level="60" displayId="30917" type="Monster" name="Archer I" usingServerSideName="true" title="Guard" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="275" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="6000" hpRegen="12" mp="1000" mpRegen="5" />
+			<attack physical="500" magical="80" random="10" critical="8" accuracy="5" attackSpeed="300" type="BOW" range="900" distance="10" width="0" />
+			<defence physical="250" magical="200" />
+			<speed><walk ground="50" /><run ground="150" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai type="ARCHER" aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95112" level="60" displayId="30216" type="Monster" name="Mage I" usingServerSideName="true" title="Guard" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="178" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="5000" hpRegen="10" mp="4000" mpRegen="15" />
+			<attack physical="80" magical="600" random="30" critical="4" accuracy="5" attackSpeed="250" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="200" magical="280" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95113" level="60" displayId="30346" type="Monster" name="Healer I" usingServerSideName="true" title="Guard" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>FEMALE</sex><equipment rhand="178" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="5500" hpRegen="12" mp="4000" mpRegen="15" />
+			<attack physical="80" magical="400" random="30" critical="4" accuracy="5" attackSpeed="250" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="220" magical="280" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95114" level="70" displayId="30916" type="Monster" name="Shieldbearer II" usingServerSideName="true" title="Guard" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="70" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="12000" hpRegen="20" mp="1000" mpRegen="5" />
+			<attack physical="400" magical="80" random="30" critical="4" accuracy="5" attackSpeed="300" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="500" magical="300" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95115" level="70" displayId="30917" type="Monster" name="Archer II" usingServerSideName="true" title="Guard" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="275" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="6000" hpRegen="12" mp="1000" mpRegen="5" />
+			<attack physical="500" magical="80" random="10" critical="8" accuracy="5" attackSpeed="300" type="BOW" range="900" distance="10" width="0" />
+			<defence physical="250" magical="200" />
+			<speed><walk ground="50" /><run ground="150" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai type="ARCHER" aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95116" level="70" displayId="30216" type="Monster" name="Mage II" usingServerSideName="true" title="Guard" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="178" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="5000" hpRegen="10" mp="4000" mpRegen="15" />
+			<attack physical="80" magical="600" random="30" critical="4" accuracy="5" attackSpeed="250" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="200" magical="280" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95117" level="70" displayId="30346" type="Monster" name="Healer II" usingServerSideName="true" title="Guard" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>FEMALE</sex><equipment rhand="178" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="5500" hpRegen="12" mp="4000" mpRegen="15" />
+			<attack physical="80" magical="400" random="30" critical="4" accuracy="5" attackSpeed="250" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="220" magical="280" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95118" level="85" displayId="30916" type="Monster" name="Shieldbearer III" usingServerSideName="true" title="Guard" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="70" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="12000" hpRegen="20" mp="1000" mpRegen="5" />
+			<attack physical="400" magical="80" random="30" critical="4" accuracy="5" attackSpeed="300" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="500" magical="300" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95119" level="85" displayId="30917" type="Monster" name="Archer III" usingServerSideName="true" title="Guard" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="275" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="6000" hpRegen="12" mp="1000" mpRegen="5" />
+			<attack physical="500" magical="80" random="10" critical="8" accuracy="5" attackSpeed="300" type="BOW" range="900" distance="10" width="0" />
+			<defence physical="250" magical="200" />
+			<speed><walk ground="50" /><run ground="150" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai type="ARCHER" aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95120" level="85" displayId="30216" type="Monster" name="Mage III" usingServerSideName="true" title="Guard" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex><equipment rhand="178" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="5000" hpRegen="10" mp="4000" mpRegen="15" />
+			<attack physical="80" magical="600" random="30" critical="4" accuracy="5" attackSpeed="250" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="200" magical="280" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+	<npc id="95121" level="85" displayId="30346" type="Monster" name="Healer III" usingServerSideName="true" title="Guard" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>FEMALE</sex><equipment rhand="178" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="5500" hpRegen="12" mp="4000" mpRegen="15" />
+			<attack physical="80" magical="400" random="30" critical="4" accuracy="5" attackSpeed="250" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="220" magical="280" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<collision><radius normal="8" /><height normal="23.5" /></collision>
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+	</npc>
+</list>

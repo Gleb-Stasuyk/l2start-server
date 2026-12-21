@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<item id="6590" price="0" /> <!-- Angel Slayer - Critical Damage (ref 48800000) -->
+	<item id="6591" price="0" /> <!-- Angel Slayer - HP Drain (ref 48800000) -->
+	<item id="6592" price="0" /> <!-- Angel Slayer - Haste (ref 48800000) -->
+	<item id="6608" price="0" /> <!-- Arcana Mace - Acumen (ref 48800000) -->
+	<item id="6609" price="0" /> <!-- Arcana Mace - MP Regeneration (ref 48800000) -->
+	<item id="6610" price="0" /> <!-- Arcana Mace - Mana Up (ref 48800000) -->
+	<item id="6584" price="0" /> <!-- Basalt Battlehammer - HP Drain (ref 48800000) -->
+	<item id="6586" price="0" /> <!-- Basalt Battlehammer - HP Regeneration (ref 48800000) -->
+	<item id="6585" price="0" /> <!-- Basalt Battlehammer - Health (ref 48800000) -->
+	<item id="6604" price="0" /> <!-- Demon Splinter - Critical Stun (ref 48800000) -->
+	<item id="6602" price="0" /> <!-- Demon Splinter - Focus (ref 48800000) -->
+	<item id="6603" price="0" /> <!-- Demon Splinter - Health (ref 48800000) -->
+	<item id="7576" price="0" /> <!-- Draconic Bow - Cheap Shot (ref 48800000) -->
+	<item id="7578" price="0" /> <!-- Draconic Bow - Critical Slow (ref 48800000) -->
+	<item id="7577" price="0" /> <!-- Draconic Bow - Focus (ref 48800000) -->
+	<item id="6598" price="0" /> <!-- Dragon Hunter Axe - HP Drain (ref 48800000) -->
+	<item id="6596" price="0" /> <!-- Dragon Hunter Axe - HP Regeneration (ref 48800000) -->
+	<item id="6597" price="0" /> <!-- Dragon Hunter Axe - Health (ref 48800000) -->
+	<item id="6583" price="0" /> <!-- Forgotten Blade - Focus (ref 48800000) -->
+	<item id="6581" price="0" /> <!-- Forgotten Blade - Haste (ref 48800000) -->
+	<item id="6582" price="0" /> <!-- Forgotten Blade - Health (ref 48800000) -->
+	<item id="6607" price="0" /> <!-- Heavens Divider - Focus (ref 48800000) -->
+	<item id="6605" price="0" /> <!-- Heavens Divider - Haste (ref 48800000) -->
+	<item id="6606" price="0" /> <!-- Heavens Divider - Health (ref 48800000) -->
+	<item id="6587" price="0" /> <!-- Imperial Staff - Empower (ref 48800000) -->
+	<item id="6588" price="0" /> <!-- Imperial Staff - MP Regeneration (ref 48800000) -->
+	<item id="6589" price="0" /> <!-- Imperial Staff - Magic Hold (ref 48800000) -->
+	<item id="6600" price="0" /> <!-- Saint Spear - Guidance (ref 48800000) -->
+	<item id="6601" price="0" /> <!-- Saint Spear - Haste (ref 48800000) -->
+	<item id="6599" price="0" /> <!-- Saint Spear - Health (ref 48800000) -->
+	<item id="6593" price="0" /> <!-- Shining Bow - Cheap Shot (ref 48800000) -->
+	<item id="6595" price="0" /> <!-- Shining Bow - Critical Slow (ref 48800000) -->
+	<item id="6594" price="0" /> <!-- Shining Bow - Focus (ref 48800000) -->
+</list>

@@ -12,9 +12,10 @@
 | `world-info` | уровни монстров в списках телепортов («Cruma Tower (40-47)») | `P8-TELEPORT-NAME` |
 | `town-buffer` | платные бафферы-БОТЫ (пророки bots-core) у ГК Глудио/Диона/Гирана/Адена/Годдарда: трейд адены 20k…200k → полный баф мага/воина, как на x100; работает там, где есть bots-core (solo) | `P6-BOT-TRADE` |
 | `stock-npcs` | стоковый Scheme Buffer (NPC 50008) у ГК пяти городов и стоковый GM Shop (NPC 50010) у площади Гирана; баф этого NPC 3600 с | `P11-BUFFER-TIME` |
+| `arena` | сервер Арены (docs/ARENA_PLAN.md): закрытый мир вокруг Гирана, полный сток спавнов выключен (allowlist `Giran/GiranNPCs.xml`), лобби на площади с Arena Manager (95100), возврат в лобби при входе, телепорте и выходе из зон; Э2: выбор 3-й профессии, сеты S+4, бафы, бесконечные заряды, запреты (предметы не передаются, зелья и призыв вне лобби). Выключен по умолчанию, включается только в `docker/overrides/arena` | `P12-SPAWNS-STOCK-OFF`, `P13-ITEM-USE`, `P13-ITEM-LOCK` |
 | `bots-olympiad` | олимпиада ботов, фаза 9 A–E: ростер 40 дворян у NPC 31688, добор редкого classed, смесь A/S, SS+SPS, бой по роли | `P9-OLY-WAIT` |
 
-`starter-kit`, `lw-fixes`, `rates-floating`, `world-info`, `town-buffer` и `stock-npcs` включены в `solo` и `online`, `bots-core` — только в `solo`.
+`starter-kit`, `lw-fixes`, `rates-floating`, `world-info`, `town-buffer` и `stock-npcs` включены в `solo` и `online`, `bots-core` — только в `solo`; `arena` — только на сервере Арены (`modules.local.ini` профиля arena).
 `bots-olympiad` включён в `solo` и `online`; без bots-core (online) он грузится и ничего не делает.
 
 Всё остальное в обоих профилях — стоковые механики и рейты Mobius (x1). Выключить модуль: `L2_MODULE_<ID>=off`

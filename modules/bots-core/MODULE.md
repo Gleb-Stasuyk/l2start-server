@@ -228,3 +228,10 @@ A/S брони/оружия/бижутерии, обычными SS+SPS (не bl
 **Фаза 6 (6a–6g):** хук `P6-BOT-PARTY` (API 1.5 `onBotPartyRequest`, с 1.8 ещё `onPartyBusy` / `CoreHooks.botPartyBusy` — инвайт бота уже в пати пар ботов; 6g — стоковый `BlockList`), события `PartyInvite`/`Chat`/`PartyRedirect`/`Whisper`, действия пати и чата (`sayShout`/`sayTrade`/`inviteParty`), `SocialBoard` (`LfpShoutPerHour`, `WhisperPerHour`, счётчики для `//bots social`) + `LfpParse`/`WhisperParse` («отстань» → ANNOYED 24 ч), фразы в `data/chat/phrases.xml`, память `mod_bots_core_memory` (остывание affinity −1/неделя, вес `partyMinutes`), трейд в пати `PartyTrades` через `P6-BOT-TRADE` (сосы/банки; бот ничего не отдаёт), настройка `PartyBotsMax` (3). Бот в пати с живым игроком закреплён: режиссёр его не уводит. Простым языком — `docs/BOTS_SOCIAL.md`; рантайм — `docs/BOTS_RUNTIME.md`.
 
 | ClanRecruiters | bool | true | Clan recruiter bots (main clan of a bot clan) at the GK of Dion, Giran, Aden, Goddard: trade shout with clan info and where they stand, invite on whisper or approach. |
+
+## Стадия Э6 арены: ArenaFight и Lean
+
+- Сервис `org.l2start.bots.arena.ArenaFight`: модуль арены помечает бота (по object id персонажа) «в бою: соперники, можно
+  действовать»; `MobiusWorldView` отдаёт мозгу это как олимпийский бой (`inOlympiadMatch/olympiadStart/olympiadGameId`,
+  соперники — `olympiadMode`), и basic brain играет свой бой олимпиады по роли. Пул ботов — `OlympiadPool`.
+- `Lean = true` (только для сервера Арены): нет директора присутствия, бот-кланов, кланхоллов, рекрутеров, RB-пати.
