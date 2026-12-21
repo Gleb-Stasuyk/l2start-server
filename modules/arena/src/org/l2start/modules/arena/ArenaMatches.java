@@ -321,7 +321,7 @@ final class ArenaMatches {
     }
 
     static boolean hasArenaWeapon(Player p) {
-        return (p.getActiveWeaponInstance() != null) && (ArenaLoadout.GEAR.contains(p.getActiveWeaponInstance().getId()) || ArenaShop.WEAPONS.contains(p.getActiveWeaponInstance().getId()));
+        return (p.getActiveWeaponInstance() != null) && (p.getActiveWeaponInstance().getTemplate().isWeapon());
     }
 
     int teamSize(Player p) {
@@ -745,6 +745,12 @@ final class ArenaMatches {
             }
         }
         matches.add(m);
+        if ((mode == Mode.PARTY) && m.bot) {
+            // fixes2: in a party match with bots each side is one real party (players + bot allies; the bot team)
+            for (int side = 0; side < 2; side++) {
+                formParty(m, side);
+            }
+        }
         for (int s = 0; s < 2; s++) {
             for (Player p : m.active(s)) {
                 p.sendMessage(ctx.i18n().get(p, "arena.match.found", m.label(1 - s), found));
@@ -844,6 +850,17 @@ final class ArenaMatches {
                 }
                 final Player p = World.getPlayer(m.ids[s][i]);
                 if ((p != null) && p.isTeleporting()) {
+                    continue;
+                }
+                if ((p != null) && p.isOnline() && (p.getInstanceId() != m.instanceId) && (m.phase != Phase.FOUND) && (m.phase != Phase.END)) {
+                    // fixes2: a fighter taken out of the match instance is not out of the match: back to his slot. Typically a
+                    // dead bot (bots-core presses "To village" 2-40 s after death, sooner than the round ends) or a dead player
+                    // who pressed a restart point; stock revives him on arrival, so the next round starts him alive.
+                    // Leaving the match on purpose is not possible otherwise (no teleports out, .leave is refused in a match).
+                    final ArenaRules.Point back = m.map.member(s, i);
+                    ctx.log().info("match: " + p.getName() + " is outside the match instance, brought back");
+                    p.setIsPendingRevive(false);
+                    p.teleToLocation(back.x(), back.y(), back.z(), back.heading(), m.instanceId);
                     continue;
                 }
                 if ((p == null) || !p.isOnline() || (p.getInstanceId() != m.instanceId) || (m.map.zoneBounds() && !zone.isInsideZone(p.getX(), p.getY(), p.getZ()))) {
@@ -958,6 +975,7 @@ final class ArenaMatches {
         final Instance instance = InstanceManager.getInstance().createDynamicInstance(ctx.config().getInt("InstanceTemplate"));
         instance.setAllowSummon(!ctx.config().getBoolean(m.mode == Mode.PARTY ? "BlockSummonsParty" : "BlockSummons1x1"));
         m.instanceId = instance.getId();
+        instance.setEjectTime(0); // fixes2: a dead fighter stays in the match instance until the round revives him
         m.map = live(m.map);
         ctx.log().info((m.mode == Mode.PARTY ? "party" : "1x1") + " match start: " + m.label(0) + " vs " + m.label(1) + " in instance " + m.instanceId + " on map " + m.map.id());
         prepareRound(m);
@@ -966,6 +984,30 @@ final class ArenaMatches {
             p.sendPacket(new ExShowScreenMessage(ctx.i18n().get(p, "arena.map", name), ExShowScreenMessage.MIDDLE_CENTER, 5000));
             p.sendMessage(ctx.i18n().get(p, "arena.map", name));
         }
+    }
+
+    /**
+     * Revives a fighter for the next round. Stock doRevive does nothing while the player is teleporting, and a "To village"
+     * after death leaves a pending revive that revives him on arrival: clear it and revive once he stands.
+     */
+    private void reviveForRound(Player p) {
+        p.setIsPendingRevive(false);
+        if (!p.isDead()) {
+            return;
+        }
+        if (!p.isTeleporting()) {
+            p.doRevive();
+            return;
+        }
+        final int id = p.getObjectId();
+        ctx.scheduler().schedule("revive-after-teleport", Duration.ofMillis(1000), () -> {
+            final Player q = World.getPlayer(id);
+            if ((q != null) && q.isDead() && byPlayer.containsKey(id)) {
+                q.setIsPendingRevive(false);
+                q.doRevive();
+                ArenaLoadout.restore(q);
+            }
+        });
     }
 
     /** Offset of team member {@code i} from the team start point (members side by side, 80 apart). */
@@ -987,9 +1029,7 @@ final class ArenaMatches {
         for (int s = 0; s < 2; s++) {
             int i = 0;
             for (Player p : m.active(s)) {
-                if (p.isDead()) {
-                    p.doRevive();
-                }
+                reviveForRound(p);
                 if (p.hasSummon()) {
                     p.getSummon().unSummon(p);
                 }
@@ -1213,6 +1253,62 @@ final class ArenaMatches {
         return (miss > 0) && (rnd.nextInt(100) < miss);
     }
 
+    /**
+     * Makes side {@code side} one party: the leader is the leader of an existing party of a real member, else the first real
+     * member, else the first bot. Members of another party leave it first. A side of one stays alone.
+     */
+    private void formParty(Match m, int side) {
+        final List<Player> members = new ArrayList<>();
+        for (int id : m.ids[side]) {
+            final Player p = World.getPlayer(id);
+            if ((p != null) && p.isOnline()) {
+                members.add(p);
+            }
+        }
+        if (members.size() < 2) {
+            return;
+        }
+        Player leader = null;
+        for (Player p : members) {
+            if (!m.bots.contains(p.getObjectId()) && p.isInParty() && p.getParty().isLeader(p)) {
+                leader = p;
+                break;
+            }
+        }
+        for (Player p : members) {
+            if ((leader == null) && !m.bots.contains(p.getObjectId())) {
+                leader = p;
+            }
+        }
+        if (leader == null) {
+            leader = members.get(0);
+        }
+        Party party = leader.getParty();
+        if (party == null) {
+            party = new Party(leader, org.l2jmobius.gameserver.entity.groups.PartyDistributionType.FINDERS_KEEPERS);
+            leader.setParty(party);
+        }
+        for (Player p : members) {
+            if ((p == leader) || (p.getParty() == party)) {
+                continue;
+            }
+            if (p.isInParty()) {
+                p.leaveParty();
+            }
+            if (!party.getMembers().contains(p)) {
+                p.joinParty(party);
+            }
+        }
+        ctx.log().info("party match: side " + side + " is one party of " + party.getMemberCount() + ", leader " + leader.getName());
+    }
+
+    /** Before a bot of the match is logged out: it leaves its party, so the players' party is not broken by the logout. */
+    private void leaveBotParty(Player p) {
+        if ((p != null) && p.isInParty()) {
+            p.leaveParty();
+        }
+    }
+
     private void dropBot(Player p) {
         final BotSupply b = bots;
         if ((p == null) || (b == null)) {
@@ -1221,6 +1317,7 @@ final class ArenaMatches {
         if (p.hasSummon()) {
             p.getSummon().unSummon(p);
         }
+        leaveBotParty(p);
         b.despawn(p);
     }
 

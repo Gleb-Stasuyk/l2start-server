@@ -16,5 +16,10 @@ public interface ArenaFight {
      */
     void set(int objectId, int gameId, Set<Integer> enemies, boolean started);
 
+    /**
+     * PvE: {@code mobs} are the npc object ids to hunt. {@code started} false = hold still. Not a player fight.
+     */
+    void setPve(int objectId, int gameId, Set<Integer> mobs, boolean started);
+
     void clear(int objectId);
 }

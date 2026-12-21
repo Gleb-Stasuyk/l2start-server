@@ -31,6 +31,38 @@ public final class ModeRules {
         return npcs.get(Math.floorMod((wave - 1) + i, npcs.size()));
     }
 
+    /** Mobs of a wave for a group: the solo count plus extraPercent % per extra participant, at most max. */
+    public static int groupWaveCount(int soloCount, int participants, int extraPercent, int max) {
+        final double f = 1.0 + ((Math.max(1, participants) - 1) * Math.max(0, extraPercent) / 100.0);
+        return (int) Math.max(1, Math.min(Math.max(1, max), Math.round(soloCount * f)));
+    }
+
+    /**
+     * One wave's mob ids in mix order: for every melee+archer+mage slots, meleeM melee, then archerA archers, then mageG mages
+     * (a kind whose list is empty or whose share is 0 is left out). Lists rotate with the wave.
+     */
+    public static List<Integer> mixOrder(List<Integer> melee, List<Integer> archers, List<Integer> mages, int meleeShare, int archerShare, int mageShare, int wave) {
+        final int m = melee.isEmpty() ? 0 : Math.max(0, meleeShare);
+        final int a = archers.isEmpty() ? 0 : Math.max(0, archerShare);
+        final int g = mages.isEmpty() ? 0 : Math.max(0, mageShare);
+        final List<Integer> out = new ArrayList<>();
+        if ((m + a + g) == 0) {
+            return out;
+        }
+        final int period = m + a + g;
+        for (int k = 0; k < period * 3; k++) {
+            final int slot = k % period;
+            if (slot < m) {
+                out.add(melee.get(Math.floorMod((wave - 1) + k, melee.size())));
+            } else if (slot < (m + a)) {
+                out.add(archers.get(Math.floorMod((wave - 1) + k, archers.size())));
+            } else {
+                out.add(mages.get(Math.floorMod((wave - 1) + k, mages.size())));
+            }
+        }
+        return out;
+    }
+
     /** Best wave of a run: the last wave fully cleared (the current one if it was cleared, else the one before). */
     public static int clearedWave(int wave, boolean currentCleared) {
         return Math.max(0, currentCleared ? wave : wave - 1);
