@@ -12,7 +12,7 @@ class DefenseProgressTest {
     void rewardSplitsInIntegersAcrossTheLiving() {
         assertEquals(0, DefenseProgress.reward(1000, 1, 0));
         assertEquals(0, DefenseProgress.reward(9, 1, 10));
-        assertEquals(3498L * 800 / 3, DefenseProgress.reward(3498, 800, 3));
+        assertEquals(3498L * 2746 / 3, DefenseProgress.reward(3498, 2746, 3));
         assertEquals(1000, DefenseProgress.reward(1000, 1, 1));
     }
 
@@ -23,6 +23,10 @@ class DefenseProgressTest {
         assertEquals(1, DefenseProgress.tier(3, from));
         assertEquals(2, DefenseProgress.tier(6, from));
         assertEquals(3, DefenseProgress.tier(12, from));
+        final int[] twenty = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 };
+        assertEquals(0, DefenseProgress.tier(1, twenty));
+        assertEquals(3, DefenseProgress.tier(4, twenty));
+        assertEquals(19, DefenseProgress.tier(20, twenty));
     }
 
     @Test
