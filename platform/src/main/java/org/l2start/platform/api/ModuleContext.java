@@ -126,4 +126,58 @@ public interface ModuleContext {
     default void disableStockSpawns() {
         throw new UnsupportedOperationException("disableStockSpawns needs platform API 1.14");
     }
+
+    /**
+     * Since API 1.21. While stock spawns are off ({@link #disableStockSpawns()}), still load these relative paths under
+     * {@code data/spawns} (e.g. {@code "Giran/GiranNPCs.xml"}). Paths with {@code ..}, absolute paths and empty entries are
+     * ignored. Call in {@code onEnable} after {@code disableStockSpawns}. Cleared when the module is disabled.
+     */
+    default void allowStockSpawnPaths(java.util.Collection<String> relativePaths) {
+        throw new UnsupportedOperationException("allowStockSpawnPaths needs platform API 1.21");
+    }
+
+    /**
+     * Since API 1.15. Filter of item use (hook P13-ITEM-USE): called before the stock handler of every non-equipment item a
+     * player uses; false = not used, not consumed. Removed when the module is disabled.
+     */
+    default void onItemUse(ItemUseFilter filter) {
+        throw new UnsupportedOperationException("onItemUse needs platform API 1.15");
+    }
+
+    /**
+     * Since API 1.15. Item lock (hook P13-ITEM-LOCK): items for which {@code lock} returns true cannot be dropped, traded, sold or
+     * deposited (private store, warehouse, freight, death drop). Removed when the module is disabled.
+     */
+    default void lockItems(ItemLock lock) {
+        throw new UnsupportedOperationException("lockItems needs platform API 1.15");
+    }
+
+    /**
+     * Since API 1.16. Damage filter (hook P14-DAMAGE-BLOCK): {@code filter} returning true cancels HP damage to a creature
+     * (attacks, skills, DoT, summons). Removed when the module is disabled.
+     */
+    default void onDamage(DamageFilter filter) {
+        throw new UnsupportedOperationException("onDamage needs platform API 1.16");
+    }
+
+    /** API 1.17: allow the player to buy from a buylist without a merchant (hook P15-BUYLIST), e.g. the standard GM shop. */
+    default void allowBuyList(BuyListFilter filter) {
+        throw new UnsupportedOperationException("allowBuyList needs platform API 1.17");
+    }
+
+    /**
+     * Since API 1.18. An NPC may damage a door (hook P16-DOOR-NPC). Stock refuses every NPC hit on a door. The filter
+     * returns true only for doors the module owns. Removed when the module is disabled.
+     */
+    default void allowNpcDoorAttack(DoorNpcAttack attack) {
+        throw new UnsupportedOperationException("allowNpcDoorAttack needs platform API 1.18");
+    }
+
+    /**
+     * Since API 1.19. A Monster-type NPC may fight a monster (hook P17-NPC-FIGHT). Stock refuses every monster-vs-monster
+     * hit. The filter returns true only for NPCs the module owns. Removed when the module is disabled.
+     */
+    default void allowNpcFight(NpcFight fight) {
+        throw new UnsupportedOperationException("allowNpcFight needs platform API 1.19");
+    }
 }

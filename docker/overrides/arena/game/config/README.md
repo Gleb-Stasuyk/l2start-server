@@ -9,8 +9,8 @@ Stage E0: `Server.ini` (ServerListType = Event).
 Stage E1 (module `arena`, docs/ARENA_PLAN.md):
 - `Player.ini`: characters start at level 80 with all class skills (AutoLearnSkills), no tutorial, no death penalty, no delevel.
 - `Rates.ini`: XP/SP 0 (also in party).
-- `Custom/StartingLocation.ini`: new characters appear in the lobby (Aden Coliseum, colosseum_peace1).
+- `Custom/StartingLocation.ini`: new characters appear in the lobby (Town of Giran square, giran_town_peace2).
 - `modules.local.ini`: `arena = on`, open-world modules off (bots, market, town buffer, floating rates, world info, stock NPCs, starter kit...).
-- `modules/arena.ini`: arena settings (lobby point, stock spawns off).
-- No `Development.ini NoSpawns`: it would also drop module spawns (the lobby NPC). The stock world spawns are turned off by the
-  arena module through hook P12-SPAWNS-STOCK-OFF instead (docs/PLATFORM_HOOKS.md).
+- `modules/arena.ini`: arena settings (lobby point in Giran, stock spawns off with Giran town NPC allowlist).
+- No `Development.ini NoSpawns`: it would also drop module spawns (the lobby NPC). Full stock world spawns are turned off by the
+  arena module through hook P12-SPAWNS-STOCK-OFF, with `StockSpawnAllow = Giran/GiranNPCs.xml` (docs/PLATFORM_HOOKS.md).

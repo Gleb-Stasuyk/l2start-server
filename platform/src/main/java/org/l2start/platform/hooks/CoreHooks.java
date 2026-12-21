@@ -190,6 +190,38 @@ public final class CoreHooks {
     }
 
     /**
+     * [HOOK:P16-DOOR-NPC] Door.isAutoAttackable, when the attacker is not a player: stock refuses every NPC hit on a
+     * door. A module may allow it for doors it spawned (defense gates). Inert without listeners.
+     */
+    public static boolean npcMayAttackDoor(org.l2jmobius.gameserver.entity.actor.instance.Door door, org.l2jmobius.gameserver.entity.actor.Creature attacker) {
+        try {
+            if ((DoorNpcHooks.size() == 0) || (door == null) || (attacker == null)) {
+                return false;
+            }
+            return DoorNpcHooks.allow(door, attacker);
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: door attack listener failed", t);
+            return false;
+        }
+    }
+
+    /**
+     * [HOOK:P17-NPC-FIGHT] Monster.isAutoAttackable, when the attacker is another Monster: stock refuses. A module may
+     * allow it for NPCs it owns (defense guards vs wave mobs). Inert without listeners.
+     */
+    public static boolean npcMayFight(org.l2jmobius.gameserver.entity.actor.instance.Monster target, org.l2jmobius.gameserver.entity.actor.Creature attacker) {
+        try {
+            if ((NpcFightHooks.size() == 0) || (target == null) || (attacker == null)) {
+                return false;
+            }
+            return NpcFightHooks.allow(target, attacker);
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: npc fight listener failed", t);
+            return false;
+        }
+    }
+
+    /**
      * [HOOK:P7-ATTACKABLE] Player.isAutoAttackable, when stock would return false: a module may still allow the attack
      * (PK bot opening on a white outside mutual PvP). Inert without listeners.
      */
@@ -296,18 +328,86 @@ public final class CoreHooks {
     /**
      * [HOOK:P12-SPAWNS-STOCK-OFF] SpawnData.load(), guard prefix of the stock {@code data/spawns} parse and its missing-files check.
      * False only while an active module asked for its own spawns only ({@code ctx.disableStockSpawns()}, API 1.14); module spawns
-     * (hook P1-DATA-SPAWN) always load. Any platform error: stock spawns.
+     * (hook P1-DATA-SPAWN) always load. When false, {@link #stockSpawnAllow()} may still name relative stock paths to load
+     * (API 1.21). Any platform error: stock spawns.
      */
     public static boolean stockSpawns() {
         try {
             final boolean stock = SpawnHooks.stockSpawns();
             if (!stock) {
-                LOGGER.info("Platform: stock data/spawns skipped, module spawns only (requested by " + SpawnHooks.owners() + ")");
+                final java.util.List<String> allow = SpawnHooks.allowedPaths();
+                LOGGER.info("Platform: full stock data/spawns skipped (requested by " + SpawnHooks.owners() + ")"
+                    + (allow.isEmpty() ? ", module spawns only" : ", allowlist " + allow));
             }
             return stock;
         } catch (Throwable t) {
             LOGGER.log(Level.WARNING, "Platform: stock spawns check failed, loading stock spawns", t);
             return true;
+        }
+    }
+
+    /**
+     * [HOOK:P12-SPAWNS-STOCK-OFF] Relative paths under {@code data/spawns} still loaded while {@link #stockSpawns()} is false
+     * ({@code ctx.allowStockSpawnPaths}, API 1.21). Empty on error or when stock is fully on.
+     */
+    public static java.util.List<String> stockSpawnAllow() {
+        try {
+            return SpawnHooks.allowedPaths();
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: stock spawn allowlist failed, loading none of the stock paths", t);
+            return java.util.List.of();
+        }
+    }
+
+    /**
+     * [HOOK:P13-ITEM-USE] UseItem.runImpl, before the stock item handler of a non-equipment item. False = do not use the item
+     * (a module's {@code ctx.onItemUse} filter refused, API 1.15). Any platform error: allow (stock).
+     */
+    public static boolean itemUse(org.l2jmobius.gameserver.entity.actor.Player player, org.l2jmobius.gameserver.entity.item.instance.Item item) {
+        try {
+            return ItemHooks.allow(player, item);
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: item use filter failed, item used as stock", t);
+            return true;
+        }
+    }
+
+    /**
+     * [HOOK:P13-ITEM-LOCK] Item.isDropable/isTradeable/isSellable/isDepositable, guard first line. True = the item is locked by a
+     * module ({@code ctx.lockItems}, API 1.15) and the stock method returns false. Any platform error: not locked (stock).
+     */
+    public static boolean itemLocked(org.l2jmobius.gameserver.entity.item.instance.Item item) {
+        try {
+            return ItemHooks.locked(item);
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: item lock check failed, stock flags", t);
+            return false;
+        }
+    }
+
+    /**
+     * [HOOK:P14-DAMAGE-BLOCK] Creature.reduceCurrentHp / Player.reduceCurrentHp (5 arguments), guard first line. True = a module
+     * filter ({@code ctx.onDamage}, API 1.16) cancels this damage. Any platform error: damage as stock.
+     */
+    public static boolean blockDamage(org.l2jmobius.gameserver.entity.actor.Creature target, org.l2jmobius.gameserver.entity.actor.Creature attacker) {
+        try {
+            return DamageHooks.blocked(target, attacker);
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: damage filter failed, stock damage", t);
+            return false;
+        }
+    }
+
+    /**
+     * [HOOK:P15-BUYLIST] RequestBuyItem.runImpl: a module ({@code ctx.allowBuyList}, API 1.17) opened this buylist for this
+     * player.
+     */
+    public static boolean moduleBuy(org.l2jmobius.gameserver.entity.actor.Player player, int listId, java.util.List<org.l2jmobius.gameserver.entity.item.holders.ItemHolder> items) {
+        try {
+            return (player != null) && ModuleBuy.buy(player, listId, items);
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: module buylist purchase failed", t);
+            return false;
         }
     }
 }
