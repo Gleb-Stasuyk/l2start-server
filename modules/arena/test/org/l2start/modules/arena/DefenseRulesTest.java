@@ -47,7 +47,7 @@ class DefenseRulesTest {
         assertTrue(zone.contains(82800, -16000, -1888), "yard crystal");
         assertTrue(zone.contains(82160, -15940, -1824), "merchant");
         assertTrue(zone.contains(82400, -15940, -1824), "commandant");
-        assertFalse(zone.contains(147450, 46913, -3400), "lobby");
+        assertFalse(zone.contains(83400, 147700, -3404), "lobby");
         assertFalse(zone.contains(85000, -20000, -1824), "south of the gates");
         assertFalse(zone.contains(82400, -16000, -3000), "below the grounds");
     }

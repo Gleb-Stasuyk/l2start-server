@@ -202,6 +202,13 @@ public final class ModuleRuntime implements ModuleContext {
     }
 
     @Override
+    public void allowStockSpawnPaths(java.util.Collection<String> relativePaths) {
+        org.l2start.platform.hooks.SpawnHooks.allow(entry.id(), relativePaths);
+        // Same owner cleanup as disableStockSpawns: remove() clears both the off-flag and the allowlist.
+        ownership.add("stockSpawnsAllow", entry.id(), () -> org.l2start.platform.hooks.SpawnHooks.allow(entry.id(), java.util.List.of()));
+    }
+
+    @Override
     public void onQuestReward(org.l2start.platform.api.QuestRewardListener listener) {
         java.util.Objects.requireNonNull(listener, "listener");
         final org.l2start.platform.api.QuestRewardListener guarded = (p, id, base, rated) -> {

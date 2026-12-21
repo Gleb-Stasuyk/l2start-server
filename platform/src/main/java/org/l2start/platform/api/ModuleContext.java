@@ -128,6 +128,15 @@ public interface ModuleContext {
     }
 
     /**
+     * Since API 1.21. While stock spawns are off ({@link #disableStockSpawns()}), still load these relative paths under
+     * {@code data/spawns} (e.g. {@code "Giran/GiranNPCs.xml"}). Paths with {@code ..}, absolute paths and empty entries are
+     * ignored. Call in {@code onEnable} after {@code disableStockSpawns}. Cleared when the module is disabled.
+     */
+    default void allowStockSpawnPaths(java.util.Collection<String> relativePaths) {
+        throw new UnsupportedOperationException("allowStockSpawnPaths needs platform API 1.21");
+    }
+
+    /**
      * Since API 1.15. Filter of item use (hook P13-ITEM-USE): called before the stock handler of every non-equipment item a
      * player uses; false = not used, not consumed. Removed when the module is disabled.
      */

@@ -31,10 +31,10 @@ import org.l2start.platform.api.GameModule;
 import org.l2start.platform.api.ModuleContext;
 
 /**
- * Arena server, stage E1 (docs/ARENA_PLAN.md): closed world around the Aden Coliseum. Stock world spawns are off
- * (hook P12-SPAWNS-STOCK-OFF), the lobby with the Arena Manager is in the Coliseum peace zone, and a player found outside
- * the allowed zones (on login, after any teleport: unstuck, "to village", scrolls, GM teleports of others; and by a periodic
- * check for walking out) is sent back to the lobby.
+ * Arena server, stage E1 (docs/ARENA_PLAN.md): closed world around Town of Giran. Full stock world spawns are off
+ * (hook P12-SPAWNS-STOCK-OFF) with an allowlist of Giran town NPCs (API 1.21), the lobby with the Arena Manager is on
+ * Giran square, and a player found outside the allowed Giran peace zones (on login, after any teleport: unstuck,
+ * "to village", scrolls, GM teleports of others; and by a periodic check for walking out) is sent back to the lobby.
  */
 public final class ArenaModule implements GameModule {
     static final int MANAGER_NPC_ID = 95100;
@@ -62,7 +62,13 @@ public final class ArenaModule implements GameModule {
         load();
         if (arenaMode && !ctx.config().getBoolean("StockSpawns")) {
             ctx.disableStockSpawns();
-            ctx.log().info("stock data/spawns off: only module spawns (lobby NPCs) are loaded");
+            final java.util.List<String> allow = ctx.config().getList("StockSpawnAllow");
+            if ((allow != null) && !allow.isEmpty()) {
+                ctx.allowStockSpawnPaths(allow);
+                ctx.log().info("stock data/spawns off with allowlist " + allow + "; module lobby NPCs also load");
+            } else {
+                ctx.log().info("stock data/spawns off: only module spawns (lobby NPCs) are loaded");
+            }
         }
         ctx.events().<OnPlayerLogin> onPlayers(EventType.ON_PLAYER_LOGIN, e -> onLogin(e.getPlayer()));
         ctx.events().<OnCreatureTeleported> onPlayers(EventType.ON_CREATURE_TELEPORTED, e -> onTeleported(e.getCreature()));
