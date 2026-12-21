@@ -190,6 +190,38 @@ public final class CoreHooks {
     }
 
     /**
+     * [HOOK:P16-DOOR-NPC] Door.isAutoAttackable, when the attacker is not a player: stock refuses every NPC hit on a
+     * door. A module may allow it for doors it spawned (defense gates). Inert without listeners.
+     */
+    public static boolean npcMayAttackDoor(org.l2jmobius.gameserver.entity.actor.instance.Door door, org.l2jmobius.gameserver.entity.actor.Creature attacker) {
+        try {
+            if ((DoorNpcHooks.size() == 0) || (door == null) || (attacker == null)) {
+                return false;
+            }
+            return DoorNpcHooks.allow(door, attacker);
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: door attack listener failed", t);
+            return false;
+        }
+    }
+
+    /**
+     * [HOOK:P17-NPC-FIGHT] Monster.isAutoAttackable, when the attacker is another Monster: stock refuses. A module may
+     * allow it for NPCs it owns (defense guards vs wave mobs). Inert without listeners.
+     */
+    public static boolean npcMayFight(org.l2jmobius.gameserver.entity.actor.instance.Monster target, org.l2jmobius.gameserver.entity.actor.Creature attacker) {
+        try {
+            if ((NpcFightHooks.size() == 0) || (target == null) || (attacker == null)) {
+                return false;
+            }
+            return NpcFightHooks.allow(target, attacker);
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: npc fight listener failed", t);
+            return false;
+        }
+    }
+
+    /**
      * [HOOK:P7-ATTACKABLE] Player.isAutoAttackable, when stock would return false: a module may still allow the attack
      * (PK bot opening on a white outside mutual PvP). Inert without listeners.
      */
@@ -296,18 +328,34 @@ public final class CoreHooks {
     /**
      * [HOOK:P12-SPAWNS-STOCK-OFF] SpawnData.load(), guard prefix of the stock {@code data/spawns} parse and its missing-files check.
      * False only while an active module asked for its own spawns only ({@code ctx.disableStockSpawns()}, API 1.14); module spawns
-     * (hook P1-DATA-SPAWN) always load. Any platform error: stock spawns.
+     * (hook P1-DATA-SPAWN) always load. When false, {@link #stockSpawnAllow()} may still name relative stock paths to load
+     * (API 1.21). Any platform error: stock spawns.
      */
     public static boolean stockSpawns() {
         try {
             final boolean stock = SpawnHooks.stockSpawns();
             if (!stock) {
-                LOGGER.info("Platform: stock data/spawns skipped, module spawns only (requested by " + SpawnHooks.owners() + ")");
+                final java.util.List<String> allow = SpawnHooks.allowedPaths();
+                LOGGER.info("Platform: full stock data/spawns skipped (requested by " + SpawnHooks.owners() + ")"
+                    + (allow.isEmpty() ? ", module spawns only" : ", allowlist " + allow));
             }
             return stock;
         } catch (Throwable t) {
             LOGGER.log(Level.WARNING, "Platform: stock spawns check failed, loading stock spawns", t);
             return true;
+        }
+    }
+
+    /**
+     * [HOOK:P12-SPAWNS-STOCK-OFF] Relative paths under {@code data/spawns} still loaded while {@link #stockSpawns()} is false
+     * ({@code ctx.allowStockSpawnPaths}, API 1.21). Empty on error or when stock is fully on.
+     */
+    public static java.util.List<String> stockSpawnAllow() {
+        try {
+            return SpawnHooks.allowedPaths();
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: stock spawn allowlist failed, loading none of the stock paths", t);
+            return java.util.List.of();
         }
     }
 

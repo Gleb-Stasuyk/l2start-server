@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<item id="4711" price="0" /> <!-- Flamberge - Critical Damage (ref 2290000) -->
+	<item id="4712" price="0" /> <!-- Flamberge - Focus (ref 2290000) -->
+	<item id="4713" price="0" /> <!-- Flamberge - Light (ref 2290000) -->
+	<item id="4681" price="0" /> <!-- Stormbringer - Critical Anger (ref 2290000) -->
+	<item id="4682" price="0" /> <!-- Stormbringer - Focus (ref 2290000) -->
+	<item id="4683" price="0" /> <!-- Stormbringer - Light (ref 2290000) -->
+	<item id="8111" price="0" /> <!-- Mysterious Sword - Acumen (ref 2291770) -->
+	<item id="8112" price="0" /> <!-- Mysterious Sword - M. Atk. (ref 2291770) -->
+	<item id="8113" price="0" /> <!-- Mysterious Sword - Magic Weakness (ref 2291770) -->
+	<item id="4688" price="0" /> <!-- Katana - Critical Damage (ref 2870000) -->
+	<item id="4687" price="0" /> <!-- Katana - Focus (ref 2870000) -->
+	<item id="4689" price="0" /> <!-- Katana - Haste (ref 2870000) -->
+	<item id="4694" price="0" /> <!-- Raid Sword - Critical Drain (ref 2870000) -->
+	<item id="4695" price="0" /> <!-- Raid Sword - Critical Poison (ref 2870000) -->
+	<item id="4693" price="0" /> <!-- Raid Sword - Focus (ref 2870000) -->
+	<item id="4685" price="0" /> <!-- Shamshir - Back Blow (ref 2870000) -->
+	<item id="4684" price="0" /> <!-- Shamshir - Guidance (ref 2870000) -->
+	<item id="4686" price="0" /> <!-- Shamshir - Rsk. Evasion (ref 2870000) -->
+	<item id="4690" price="0" /> <!-- Spirit Sword - Critical Damage (ref 2870000) -->
+	<item id="4691" price="0" /> <!-- Spirit Sword - Critical Poison (ref 2870000) -->
+	<item id="4692" price="0" /> <!-- Spirit Sword - Haste (ref 2870000) -->
+	<item id="8104" price="0" /> <!-- Pa'agrian Sword - Critical Drain (ref 4295590) -->
+	<item id="8102" price="0" /> <!-- Pa'agrian Sword - Focus (ref 4295590) -->
+	<item id="8103" price="0" /> <!-- Pa'agrian Sword - Health (ref 4295590) -->
+	<item id="4698" price="0" /> <!-- Caliburs - Critical Damage (ref 4300000) -->
+	<item id="4697" price="0" /> <!-- Caliburs - Focus (ref 4300000) -->
+	<item id="4696" price="0" /> <!-- Caliburs - Guidance (ref 4300000) -->
+	<item id="6313" price="0" /> <!-- Homunkulus's Sword - Acumen (ref 4300000) -->
+	<item id="6314" price="0" /> <!-- Homunkulus's Sword - Conversion (ref 4300000) -->
+	<item id="6315" price="0" /> <!-- Homunkulus's Sword - Magic Paralyze (ref 4300000) -->
+	<item id="4699" price="0" /> <!-- Sword of Delusion - Focus (ref 4300000) -->
+	<item id="4700" price="0" /> <!-- Sword of Delusion - Health (ref 4300000) -->
+	<item id="4701" price="0" /> <!-- Sword of Delusion - Rsk. Haste (ref 4300000) -->
+	<item id="6308" price="0" /> <!-- Sword of Limit - Critical Drain (ref 4300000) -->
+	<item id="6307" price="0" /> <!-- Sword of Limit - Guidance (ref 4300000) -->
+	<item id="6309" price="0" /> <!-- Sword of Limit - Health (ref 4300000) -->
+	<item id="4706" price="0" /> <!-- Sword of Nightmare - Focus (ref 4300000) -->
+	<item id="4705" price="0" /> <!-- Sword of Nightmare - Health (ref 4300000) -->
+	<item id="4707" price="0" /> <!-- Sword of Nightmare - Light (ref 4300000) -->
+	<item id="6310" price="0" /> <!-- Sword of Whispering Death - Empower (ref 4300000) -->
+	<item id="6311" price="0" /> <!-- Sword of Whispering Death - M. Atk. (ref 4300000) -->
+	<item id="6312" price="0" /> <!-- Sword of Whispering Death - Magic Silence (ref 4300000) -->
+	<item id="4703" price="0" /> <!-- Tsurugi - Critical Damage (ref 4300000) -->
+	<item id="4702" price="0" /> <!-- Tsurugi - Focus (ref 4300000) -->
+	<item id="4704" price="0" /> <!-- Tsurugi - Haste (ref 4300000) -->
+	<item id="8114" price="0" /> <!-- Ecliptic Sword - Empower (ref 6127550) -->
+	<item id="8115" price="0" /> <!-- Ecliptic Sword - M. Atk. (ref 6127550) -->
+	<item id="8116" price="0" /> <!-- Ecliptic Sword - Magic Silence (ref 6127550) -->
+	<item id="6348" price="0" /> <!-- Berserker Blade - Critical Damage (ref 6130000) -->
+	<item id="6347" price="0" /> <!-- Berserker Blade - Focus (ref 6130000) -->
+	<item id="6349" price="0" /> <!-- Berserker Blade - Haste (ref 6130000) -->
+	<item id="4709" price="0" /> <!-- Samurai Longsword - Critical Damage (ref 6130000) -->
+	<item id="4708" price="0" /> <!-- Samurai Longsword - Focus (ref 6130000) -->
+	<item id="4710" price="0" /> <!-- Samurai Longsword - Haste (ref 6130000) -->
+</list>

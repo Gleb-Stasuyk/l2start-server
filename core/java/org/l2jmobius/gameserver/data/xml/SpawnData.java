@@ -109,6 +109,23 @@ public class SpawnData implements IXmlReader
 			LOGGER.info(getClass().getSimpleName() + ": Initializing spawns...");
 			if (org.l2start.platform.hooks.CoreHooks.stockSpawns()) // [HOOK:P12-SPAWNS-STOCK-OFF] a module may keep only its own spawns
 			parseDatapackDirectory("data/spawns", true);
+			// >>> [HOOK:P12-SPAWNS-STOCK-OFF]
+			else
+			{
+				for (String rel : org.l2start.platform.hooks.CoreHooks.stockSpawnAllow())
+				{
+					final File allow = new File(".", "data/spawns/" + rel);
+					if (allow.isFile())
+					{
+						parseFile(allow);
+					}
+					else
+					{
+						LOGGER.warning(getClass().getSimpleName() + ": allowed stock spawn missing: " + allow.getPath());
+					}
+				}
+			}
+			// <<< [HOOK:P12-SPAWNS-STOCK-OFF]
 			if (org.l2start.platform.hooks.CoreHooks.stockSpawns()) // [HOOK:P12-SPAWNS-STOCK-OFF]
 			checkMissingFiles(new File(".", "data/spawns"));
 			for (File dir : org.l2start.platform.hooks.CoreHooks.dataDirs("spawns", null)) parseDirectory(dir, true); // [HOOK:P1-DATA-SPAWN]

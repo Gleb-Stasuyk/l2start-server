@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 class ArenaRulesTest {
     @Test
     void parsesLobbyPoint() {
-        assertEquals(new ArenaRules.Point(147447, 46722, -3416, 49152), ArenaRules.parsePoint("147447,46722,-3416,49152"));
+        assertEquals(new ArenaRules.Point(83400, 147700, -3404, 16384), ArenaRules.parsePoint("83400,147700,-3404,16384"));
         assertEquals(new ArenaRules.Point(1, -2, 3, 0), ArenaRules.parsePoint(" 1 , -2 ,3 "));
         for (String bad : new String[] { null, "", "1,2", "1,2,3,4,5", "a,b,c", "1,2,3,70000", "1,2,3,-1" }) {
             assertThrows(IllegalArgumentException.class, () -> ArenaRules.parsePoint(bad), String.valueOf(bad));

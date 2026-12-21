@@ -202,6 +202,13 @@ public final class ModuleRuntime implements ModuleContext {
     }
 
     @Override
+    public void allowStockSpawnPaths(java.util.Collection<String> relativePaths) {
+        org.l2start.platform.hooks.SpawnHooks.allow(entry.id(), relativePaths);
+        // Same owner cleanup as disableStockSpawns: remove() clears both the off-flag and the allowlist.
+        ownership.add("stockSpawnsAllow", entry.id(), () -> org.l2start.platform.hooks.SpawnHooks.allow(entry.id(), java.util.List.of()));
+    }
+
+    @Override
     public void onQuestReward(org.l2start.platform.api.QuestRewardListener listener) {
         java.util.Objects.requireNonNull(listener, "listener");
         final org.l2start.platform.api.QuestRewardListener guarded = (p, id, base, rated) -> {
@@ -269,6 +276,30 @@ public final class ModuleRuntime implements ModuleContext {
         };
         org.l2start.platform.hooks.AttackableHooks.add(entry.id(), guarded);
         ownership.add("botAttackable", entry.id(), () -> org.l2start.platform.hooks.AttackableHooks.remove(entry.id(), guarded));
+    }
+
+    @Override
+    public void allowNpcDoorAttack(org.l2start.platform.api.DoorNpcAttack attack) {
+        java.util.Objects.requireNonNull(attack, "attack");
+        final org.l2start.platform.api.DoorNpcAttack guarded = (door, attacker) -> {
+            final boolean[] out = { false };
+            guard.run("npc door attack", () -> out[0] = attack.allow(door, attacker));
+            return out[0];
+        };
+        org.l2start.platform.hooks.DoorNpcHooks.add(entry.id(), guarded);
+        ownership.add("npcDoor", entry.id(), () -> org.l2start.platform.hooks.DoorNpcHooks.remove(entry.id(), guarded));
+    }
+
+    @Override
+    public void allowNpcFight(org.l2start.platform.api.NpcFight fight) {
+        java.util.Objects.requireNonNull(fight, "fight");
+        final org.l2start.platform.api.NpcFight guarded = (target, attacker) -> {
+            final boolean[] out = { false };
+            guard.run("npc fight", () -> out[0] = fight.allow(target, attacker));
+            return out[0];
+        };
+        org.l2start.platform.hooks.NpcFightHooks.add(entry.id(), guarded);
+        ownership.add("npcFight", entry.id(), () -> org.l2start.platform.hooks.NpcFightHooks.remove(entry.id(), guarded));
     }
 
     @Override

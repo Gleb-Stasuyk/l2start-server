@@ -76,6 +76,13 @@ public class Monster extends Attackable
 			return true;
 		}
 		
+		// >>> [HOOK:P17-NPC-FIGHT]
+		if (org.l2start.platform.hooks.CoreHooks.npcMayFight(this, attacker))
+		{
+			return true;
+		}
+		// <<< [HOOK:P17-NPC-FIGHT]
+		
 		if (attacker.isMonster())
 		{
 			return attacker.isFakePlayer();

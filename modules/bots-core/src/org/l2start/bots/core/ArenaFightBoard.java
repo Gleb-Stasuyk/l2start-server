@@ -8,7 +8,8 @@ import org.l2start.bots.arena.ArenaFight;
 
 /** Stage E6: the arena fight marks read by {@link MobiusWorldView} (bot sees an olympiad-like match: its rivals and start flag). */
 final class ArenaFightBoard implements ArenaFight {
-    record Entry(int gameId, Set<Integer> enemies, boolean started) {
+    /** {@code pve}: enemies are npc object ids, not players. */
+    record Entry(int gameId, Set<Integer> enemies, boolean started, boolean pve) {
     }
 
     private static final Map<Integer, Entry> MARKS = new ConcurrentHashMap<>();
@@ -27,7 +28,12 @@ final class ArenaFightBoard implements ArenaFight {
 
     @Override
     public void set(int objectId, int gameId, Set<Integer> enemies, boolean started) {
-        MARKS.put(objectId, new Entry(gameId, Set.copyOf(enemies), started));
+        MARKS.put(objectId, new Entry(gameId, Set.copyOf(enemies), started, false));
+    }
+
+    @Override
+    public void setPve(int objectId, int gameId, Set<Integer> mobs, boolean started) {
+        MARKS.put(objectId, new Entry(gameId, Set.copyOf(mobs), started, true));
     }
 
     @Override

@@ -18,7 +18,7 @@
 | Этап | Что | Где | Проверка | Оценка |
 |---|---|---|---|---|
 | Э0 | Каркас второго сервера: compose-профиль `arena`, hexid/порт из env, `overrides/arena/`, БД `l2arena` | `docker/*` | `docker compose config` с профилем и без; в логе логина сервер 3 | 1-1,5 дня |
-| Э1 | Модуль `arena` (скелет, конфиг `ArenaMode`, миграции `mod_arena_*`), закрытый мир (хук отключения стоковых спавнов, лобби в мирной зоне Колизея, возврат в лобби), `StartingLevel=80`, XP/штрафы смерти выключены | `modules/arena`, `docker/overrides/arena/`, `SpawnData` (хук `P12-*`), `docs/PLATFORM_HOOKS.md` | `ant test`, `tools/check-hooks.sh`, вход в игру: 80 уровень, лобби | 3 дня |
+| Э1 | Модуль `arena` (скелет, конфиг `ArenaMode`, миграции `mod_arena_*`), закрытый мир (хук отключения стоковых спавнов + allowlist NPC Гирана, лобби на площади Гирана, возврат в лобби), `StartingLevel=80`, XP/штрафы смерти выключены | `modules/arena`, `docker/overrides/arena/`, `SpawnData` (хук `P12-*`), `docs/PLATFORM_HOOKS.md` | `ant test`, `tools/check-hooks.sh`, вход в игру: 80 уровень, лобби | 3 дня |
 | Э2 | NPC-распорядитель: выбор 3-й профессии, мультиселлы сетов S+4 и расходников, баффер в лобби | `modules/arena/data/*` (id из блока 95100+, `docs/ID_RANGES.md`) | вход, смена класса, одинаковые сеты | 2-2,5 дня |
 | Э3 | Движок матча 1x1: очередь `.1x1`/`.leave`/NPC, динамический инстанс, раунды, таймер, bo3, возврат в лобби, выход из игры = поражение | `modules/arena/src/*` | JUnit на автомат и очередь, ручной бой | 5-6 дней |
 | Э4 | Пати на пати `.party` (3x3 по умолчанию) | `modules/arena/src/*` | JUnit, ручной тест 3x3 | 3-3,5 дня |
@@ -50,7 +50,7 @@
 
 - Хук `P12-SPAWNS-STOCK-OFF` (`SpawnData.load()`, только добавленные строки-guard), API платформы **1.14.0**: `ctx.disableStockSpawns()`.
   Без модуля, который его вызвал, стоковые спавны грузятся как раньше (Sieghardt не меняется).
-- Модуль `modules/arena` (`defaultEnabled` выключен везде): лобби в `colosseum_peace1` с Arena Manager (NPC 95100, заглушка),
+- Модуль `modules/arena` (`defaultEnabled` выключен везде): лобби в Гиране (`giran_town_peace*`) с Arena Manager (NPC 95100),
   возврат в лобби при входе, после любого телепорта (в т.ч. `/unstuck` и «в деревню») и проверкой раз в 5 с; `//arena`;
   таблица `mod_arena_player` (V001); id 95100–95199 в `docs/ID_RANGES.md`; `MODULE.md`; тесты.
 - Профиль `docker/overrides/arena/game/config`: `Player.ini` (StartingLevel 80, AutoLearnSkills, без туториала, DeathPenaltyChance 0,
