@@ -29,14 +29,19 @@ public final class BuyListHooks {
     }
 
     static boolean allowed(Player player, int listId) {
+        return owner(player, listId) != null;
+    }
+
+    /** The first filter that allows this list for this player, or null. */
+    static BuyListFilter owner(Player player, int listId) {
         if (FILTERS.isEmpty() || (player == null)) {
-            return false;
+            return null;
         }
         for (Owned o : FILTERS) {
             if (o.filter().allow(player, listId)) {
-                return true;
+                return o.filter();
             }
         }
-        return false;
+        return null;
     }
 }

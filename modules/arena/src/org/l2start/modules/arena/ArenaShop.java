@@ -13,7 +13,9 @@ import org.l2jmobius.gameserver.cache.HtmCache;
 import org.l2jmobius.gameserver.config.ServerConfig;
 import org.l2jmobius.gameserver.data.xml.BuyListData;
 import org.l2jmobius.gameserver.entity.actor.Player;
+import org.l2jmobius.gameserver.entity.item.instance.Item;
 import org.l2jmobius.gameserver.mechanics.buylist.BuyListHolder;
+import org.l2jmobius.gameserver.mechanics.buylist.Product;
 import org.l2jmobius.gameserver.network.serverpackets.ActionFailed;
 import org.l2jmobius.gameserver.network.serverpackets.BuyList;
 import org.l2jmobius.gameserver.network.serverpackets.NpcHtmlMessage;
@@ -26,8 +28,14 @@ import org.l2start.platform.api.ModuleContext;
  * RequestBuyItem purchase, allowed without a merchant by the platform hook P15-BUYLIST (ctx.allowBuyList, API 1.17) for the
  * lists this shop opened for the player. The GM-only "Create Item" row of the main page is left out.
  * Bypass: arenashop | arenashop html <gmstore/page.htm> | arenashop buy <listId>.
+ * Defense: the same pages and lists under the bypass "defenseshop", opened by the run merchant and Alt+B, only inside a run.
+ * There the lists are paid copies (same list id): every product at its Interlude reference price (ItemTemplate price) times
+ * DefenseGmShopRate percent, paid with run adena; items without a reference price are not sold. The purchase is checked
+ * against the paid copy (BuyListFilter.list, API 1.20), so a free list opened in the lobby cannot be used in a run, and the
+ * bought items become run items (BuyListFilter.bought). The free .shop stays lobby only.
  */
 final class ArenaShop {
+    static final String PAID = "defenseshop";
     private static final String ROOT = "gmshops.htm";
     private static final Pattern HTML = Pattern.compile("admin_html\\s+([\\w/.-]+\\.htm)");
     private static final Pattern BUY = Pattern.compile("admin_buy\\s+(\\d+)");
@@ -36,10 +44,25 @@ final class ArenaShop {
 
     private final ModuleContext ctx;
     private final ArenaMatches matches;
+    ArenaDefense defense;
     /** Lists of the stock GM shop pages (admin_buy ids found in gmshops.htm and gmstore/**). */
     private final Set<Integer> lists = ConcurrentHashMap.newKeySet();
+    /** Strict whitelist of buylists allowed in Defense GM Shop (C/B/A/S SA weapons, C/B/A/S armor, top jewels, spell consumables, scrolls; no D/NG, no non-SA weapons). */
+    static final Set<Integer> DEFENSE_LISTS = Set.of(
+        95110, 95111, 95112, 95113, // C-grade SA weapons
+        95120, 95121,               // B-grade SA weapons
+        95130, 95131, 95132,        // A-grade SA weapons
+        95140,                      // S-grade SA weapons
+        9953, 9954, 9955, 9956,     // C, B, A, S armor sets (no NG/D/Apella)
+        95150,                      // Top jewels (Blessed C, Black Ore B, Majestic A, Tateossian S)
+        95160, 9979, 9938, 9928, 9948, // Spell consumables, Arrows, Shots, Potions, Dyes (no Elixirs, no SA crystals)
+        9930, 9931                  // Misc scrolls, Enchant scrolls
+    );
     /** player object id -> list ids this shop sent him (he may buy from them while in the lobby). */
     private final java.util.Map<Integer, Set<Integer>> opened = new ConcurrentHashMap<>();
+    /** list id -> paid copy for the Defense, built for paidRate. */
+    private final java.util.Map<Integer, BuyListHolder> paid = new ConcurrentHashMap<>();
+    private volatile int paidRate = -1;
 
     ArenaShop(ModuleContext ctx, ArenaMatches matches) {
         this.ctx = ctx;
@@ -71,13 +94,128 @@ final class ArenaShop {
     }
 
     private boolean lobby(Player p) {
-        return !p.isDead() && ArenaLoadout.inLobby(p) && !matches.inMatch(p);
+        return !p.isDead() && (p.getInstanceId() == 0) && ArenaLoadout.inLobby(p) && !matches.inMatch(p) && ((defense == null) || !defense.active(p));
     }
 
-    /** Hook P15-BUYLIST: the player may buy from a GM shop list this shop opened for him, while he is in the lobby. */
+    private boolean inDefense(Player p) {
+        return (defense != null) && defense.shopOpen(p);
+    }
+
+    /** Hook P15-BUYLIST: the player may buy from a GM shop list this shop opened for him, in the lobby (free) or in his run (paid). */
+    private static String btn(String label, String action) {
+        return "<td align=center><button action=\"bypass " + action + "\" value=\"" + label + "\" width=\"120\" height=\"21\" back=\"bigbutton_over\" fore=\"bigbutton\"></td>";
+    }
+
+    /** Pages allowed in Defense GM Shop (C/B/A/S only, SA weapons only, top jewels, spell consumables; stock gmshops.htm untouched). */
+    static boolean isDefensePage(String path) {
+        if (path == null) {
+            return false;
+        }
+        return switch (path.replace('\\', '/')) {
+            case ROOT, "gmstore/gear/weapons.htm", "gmstore/gear/weapons/c.htm", "gmstore/gear/weapons/b.htm", "gmstore/gear/weapons/a.htm",
+                 "gmstore/gear/armor.htm", "gmstore/gear/jewels.htm", "gmstore/consumables.htm", "gmstore/scrolls.htm" -> true;
+            default -> false;
+        };
+    }
+
+    /** Clean HTML pages for Defense GM Shop (C/B/A/S, SA weapons only, top jewels, spell consumables). */
+    static String defensePageHtml(String clean) {
+        final String head = "<html><title>GM Shop</title><body><center><table width=270><tr><td align=center><font color=\"LEVEL\">GM Shop - Оборона</font></td></tr></table><br>";
+        final String back = "<br><table width=260><tr>" + btn("Back", "defenseshop") + "</tr></table></center></body></html>";
+        return switch (clean) {
+            case "gmstore/gear/weapons.htm" -> head + "<font color=\"B09979\">Оружие с SA (C / B / A / S)</font><br><table width=260>"
+                + "<tr>" + btn("C Grade (SA)", "defenseshop html gmstore/gear/weapons/c.htm") + btn("B Grade (SA)", "defenseshop html gmstore/gear/weapons/b.htm") + "</tr>"
+                + "<tr>" + btn("A Grade (SA)", "defenseshop html gmstore/gear/weapons/a.htm") + btn("S Grade (SA)", "defenseshop buy 95140") + "</tr>"
+                + "</table>" + back;
+            case "gmstore/gear/weapons/c.htm" -> head + "<font color=\"B09979\">C Grade - Оружие с SA</font><br><table width=260>"
+                + "<tr>" + btn("Swords", "defenseshop buy 95110") + btn("Blunts / Staffs", "defenseshop buy 95111") + "</tr>"
+                + "<tr>" + btn("Daggers / Fists", "defenseshop buy 95112") + btn("Bows / Poles", "defenseshop buy 95113") + "</tr>"
+                + "</table><br><table width=260><tr>" + btn("Back", "defenseshop html gmstore/gear/weapons.htm") + "</tr></table></center></body></html>";
+            case "gmstore/gear/weapons/b.htm" -> head + "<font color=\"B09979\">B Grade - Оружие с SA</font><br><table width=260>"
+                + "<tr>" + btn("Swords / Blunts", "defenseshop buy 95120") + btn("Bow / Dag / Pole", "defenseshop buy 95121") + "</tr>"
+                + "</table><br><table width=260><tr>" + btn("Back", "defenseshop html gmstore/gear/weapons.htm") + "</tr></table></center></body></html>";
+            case "gmstore/gear/weapons/a.htm" -> head + "<font color=\"B09979\">A Grade - Оружие с SA</font><br><table width=260>"
+                + "<tr>" + btn("Swords", "defenseshop buy 95130") + btn("Blunts / Staffs", "defenseshop buy 95131") + "</tr>"
+                + "<tr>" + btn("Bow / Dag / Pole", "defenseshop buy 95132") + "</tr>"
+                + "</table><br><table width=260><tr>" + btn("Back", "defenseshop html gmstore/gear/weapons.htm") + "</tr></table></center></body></html>";
+            case "gmstore/gear/armor.htm" -> head + "<font color=\"B09979\">Броня (C / B / A / S)</font><br><table width=260>"
+                + "<tr>" + btn("C Grade Sets", "defenseshop buy 9953") + btn("B Grade Sets", "defenseshop buy 9954") + "</tr>"
+                + "<tr>" + btn("A Grade Sets", "defenseshop buy 9955") + btn("S Grade Sets", "defenseshop buy 9956") + "</tr>"
+                + "</table>" + back;
+            case "gmstore/gear/jewels.htm" -> head + "<font color=\"B09979\">Топ бижутерия (C / B / A / S)</font><br><table width=260>"
+                + "<tr>" + btn("Top Jewels C-S", "defenseshop buy 95150") + "</tr>"
+                + "</table>" + back;
+            case "gmstore/consumables.htm" -> head + "<font color=\"B09979\">Расходники</font><br><table width=260>"
+                + "<tr>" + btn("Spell Ore/Cryst", "defenseshop buy 95160") + btn("Shots", "defenseshop buy 9938") + "</tr>"
+                + "<tr>" + btn("Arrows", "defenseshop buy 9979") + btn("Potions", "defenseshop buy 9928") + "</tr>"
+                + "<tr>" + btn("Dyes", "defenseshop buy 9948") + "</tr>"
+                + "</table>" + back;
+            case "gmstore/scrolls.htm" -> head + "<font color=\"B09979\">Свитки</font><br><table width=260>"
+                + "<tr>" + btn("Enchant Scrolls", "defenseshop buy 9931") + btn("Misc Scrolls", "defenseshop buy 9930") + "</tr>"
+                + "</table>" + back;
+            default -> defenseRootHtml();
+        };
+    }
+
+    /** Clean main menu for Defense GM Shop with only the 5 allowed sections. Stock gmshops.htm is untouched for admin / lobby .shop. */
+    static String defenseRootHtml() {
+        return "<html><title>GM Shop</title><body><center>"
+            + "<table width=270><tr><td align=center><font color=\"LEVEL\">GM Shop - Оборона</font></td></tr></table>"
+            + "<br><table width=260>"
+            + "<tr>" + btn("Weapons (SA)", "defenseshop html gmstore/gear/weapons.htm") + btn("Armor (C-S)", "defenseshop html gmstore/gear/armor.htm") + "</tr>"
+            + "<tr>" + btn("Top Jewels", "defenseshop buy 95150") + btn("Consumables", "defenseshop html gmstore/consumables.htm") + "</tr>"
+            + "<tr>" + btn("Scrolls", "defenseshop html gmstore/scrolls.htm") + "</tr>"
+            + "</table></center></body></html>";
+    }
+
     boolean buyAllowed(Player p, int listId) {
         final Set<Integer> mine = opened.get(p.getObjectId());
-        return (mine != null) && mine.contains(listId) && lists.contains(listId) && lobby(p);
+        if ((mine == null) || !mine.contains(listId)) {
+            return false;
+        }
+        if (inDefense(p)) {
+            return DEFENSE_LISTS.contains(listId);
+        }
+        return lists.contains(listId) && lobby(p);
+    }
+
+    /** Hook P15-BUYLIST, API 1.20: in a run the purchase is priced by the paid copy; in the lobby by the stock (free) list. */
+    BuyListHolder list(Player p, int listId) {
+        return inDefense(p) ? paid(listId) : null;
+    }
+
+    void bought(Player p, Item item) {
+        if (inDefense(p)) {
+            defense.markBought(p, item);
+        }
+    }
+
+    /** Paid copy of a stock GM shop list: reference price x DefenseGmShopRate %, at least 1 adena; no reference price, not sold. */
+    private BuyListHolder paid(int listId) {
+        final int rate = Math.max(1, ctx.config().getInt("DefenseGmShopRate"));
+        if (rate != paidRate) {
+            paid.clear();
+            paidRate = rate;
+        }
+        return paid.computeIfAbsent(listId, id -> {
+            final BuyListHolder stock = BuyListData.getInstance().getBuyList(id);
+            final BuyListHolder copy = new BuyListHolder(id);
+            if (stock != null) {
+                for (Product pr : stock.getProducts()) {
+                    final long ref = pr.getItem().getReferencePrice();
+                    if (ref <= 0) {
+                        continue;
+                    }
+                    copy.addProduct(new Product(id, pr.getItem(), (int) paidPrice(ref, rate), 0, -1));
+                }
+            }
+            return copy;
+        });
+    }
+
+    /** One item in the paid Defense shop: reference price x rate %, rounded, at least 1 adena. */
+    static long paidPrice(long reference, int ratePercent) {
+        return Math.max(1, Math.min(Integer.MAX_VALUE, Math.round((reference * (double) ratePercent) / 100)));
     }
 
     void forget(int objectId) {
@@ -97,53 +235,77 @@ final class ArenaShop {
         if (!allowed(p)) {
             return;
         }
+        open(p, a, "arenashop", false);
+    }
+
+    /** defenseshop ...: the paid GM shop of the Defense (run merchant, Alt+B), inside the player's run only. */
+    void handleDefense(Player p, String command) {
+        if (!inDefense(p)) {
+            p.sendMessage("Магазин Обороны доступен только в забеге.");
+            return;
+        }
+        open(p, command.trim().split("\\s+"), PAID, true);
+    }
+
+    private void open(Player p, String[] a, String prefix, boolean pay) {
         if ((a.length >= 3) && a[1].equals("html")) {
-            page(p, a[2]);
+            page(p, a[2], prefix);
         } else if ((a.length >= 3) && a[1].equals("buy")) {
-            buy(p, a[2]);
+            buy(p, a[2], pay);
         } else {
-            page(p, ROOT);
+            page(p, ROOT, prefix);
         }
     }
 
     /** Rewrites the admin bypasses of a stock GM shop page to the arena shop bypass. */
     static String rewrite(String html) {
+        return rewrite(html, "arenashop");
+    }
+
+    static String rewrite(String html, String prefix) {
         String s = CREATE_ROW.matcher(html).replaceAll("");
-        s = HTML.matcher(s).replaceAll(m -> "arenashop html " + (m.group(1).equals(ROOT) ? "" : m.group(1)).trim());
-        s = BUY.matcher(s).replaceAll("arenashop buy $1");
-        s = s.replace("admin_admin7", "arenashop").replace("admin_admin", "arenashop");
+        s = HTML.matcher(s).replaceAll(m -> prefix + " html " + (m.group(1).equals(ROOT) ? "" : m.group(1)).trim());
+        s = BUY.matcher(s).replaceAll(prefix + " buy $1");
+        s = s.replace("admin_admin7", prefix).replace("admin_admin", prefix);
         return s;
     }
 
-    private void page(Player p, String path) {
+    private void page(Player p, String path, String prefix) {
         final String clean = path.replace('\\', '/');
-        if (clean.contains("..") || !(clean.equals(ROOT) || clean.startsWith("gmstore/"))) {
-            page(p, ROOT);
+        final boolean def = PAID.equals(prefix);
+        if (clean.contains("..") || !(clean.equals(ROOT) || clean.startsWith("gmstore/")) || (def && !isDefensePage(clean))) {
+            page(p, ROOT, prefix);
+            return;
+        }
+        if (def) {
+            final NpcHtmlMessage msg = new NpcHtmlMessage(0);
+            msg.setHtml(defensePageHtml(clean));
+            p.sendPacket(msg);
             return;
         }
         final String html = HtmCache.getInstance().getHtm(p, "data/html/admin/" + clean);
         if (html == null) {
             ctx.log().warn("gm shop page data/html/admin/" + clean + " missing");
-            page(p, ROOT);
+            page(p, ROOT, prefix);
             return;
         }
         final NpcHtmlMessage msg = new NpcHtmlMessage(0);
-        msg.setHtml(rewrite(html));
+        msg.setHtml(rewrite(html, prefix));
         p.sendPacket(msg);
     }
 
-    private void buy(Player p, String idText) {
+    private void buy(Player p, String idText, boolean pay) {
         final int id;
         try {
             id = Integer.parseInt(idText);
         } catch (NumberFormatException e) {
             return;
         }
-        if (!lists.contains(id)) {
+        if (pay ? !DEFENSE_LISTS.contains(id) : !lists.contains(id)) {
             return;
         }
-        final BuyListHolder list = BuyListData.getInstance().getBuyList(id);
-        if (list == null) {
+        final BuyListHolder list = pay ? paid(id) : BuyListData.getInstance().getBuyList(id);
+        if ((list == null) || list.getProducts().isEmpty()) {
             p.sendPacket(ActionFailed.STATIC_PACKET);
             return;
         }

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<item id="4801" price="0" /> <!-- Arthro Nail - Critical Poison (ref 8680000) -->
+	<item id="4802" price="0" /> <!-- Arthro Nail - Rsk. Evasion (ref 8680000) -->
+	<item id="4803" price="0" /> <!-- Arthro Nail - Rsk. Haste (ref 8680000) -->
+	<item id="4826" price="0" /> <!-- Dark Elven Long Bow - Critical Bleed (ref 8680000) -->
+	<item id="4825" price="0" /> <!-- Dark Elven Long Bow - Evasion (ref 8680000) -->
+	<item id="4827" price="0" /> <!-- Dark Elven Long Bow - Miser (ref 8680000) -->
+	<item id="4855" price="0" /> <!-- Great Axe - Anger (ref 8680000) -->
+	<item id="4856" price="0" /> <!-- Great Axe - Critical Stun (ref 8680000) -->
+	<item id="4857" price="0" /> <!-- Great Axe - Light (ref 8680000) -->
+	<item id="4787" price="0" /> <!-- Hell Knife - Back Blow (ref 8680000) -->
+	<item id="4786" price="0" /> <!-- Hell Knife - Focus (ref 8680000) -->
+	<item id="7813" price="0" /> <!-- Hell Knife - Magic Regeneration (ref 8680000) -->
+	<item id="7815" price="0" /> <!-- Hell Knife - Magic Weakness (ref 8680000) -->
+	<item id="7814" price="0" /> <!-- Hell Knife - Mental Shield (ref 8680000) -->
+	<item id="4788" price="0" /> <!-- Hell Knife - Mortal Strike (ref 8680000) -->
+	<item id="4779" price="0" /> <!-- Kris - Back Blow (ref 8680000) -->
+	<item id="4777" price="0" /> <!-- Kris - Evasion (ref 8680000) -->
+	<item id="4778" price="0" /> <!-- Kris - Focus (ref 8680000) -->
+	<item id="4804" price="0" /> <!-- Bellion Cestus - Critical Drain (ref 13100000) -->
+	<item id="4805" price="0" /> <!-- Bellion Cestus - Critical Poison (ref 13100000) -->
+	<item id="4806" price="0" /> <!-- Bellion Cestus - Rsk. Haste (ref 13100000) -->
+	<item id="4830" price="0" /> <!-- Bow of Peril - Cheap Shot (ref 13100000) -->
+	<item id="4828" price="0" /> <!-- Bow of Peril - Guidance (ref 13100000) -->
+	<item id="4829" price="0" /> <!-- Bow of Peril - Quick Recovery (ref 13100000) -->
+	<item id="4780" price="0" /> <!-- Demon's Dagger - Critical Bleed (ref 13100000) -->
+	<item id="6359" price="0" /> <!-- Demon's Dagger - Critical Damage (ref 13100000) -->
+	<item id="4781" price="0" /> <!-- Demon's Dagger - Critical Poison (ref 13100000) -->
+	<item id="4782" price="0" /> <!-- Demon's Dagger - Mortal Strike (ref 13100000) -->
+	<item id="4858" price="0" /> <!-- Lance - Anger (ref 13100000) -->
+	<item id="4859" price="0" /> <!-- Lance - Critical Stun (ref 13100000) -->
+	<item id="4860" price="0" /> <!-- Lance - Towering Blow (ref 13100000) -->
+</list>

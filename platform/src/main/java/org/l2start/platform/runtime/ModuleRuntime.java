@@ -284,6 +284,18 @@ public final class ModuleRuntime implements ModuleContext {
     }
 
     @Override
+    public void allowNpcFight(org.l2start.platform.api.NpcFight fight) {
+        java.util.Objects.requireNonNull(fight, "fight");
+        final org.l2start.platform.api.NpcFight guarded = (target, attacker) -> {
+            final boolean[] out = { false };
+            guard.run("npc fight", () -> out[0] = fight.allow(target, attacker));
+            return out[0];
+        };
+        org.l2start.platform.hooks.NpcFightHooks.add(entry.id(), guarded);
+        ownership.add("npcFight", entry.id(), () -> org.l2start.platform.hooks.NpcFightHooks.remove(entry.id(), guarded));
+    }
+
+    @Override
     public void onBotPledgeRequest(org.l2start.platform.api.BotPledgeListener listener) {
         java.util.Objects.requireNonNull(listener, "listener");
         final org.l2start.platform.api.BotPledgeListener guarded = (r, b, type) -> {

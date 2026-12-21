@@ -163,4 +163,12 @@ public interface ModuleContext {
     default void allowNpcDoorAttack(DoorNpcAttack attack) {
         throw new UnsupportedOperationException("allowNpcDoorAttack needs platform API 1.18");
     }
+
+    /**
+     * Since API 1.19. A Monster-type NPC may fight a monster (hook P17-NPC-FIGHT). Stock refuses every monster-vs-monster
+     * hit. The filter returns true only for NPCs the module owns. Removed when the module is disabled.
+     */
+    default void allowNpcFight(NpcFight fight) {
+        throw new UnsupportedOperationException("allowNpcFight needs platform API 1.19");
+    }
 }

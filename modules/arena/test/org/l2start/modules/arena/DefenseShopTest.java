@@ -23,6 +23,7 @@ class DefenseShopTest {
         assertEquals(5_000, DefenseShop.price(58, PRICES));
         assertEquals(6_000_000, DefenseShop.price(6582, PRICES));
         assertEquals(3_000_000, DefenseShop.price(858, PRICES));
+        assertEquals(2_000, DefenseShop.price(1463, PRICES));
         assertEquals(50_000, DefenseShop.price(1467, PRICES));
         assertEquals(400, DefenseShop.price(1539, PRICES));
         assertEquals(5_000, DefenseShop.price(955, PRICES));

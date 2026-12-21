@@ -206,6 +206,22 @@ public final class CoreHooks {
     }
 
     /**
+     * [HOOK:P17-NPC-FIGHT] Monster.isAutoAttackable, when the attacker is another Monster: stock refuses. A module may
+     * allow it for NPCs it owns (defense guards vs wave mobs). Inert without listeners.
+     */
+    public static boolean npcMayFight(org.l2jmobius.gameserver.entity.actor.instance.Monster target, org.l2jmobius.gameserver.entity.actor.Creature attacker) {
+        try {
+            if ((NpcFightHooks.size() == 0) || (target == null) || (attacker == null)) {
+                return false;
+            }
+            return NpcFightHooks.allow(target, attacker);
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: npc fight listener failed", t);
+            return false;
+        }
+    }
+
+    /**
      * [HOOK:P7-ATTACKABLE] Player.isAutoAttackable, when stock would return false: a module may still allow the attack
      * (PK bot opening on a white outside mutual PvP). Inert without listeners.
      */

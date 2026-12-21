@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.l2jmobius.gameserver.data.xml.BuyListData;
 import org.l2jmobius.gameserver.entity.actor.Player;
+import org.l2jmobius.gameserver.entity.item.instance.Item;
 import org.l2jmobius.gameserver.entity.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.entity.item.holders.ItemHolder;
 import org.l2jmobius.gameserver.entity.itemcontainer.Inventory;
@@ -12,11 +13,13 @@ import org.l2jmobius.gameserver.mechanics.buylist.Product;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.ActionFailed;
 import org.l2jmobius.gameserver.network.serverpackets.StatusUpdate;
+import org.l2start.platform.api.BuyListFilter;
 
 /**
  * Hook P15-BUYLIST (API 1.17): the stock purchase of RequestBuyItem for a buylist a module opened for the player, without a
  * merchant. Same checks as stock (product in the list, stackable count, weight, capacity, adena), no castle tax (no merchant),
- * and price 0 is allowed (the GM shop lists are free; the module decides which lists).
+ * and price 0 is allowed (the GM shop lists are free; the module decides which lists). Since API 1.20 the module may price the
+ * purchase with its own copy of the list (BuyListFilter.list) and is told about every item given (BuyListFilter.bought).
  */
 final class ModuleBuy {
     private ModuleBuy() {
@@ -24,10 +27,12 @@ final class ModuleBuy {
 
     /** @return true when a module allows this list for this player and the purchase (or its refusal) was handled here */
     static boolean buy(Player player, int listId, List<ItemHolder> items) {
-        if (!BuyListHooks.allowed(player, listId)) {
+        final BuyListFilter owner = BuyListHooks.owner(player, listId);
+        if (owner == null) {
             return false;
         }
-        final BuyListHolder buyList = BuyListData.getInstance().getBuyList(listId);
+        final BuyListHolder own = owner.list(player, listId);
+        final BuyListHolder buyList = (own != null) ? own : BuyListData.getInstance().getBuyList(listId);
         if ((buyList == null) || (items == null) || items.isEmpty()) {
             player.sendPacket(ActionFailed.STATIC_PACKET);
             return true;
@@ -80,7 +85,10 @@ final class ModuleBuy {
             if (product.hasLimitedStock() && !product.decreaseCount(i.getCount())) {
                 continue;
             }
-            player.getInventory().addItem(ItemProcessType.BUY, i.getId(), i.getCount(), player, null);
+            final Item got = player.getInventory().addItem(ItemProcessType.BUY, i.getId(), i.getCount(), player, null);
+            if (got != null) {
+                owner.bought(player, listId, got);
+            }
         }
         final StatusUpdate su = new StatusUpdate(player);
         su.addAttribute(StatusUpdate.CUR_LOAD, player.getCurrentLoad());

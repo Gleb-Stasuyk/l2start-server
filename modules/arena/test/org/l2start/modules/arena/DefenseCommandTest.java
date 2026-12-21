@@ -30,9 +30,8 @@ class DefenseCommandTest {
         assertTrue(DefenseCommand.canHire(3, 4));
         assertFalse(DefenseCommand.canHire(4, 4));
         assertFalse(DefenseCommand.canHire(5, 4));
-        assertTrue(DefenseCommand.open(false, true));
-        assertFalse(DefenseCommand.open(true, true));
-        assertFalse(DefenseCommand.open(false, false));
+        assertTrue(DefenseCommand.open(false));
+        assertFalse(DefenseCommand.open(true));
         assertEquals(95110, DefenseCommand.guardId(0, DefenseCommand.TANK));
         assertEquals(95121, DefenseCommand.guardId(2, DefenseCommand.HEALER));
         assertTrue(DefenseCommand.guard(95115));

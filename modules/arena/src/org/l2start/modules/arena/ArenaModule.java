@@ -8,6 +8,8 @@ import java.util.List;
 import org.l2jmobius.gameserver.entity.World;
 import org.l2jmobius.gameserver.entity.actor.Creature;
 import org.l2jmobius.gameserver.entity.actor.Player;
+import org.l2jmobius.gameserver.handler.CommunityBoardHandler;
+import org.l2jmobius.gameserver.handler.IParseBoardHandler;
 import org.l2jmobius.gameserver.entity.zone.ZoneType;
 import org.l2jmobius.gameserver.handler.IAdminCommandHandler;
 import org.l2jmobius.gameserver.handler.IBypassHandler;
@@ -81,6 +83,8 @@ public final class ArenaModule implements GameModule {
         defense.matches = matches;
         defense.waves = waves;
         defense.ffa = ffa;
+        shop.defense = defense;
+        defense.gmShop = shop;
         waves.matches = matches;
         waves.ffa = ffa;
         waves.defense = defense;
@@ -96,10 +100,27 @@ public final class ArenaModule implements GameModule {
         ctx.handlers().bypass(new DefenseBypass());
         ctx.handlers().bypass(new ShopBypass());
         // fixes2: the standard Mobius GM shop; buying from a list it opened goes through hook P15-BUYLIST (no merchant)
-        ctx.allowBuyList((player, listId) -> arenaMode && (shop != null) && shop.buyAllowed(player, listId));
+        ctx.allowBuyList(new org.l2start.platform.api.BuyListFilter() {
+            @Override
+            public boolean allow(Player player, int listId) {
+                return arenaMode && (shop != null) && shop.buyAllowed(player, listId);
+            }
+
+            @Override
+            public org.l2jmobius.gameserver.mechanics.buylist.BuyListHolder list(Player player, int listId) {
+                return shop.list(player, listId);
+            }
+
+            @Override
+            public void bought(Player player, int listId, org.l2jmobius.gameserver.entity.item.instance.Item item) {
+                shop.bought(player, item);
+            }
+        });
         ctx.allowNpcDoorAttack(defense::allowGate);
+        ctx.allowNpcFight(defense::allowFight);
         ctx.onDrops((spoil, victim, killer, roll) -> defense.swallow(victim));
         ctx.events().<OnCreatureDeath> onGlobal(EventType.ON_CREATURE_DEATH, defense::onWorldDeath);
+        ctx.events().<org.l2jmobius.gameserver.mechanics.events.holders.actor.creature.OnCreatureDamageDealt> onGlobal(EventType.ON_CREATURE_DAMAGE_DEALT, defense::onDamageDealt);
         // E5: Elo, anti-feed, titles, .rating
         rating = new ArenaRating(ctx);
         matches.rating = rating;
@@ -159,7 +180,58 @@ public final class ArenaModule implements GameModule {
             ffa.tick();
             defense.tick();
         });
+        // CommunityBoardHandler.getHandler() scans every registered handler by prefix, so the stock HomeBoard (still
+        // registered under _bbstop, _bbsbuff, ...) kept answering _bbshome. Take HomeBoard out entirely and register one
+        // wrapper that owns all of its commands plus _bbsdefense, and hands everything back to it outside a defense run.
+        final IParseBoardHandler prevHome = CommunityBoardHandler.getInstance().getHandler("_bbshome");
+        final java.util.List<String> cmds = new java.util.ArrayList<>();
+        if (prevHome != null) {
+            for (String c : prevHome.getCommandList()) {
+                if (c != null) {
+                    cmds.add(c);
+                }
+            }
+            CommunityBoardHandler.getInstance().removeHandler(prevHome);
+        }
+        if (!cmds.contains("_bbshome")) {
+            cmds.add("_bbshome");
+        }
+        if (!cmds.contains("_bbstop")) {
+            cmds.add("_bbstop");
+        }
+        cmds.add("_bbsdefense");
+        final String[] cmdArray = cmds.toArray(new String[0]);
+        final IParseBoardHandler defenseBbs = new IParseBoardHandler() {
+            @Override
+            public boolean onCommand(String command, Player player) {
+                if ((command == null) || (player == null)) {
+                    return false;
+                }
+                final String lc = command.toLowerCase();
+                if (lc.startsWith("_bbsdefense")) {
+                    defense.bbs(player, command);
+                    return true;
+                }
+                if (defense.active(player) && (lc.equals("_bbshome") || lc.startsWith("_bbstop"))) {
+                    defense.bbs(player, "_bbsdefense main");
+                    return true;
+                }
+                return (prevHome != null) && prevHome.onCommand(command, player);
+            }
+
+            @Override
+            public String[] getCommandList() {
+                return cmdArray;
+            }
+        };
+        CommunityBoardHandler.getInstance().registerHandler(defenseBbs);
+        final IParseBoardHandler check = CommunityBoardHandler.getInstance().getHandler("_bbshome");
+        ctx.log().info("defense board: Alt+B handler " + ((check == defenseBbs) ? "active" : "NOT active") + " (" + cmdArray.length + " commands, stock home " + ((prevHome != null) ? prevHome.getClass().getSimpleName() : "none") + ")");
         ctx.cleanup("arena missions stop", () -> {
+            CommunityBoardHandler.getInstance().removeHandler(defenseBbs);
+            if (prevHome != null) {
+                CommunityBoardHandler.getInstance().registerHandler(prevHome);
+            }
             waves.stopAll();
             ffa.stopAll();
             defense.stopAll();
@@ -243,6 +315,9 @@ public final class ArenaModule implements GameModule {
             return; // E6: arena bots are not players (no record, rating, lobby rules)
         }
         remember(p);
+        if (defense != null) {
+            defense.recoverOnLogin(p);
+        }
         check(p, "login");
         if (arenaMode && ArenaLoadout.thirdClass(p) && !p.isSubClassActive()) {
             // repairs characters that changed class before the skill fix (spellbook skills were missing)
@@ -271,7 +346,9 @@ public final class ArenaModule implements GameModule {
         for (Player p : World.getPlayers()) {
             if (p.isOnline() && !p.isTeleporting()) {
                 check(p, "outside");
-                loadout.shots(p, false);
+                if ((defense == null) || !defense.active(p)) {
+                    loadout.shots(p, false);
+                }
                 if (p.hasSummon() && !matches.summonsAllowed(p) && !(p.isGM() && gmFree)) {
                     p.getSummon().unSummon(p);
                     p.sendMessage(ctx.i18n().get(p, "arena.noSummon"));
@@ -432,7 +509,24 @@ public final class ArenaModule implements GameModule {
     private final class DefenseBypass implements IBypassHandler {
         @Override
         public boolean onCommand(String command, Player player, Creature origin) {
-            if ((origin == null) || !origin.isNpc() || (defense == null)) {
+            if (defense == null) {
+                return false;
+            }
+            if ((origin == null) && command.startsWith("defense remote ")) {
+                final String[] parts = command.trim().split("\\s+", 4);
+                if (parts.length >= 3) {
+                    try {
+                        final int npcId = Integer.parseInt(parts[2]);
+                        final String sub = (parts.length >= 4) ? ("defense " + parts[3]) : "defense main";
+                        defense.remote(player, npcId, sub);
+                        return true;
+                    } catch (NumberFormatException ignored) {
+                        return false;
+                    }
+                }
+                return false;
+            }
+            if ((origin == null) || !origin.isNpc()) {
                 return false;
             }
             final int id = origin.asNpc().getId();
@@ -528,14 +622,18 @@ public final class ArenaModule implements GameModule {
         @Override
         public boolean onCommand(String command, Player player, Creature origin) {
             if (arenaMode && (shop != null)) {
-                shop.handle(player, command);
+                if (command.startsWith(ArenaShop.PAID)) {
+                    shop.handleDefense(player, command);
+                } else {
+                    shop.handle(player, command);
+                }
             }
             return true;
         }
 
         @Override
         public String[] getCommandList() {
-            return new String[] { "arenashop" };
+            return new String[] { "arenashop", ArenaShop.PAID };
         }
     }
 

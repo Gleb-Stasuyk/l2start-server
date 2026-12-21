@@ -55,9 +55,9 @@ final class DefenseCommand {
         return (living >= 0) && (limit > 0) && (living < limit);
     }
 
-    /** The commandant works during a pause, and not for a dead player. */
-    static boolean open(boolean dead, boolean pause) {
-        return !dead && pause;
+    /** The commandant works for the whole run, and not for a dead player. */
+    static boolean open(boolean dead) {
+        return !dead;
     }
 
     static int guardId(int tier, int role) {

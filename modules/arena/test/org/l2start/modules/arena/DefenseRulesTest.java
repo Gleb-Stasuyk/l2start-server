@@ -44,6 +44,9 @@ class DefenseRulesTest {
             assertTrue(zone.contains(82400, -16000 + (slot * 80), -1824), "slot " + slot);
         }
         assertTrue(zone.contains(80150, -15440, -1800), "crystal");
+        assertTrue(zone.contains(82800, -16000, -1888), "yard crystal");
+        assertTrue(zone.contains(82160, -15940, -1824), "merchant");
+        assertTrue(zone.contains(82400, -15940, -1824), "commandant");
         assertFalse(zone.contains(147450, 46913, -3400), "lobby");
         assertFalse(zone.contains(85000, -20000, -1824), "south of the gates");
         assertFalse(zone.contains(82400, -16000, -3000), "below the grounds");
@@ -59,7 +62,7 @@ class DefenseRulesTest {
     @Test
     void configNpcAndTexts() throws Exception {
         final String json = Files.readString(MOD.resolve("module.json"), StandardCharsets.UTF_8);
-        for (String k : List.of("DefenseEnabled", "DefenseMaxPlayers", "DefenseMaxRuns", "DefenseDoors", "DefenseCourt", "DefenseCrystal", "DefenseCrystalNpc", "DefenseZone", "DefenseZoneMinZ", "DefenseZoneMaxZ", "DefenseSlotStep", "DefenseWaves", "DefenseBreakSeconds", "DefenseReviveSeconds", "DefenseGateHp", "DefenseCrystalHp", "DefenseSpawn", "DefenseMelee", "DefenseBoss", "DefenseStartLevel", "DefenseExpRate", "DefenseAdenaRate", "DefenseTierFrom", "DefenseShop", "DefensePriceArmor", "DefensePriceWeapon", "DefensePriceScroll", "DefensePriceBlessed", "DefenseGateRepair", "DefenseGateUpgrade", "DefenseGuardLimit", "DefenseGuardPrice", "DefenseBots", "DefensePartySize")) {
+        for (String k : List.of("DefenseEnabled", "DefenseMaxPlayers", "DefenseMaxRuns", "DefenseDoors", "DefenseCourt", "DefenseCrystal", "DefenseYardCrystal", "DefenseCrystalNpc", "DefenseZone", "DefenseZoneMinZ", "DefenseZoneMaxZ", "DefenseSlotStep", "DefenseWaves", "DefenseBreakSeconds", "DefenseReviveSeconds", "DefenseGateHp", "DefenseCrystalHp", "DefenseSpawn", "DefenseMelee", "DefensePack0", "DefenseBoss", "DefenseStartLevel", "DefenseExpRate", "DefenseAdenaRate", "DefenseTierFrom", "DefenseShop", "DefensePriceArmor", "DefensePriceWeapon", "DefensePriceScroll", "DefensePriceBlessed", "DefenseGateRepair", "DefenseGateUpgrade", "DefenseGuardLimit", "DefenseGuardPrice", "DefenseBots", "DefensePartySize")) {
             assertTrue(json.contains("\"" + k + "\": {"), k);
         }
         assertTrue(json.contains("\"DefenseCrystalNpc\": { \"type\": \"int\", \"default\": 95104,"));
@@ -69,7 +72,7 @@ class DefenseRulesTest {
         assertTrue(Files.readString(MOD.resolve("data/spawns/arena.xml"), StandardCharsets.UTF_8).contains("id=\"95109\""));
         for (String lang : List.of("ru", "en")) {
             final String text = Files.readString(MOD.resolve("i18n/messages_" + lang + ".properties"), StandardCharsets.UTF_8);
-            for (String k : List.of("arena.defense.title", "arena.defense.menu", "arena.defense.go", "arena.defense.start", "arena.defense.back", "arena.defense.end", "arena.defense.busy", "arena.defense.notLobby", "arena.defense.wave", "arena.defense.crystal", "arena.defense.win", "arena.defense.dead", "arena.defense.subclass", "arena.defense.level", "arena.defense.noElixir", "arena.defense.shop.broke", "arena.defense.merchant", "arena.defense.commandant", "arena.defense.yard.limit", "arena.defense.noBots", "arena.defense.shop.greet", "arena.defense.yard.greet")) {
+            for (String k : List.of("arena.defense.title", "arena.defense.menu", "arena.defense.go", "arena.defense.start", "arena.defense.back", "arena.defense.end", "arena.defense.busy", "arena.defense.notLobby", "arena.defense.wave", "arena.defense.crystal", "arena.defense.win", "arena.defense.dead", "arena.defense.subclass", "arena.defense.level", "arena.defense.noElixir", "arena.defense.shop.broke", "arena.defense.merchant", "arena.defense.commandant", "arena.defense.yard.limit", "arena.defense.noBots", "arena.defense.shop.greet", "arena.defense.yard.greet", "arena.defense.yard.down")) {
                 assertTrue(text.contains(k + "="), lang + " " + k);
             }
         }

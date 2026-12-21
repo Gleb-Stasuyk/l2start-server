@@ -90,10 +90,10 @@ final class DefenseShop {
             { 7577, 4, 1, 0, 0 }, { 7578, 4, 1, 0, 0 }, { 6597, 4, 1, 0, 0 }, { 6598, 4, 1, 0, 0 }, { 6602, 4, 1, 0, 0 },
             { 6604, 4, 1, 0, 0 }, { 6603, 4, 1, 0, 0 }, { 6587, 4, 1, 0, 0 }, { 6588, 4, 1, 0, 0 }, { 6608, 4, 1, 0, 0 },
             { 6610, 4, 1, 0, 0 },
-            // jewelry: Elven, Black Ore, Phoenix, Majestic, Tateossian
+            // jewelry by real crystal grade: Elven D, Blessed C, Black Ore B, Majestic A, Tateossian S
             { 850, 0, 2, 0, 0 }, { 881, 0, 2, 0, 0 }, { 913, 0, 2, 0, 0 },
-            { 864, 1, 2, 0, 0 }, { 895, 1, 2, 0, 0 }, { 926, 1, 2, 0, 0 },
-            { 871, 2, 2, 0, 0 }, { 902, 2, 2, 0, 0 }, { 933, 2, 2, 0, 0 },
+            { 857, 1, 2, 0, 0 }, { 888, 1, 2, 0, 0 }, { 919, 1, 2, 0, 0 },
+            { 864, 2, 2, 0, 0 }, { 895, 2, 2, 0, 0 }, { 926, 2, 2, 0, 0 },
             { 862, 3, 2, 0, 0 }, { 893, 3, 2, 0, 0 }, { 924, 3, 2, 0, 0 },
             { 858, 4, 2, 0, 0 }, { 889, 4, 2, 0, 0 }, { 920, 4, 2, 0, 0 },
             // shots and arrows, D through S
@@ -101,7 +101,7 @@ final class DefenseShop {
             { 3948, 0, 3, 0, 0 }, { 3949, 1, 3, 0, 0 }, { 3950, 2, 3, 0, 0 }, { 3951, 3, 3, 0, 0 }, { 3952, 4, 3, 0, 0 },
             { 1341, 0, 4, 0, 0 }, { 1342, 1, 4, 0, 0 }, { 1343, 2, 4, 0, 0 }, { 1344, 3, 4, 0, 0 }, { 1345, 4, 4, 0, 0 },
             // potions: healing, greater, quick, mana drug, mana potion. No elixirs.
-            { 1061, 0, 5, 0, 0 }, { 1539, 1, 5, 0, 0 }, { 1540, 2, 5, 0, 0 }, { 726, 3, 5, 0, 0 }, { 728, 4, 5, 0, 0 },
+            { 1061, 0, 5, 0, 0 }, { 1539, 1, 5, 0, 0 }, { 1540, 2, 5, 0, 0 }, { 726, 3, 5, 0, 0 }, { 728, 4, 5, 0, 0 }, { 5591, 5, 5, 0, 0 }, { 5592, 6, 5, 0, 0 },
             // normal scrolls, then blessed (flag 1). Armor scrolls also have flag 2.
             { 955, 0, 6, 0, 0 }, { 951, 1, 6, 0, 0 }, { 947, 2, 6, 0, 0 }, { 729, 3, 6, 0, 0 }, { 959, 4, 6, 0, 0 },
             { 956, 0, 6, 2, 0 }, { 952, 1, 6, 2, 0 }, { 948, 2, 6, 2, 0 }, { 730, 3, 6, 2, 0 }, { 960, 4, 6, 2, 0 },
@@ -245,10 +245,15 @@ final class DefenseShop {
         return BY_ID.get(itemId);
     }
 
+    /** Gear, shots and scrolls above D are not sold. Potions stay: they are not a grade. */
+    static boolean forSale(Offer o) {
+        return o != null; // full GM shop of the run: every grade D..S, paid in run adena
+    }
+
     static List<Offer> list(Kind kind, int grade, String group) {
         final List<Offer> out = new ArrayList<>();
         for (Offer o : ALL) {
-            if ((o.kind == kind) && (o.grade == grade) && ((group == null) || group.equals(o.group))) {
+            if (forSale(o) && (o.kind == kind) && (o.grade == grade) && ((group == null) || group.equals(o.group))) {
                 out.add(o);
             }
         }
@@ -258,7 +263,7 @@ final class DefenseShop {
     static List<Offer> list(Kind kind) {
         final List<Offer> out = new ArrayList<>();
         for (Offer o : ALL) {
-            if (o.kind == kind) {
+            if (forSale(o) && (o.kind == kind)) {
                 out.add(o);
             }
         }
@@ -268,7 +273,7 @@ final class DefenseShop {
     static List<Offer> scrolls(boolean blessed) {
         final List<Offer> out = new ArrayList<>();
         for (Offer o : ALL) {
-            if ((o.kind == Kind.SCROLL) && (((o.flags & BLESSED) != 0) == blessed)) {
+            if (forSale(o) && (o.kind == Kind.SCROLL) && (((o.flags & BLESSED) != 0) == blessed)) {
                 out.add(o);
             }
         }
@@ -278,7 +283,7 @@ final class DefenseShop {
     /** Price of one piece, one pack of shots or potions, or one scroll. Unknown items cost nothing and are not sold. */
     static long price(int itemId, Prices prices) {
         final Offer o = BY_ID.get(itemId);
-        if ((o == null) || (prices == null)) {
+        if (!forSale(o) || (prices == null)) {
             return 0;
         }
         long base = switch (o.kind) {
