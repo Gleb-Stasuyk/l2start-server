@@ -47,7 +47,6 @@ import org.l2jmobius.gameserver.entity.actor.Creature;
 import org.l2jmobius.gameserver.mechanics.events.holders.actor.creature.OnCreatureDeath;
 import org.l2jmobius.gameserver.mechanics.options.Augmentation;
 import org.l2jmobius.gameserver.mechanics.script.Quest;
-import org.l2jmobius.gameserver.mechanics.skill.BuffInfo;
 import org.l2jmobius.gameserver.mechanics.skill.Skill;
 import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.mechanics.stats.Stat;
@@ -2102,12 +2101,7 @@ final class ArenaDefense {
         } catch (IllegalArgumentException e) {
             return;
         }
-        for (int[] b : Loadouts.buffs(pr)) {
-            final Skill s = SkillData.getInstance().getSkill(b[0], b[1]);
-            if (s != null) {
-                s.applyEffects(npc, p);
-            }
-        }
+        applyBuff(npc, p, Loadouts.buffs(pr), ArenaBuffs.seconds(ctx.config().getInt("DefenseBuffSeconds")));
         p.sendMessage(t(p, "arena.defense.shop.buff"));
         classPage(npc, p);
     }
@@ -2504,7 +2498,7 @@ final class ArenaDefense {
         if (!charge(p, ctx.config().getInt("DefenseBuffPrice"))) {
             return;
         }
-        final int seconds = Math.max(1, ctx.config().getInt("DefenseBuffSeconds"));
+        final int seconds = ArenaBuffs.seconds(ctx.config().getInt("DefenseBuffSeconds"));
         final int[][] pack = { { 1204, 2 }, { 1040, 3 }, { 1036, 2 }, { 1068, 3 }, { 1045, 6 }, { 1086, 2 }, { 1062, 2 } };
         for (Member m : r.members) {
             final Player o = World.getPlayer(m.id);
@@ -2521,16 +2515,12 @@ final class ArenaDefense {
         commandMain(npc, p, r);
     }
 
+    /** Loadouts / commandant pack via Mobius {@code applyEffects(..., abnormalTime)}. */
     private static void applyBuff(Creature caster, Creature target, int[][] pack, int seconds) {
         for (int[] b : pack) {
             final Skill s = SkillData.getInstance().getSkill(b[0], b[1]);
-            if (s == null) {
-                continue;
-            }
-            s.applyEffects(caster, target);
-            final BuffInfo info = target.getEffectList().getBuffInfoBySkillId(b[0]);
-            if (info != null) {
-                info.setAbnormalTime(seconds);
+            if (s != null) {
+                s.applyEffects(caster, target, false, seconds);
             }
         }
     }
