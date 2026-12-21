@@ -88,4 +88,19 @@ public interface WorldView {
     default int buffSecondsLeft(int objectId, int skillId) {
         return buffState(objectId, skillId) == BUFF_ON ? -1 : 0;
     }
+
+    /** Arena PvE: hunt {@link #arenaMobs()} instead of the world and instead of a player rival. */
+    default boolean arenaPve() {
+        return false;
+    }
+
+    /** Arena PvE: the wave is on. False = hold still. */
+    default boolean arenaGo() {
+        return false;
+    }
+
+    /** Arena PvE: npc object ids of the living monsters of this wave. */
+    default java.util.Set<Integer> arenaMobs() {
+        return java.util.Set.of();
+    }
 }

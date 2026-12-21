@@ -135,35 +135,36 @@ class ArenaFixes1Test {
     }
 
     @Test
-    void shopHoldsOnlyArenaGearAndConsumables() {
-        final Set<Integer> seen = new HashSet<>();
-        for (ArenaShop.Category c : ArenaShop.CATEGORIES.values()) {
-            assertFalse(c.items().isEmpty(), c.key());
-            for (int id : c.items()) {
-                assertTrue(seen.add(id), "item " + id + " only once");
-                final String[] it = ITEM.get(id);
-                assertNotNull(it, "item " + id + " exists");
-                assertFalse(it[1].toLowerCase().contains("potion") || it[2].contains("POTION"), "no potions: " + it[1]);
-                assertFalse(it[2].contains("name=\"is_tradable\" val=\"false\""), "no hero/quest items: " + it[1]);
-                final Matcher grade = Pattern.compile("name=\"crystal_type\" val=\"(\\w+)\"").matcher(it[2]);
-                if (c.gear()) {
-                    assertTrue(it[0].equals("Weapon") || it[0].equals("Armor"), it[1]);
-                    assertTrue(grade.find() && (grade.group(1).equals("S") || grade.group(1).equals("A")), "S/A grade: " + it[1]);
-                    assertFalse(it[1].startsWith("Sealed"), it[1]);
-                } else {
-                    assertEquals("EtcItem", it[0], it[1]);
-                    assertTrue(it[2].contains("name=\"is_stackable\" val=\"true\""), "stackable: " + it[1]);
+    void standardGmShopPagesAreRewrittenToTheArenaBypass() throws IOException {
+        final Path admin = ROOT.resolve("core/dist/game/data/html/admin");
+        final List<Path> pages = new java.util.ArrayList<>();
+        pages.add(admin.resolve("gmshops.htm"));
+        try (var w = Files.walk(admin.resolve("gmstore"))) {
+            w.filter(f -> f.toString().endsWith(".htm")).forEach(pages::add);
+        }
+        assertTrue(pages.size() > 10);
+        int buys = 0;
+        for (Path f : pages) {
+            final String out = ArenaShop.rewrite(Files.readString(f, StandardCharsets.UTF_8));
+            assertFalse(out.contains("admin_"), "no admin bypass left in " + f.getFileName());
+            assertFalse(out.contains("admin_create_item"), "no GM create item in " + f.getFileName());
+            final Matcher m = Pattern.compile("arenashop buy (\\d+)").matcher(out);
+            while (m.find()) {
+                buys++;
+                final Path list = ROOT.resolve("core/dist/game/data/buylists/" + String.format("%07d", Integer.parseInt(m.group(1))) + ".xml");
+                if (Files.exists(list)) {
+                    assertFalse(Files.readString(list, StandardCharsets.UTF_8).matches("(?s).*price=\"[1-9].*"), "GM shop list is free: " + list.getFileName());
                 }
             }
+            final Matcher h = Pattern.compile("arenashop html ([\\w/.-]+)").matcher(out);
+            while (h.find()) {
+                assertTrue(Files.exists(admin.resolve(h.group(1))), "linked page exists: " + h.group(1));
+            }
         }
-        for (int id : ArenaShop.WEAPONS) {
-            assertEquals("Weapon", ITEM.get(id)[0], ITEM.get(id)[1]);
-        }
-        // every S-grade weapon a kit gives is in the shop too; all three S armor sets and Tateossian jewelry
-        for (int id : Loadouts.JEWELRY) {
-            assertTrue(ArenaShop.ITEMS.contains(id));
-        }
-        assertTrue(ArenaShop.ITEMS.containsAll(List.of(6373, 6379, 6383, 6377, 1467, 3952, 1345, 3031, 1785)));
+        assertTrue(buys > 100, "the GM shop lists are reachable: " + buys);
+        final String main = ArenaShop.rewrite(Files.readString(admin.resolve("gmshops.htm"), StandardCharsets.UTF_8));
+        assertFalse(main.contains("Item-ID"), "the GM create-item row is left out");
+        assertTrue(main.contains("gmstore/gear/weapons.htm"));
     }
 
     @Test
@@ -173,10 +174,7 @@ class ArenaFixes1Test {
             try (var r = Files.newBufferedReader(MOD.resolve("i18n/messages_" + lang + ".properties"), StandardCharsets.UTF_8)) {
                 p.load(r);
             }
-            for (String k : ArenaShop.CATEGORIES.keySet()) {
-                assertNotNull(p.getProperty("arena.shop.cat." + k), lang + " " + k);
-            }
-            for (String k : List.of("title", "intro", "weapons", "armor", "jewelry", "consumables", "take", "back", "full", "given", "lobby")) {
+            for (String k : List.of("back", "lobby")) {
                 assertNotNull(p.getProperty("arena.shop." + k), lang + " shop " + k);
             }
             for (String k : List.of("arena.allies.size", "arena.allies.off", "arena.allies.coming", "arena.allies.joined", "arena.menu.party.title", "arena.menu.party.asIs", "arena.menu.party.allies", "arena.menu.party.queue", "arena.menu.party.now", "arena.menu.party.note")) {

@@ -47,6 +47,30 @@ class BotRulesTest {
     }
 
     @Test
+    void partyOfFiveGetsAHealerThenATankAndACaster() {
+        final List<Integer> pool = BotRules.pool("", Loadouts.classes());
+        final Random rnd = new Random(3);
+        final List<Integer> small = BotRules.partyBots(2, 4, pool, rnd);
+        assertEquals(2, small.size());
+        assertTrue(small.stream().noneMatch(id -> contains(BotRules.HEALERS, id)));
+        final List<Integer> full = BotRules.partyBots(8, 9, pool, rnd);
+        assertEquals(8, full.size());
+        assertTrue(contains(BotRules.HEALERS, full.get(0)));
+        assertTrue(full.stream().anyMatch(BotRules.TANKS::contains));
+        assertTrue(full.stream().anyMatch(BotRules.CASTERS::contains));
+        assertTrue(BotRules.partyBots(0, 9, pool, rnd).isEmpty());
+    }
+
+    private static boolean contains(int[] ids, int id) {
+        for (int n : ids) {
+            if (n == id) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Test
     void reactionAndHesitation() {
         assertFalse(BotRules.acts(false, 10_000, 0, 1500, 0), "not in a round");
         assertFalse(BotRules.acts(true, 1_000, 0, 1500, 0), "reaction time");

@@ -23,6 +23,9 @@ interface BotSupply {
     /** Drives the bot's fight AI: rivals and whether it may act now. */
     void mark(Player bot, int gameId, Set<Integer> enemies, boolean started);
 
+    /** Hunt these monsters. {@code started} false = stand still. */
+    void markPve(Player bot, int gameId, Set<Integer> mobs, boolean started);
+
     void unmark(int objectId);
 
     /** Arena bots in the world now. */

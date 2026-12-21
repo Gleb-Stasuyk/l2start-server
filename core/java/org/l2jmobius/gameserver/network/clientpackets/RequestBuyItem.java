@@ -112,6 +112,13 @@ public class RequestBuyItem extends ClientPacket
 			return;
 		}
 		
+		// >>> [HOOK:P15-BUYLIST]
+		// A module opened this buylist for the player (standard GM shop without a merchant): the platform does the stock purchase.
+		if (org.l2start.platform.hooks.CoreHooks.moduleBuy(player, _listId, _items))
+		{
+			return;
+		}
+		// <<< [HOOK:P15-BUYLIST]
 		final WorldObject target = player.getTarget();
 		Creature merchant = null;
 		if (!player.isGM() && (_listId != CUSTOM_CB_SELL_LIST))
