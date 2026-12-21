@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<list enabled="true" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../core/dist/game/data/xsd/spawns.xsd">
+<list enabled="true" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../data/xsd/spawns.xsd">
 	<!-- Stock NPCs already defined in the Mobius datapack. One spawn each; loaded with the module on every start. -->
 	<!-- 50008 coordinates are the ones docker/local-features.sh used next to the gatekeepers. -->
 	<spawn name="stock_scheme_buffer">

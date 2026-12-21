@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<list enabled="true" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../data/xsd/spawns.xsd">
+	<!-- Lobby of the Arena server: main square of Town of Giran (giran_town_peace2), south of Clarissa. -->
+	<!-- Clear of Clarissa (83396,147904), Lottery (83331,147905) and the Adventure Guildsman (82840,147796). -->
+	<spawn name="arena_lobby">
+		<npc id="95100" x="83500" y="147850" z="-3404" heading="49152" respawnDelay="60" /> <!-- Arena Manager -->
+		<npc id="95109" x="83600" y="147850" z="-3404" heading="49152" respawnDelay="60" /> <!-- Torvald, defense -->
+	</spawn>
+</list>

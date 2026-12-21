@@ -23,6 +23,8 @@ package org.l2jmobius.gameserver.geoengine.pathfinding;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -32,8 +34,11 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 
 /**
  * Entry point for pathfinding.<br>
- * Buffers are owned per-thread via {@link ThreadLocal} - no shared pool, no locks.<br>
- * Each thread lazily allocates one {@link NodeBuffer} per configured size class on first use; subsequent calls of compatible size reuse the same instance via {@link NodeBuffer#free()}.
+ * L2Start [FIX:PATHFIND-POOL]: buffers come from a bounded shared pool, sized by PathFindBuffers ("size x count").<br>
+ * Stock kept one buffer per size class per thread (ThreadLocal) and ignored the count: about 20 MB per pathfinding thread,
+ * which grew with the thread pool until OutOfMemoryError under many mobs, guards and bots. Now at most "count" buffers
+ * exist per class (about 70 MB total by default); a busy class falls to the next larger one, and when all are busy the
+ * request gets no path (the caller moves straight), it never blocks and never allocates beyond the limit.
  * @author Mobius
  */
 public class PathFinding
@@ -41,28 +46,43 @@ public class PathFinding
 	private static final Logger LOGGER = Logger.getLogger(PathFinding.class.getName());
 	
 	private final int[] _sizeClasses;
-	private final ThreadLocal<NodeBuffer[]> _tlBuffers;
+	private final int[] _limits;
+	private final AtomicInteger[] _created;
+	private final ConcurrentLinkedQueue<NodeBuffer>[] _free;
 	
 	protected PathFinding()
 	{
 		try
 		{
 			final String[] array = GeoEngineConfig.PATHFIND_BUFFERS.split(";");
-			final int[] parsed = new int[array.length];
+			final long[] parsed = new long[array.length];
 			for (int i = 0; i < array.length; i++)
 			{
-				final String[] args = array[i].split("x");
-				if (args.length < 1)
+				final String[] args = array[i].trim().split("x");
+				if ((args.length < 1) || args[0].isBlank())
 				{
 					throw new Exception("Invalid buffer definition: " + array[i]);
 				}
 				
-				parsed[i] = Integer.parseInt(args[0]);
+				final int size = Integer.parseInt(args[0].trim());
+				final int count = (args.length > 1) ? Math.max(1, Integer.parseInt(args[1].trim())) : 1;
+				parsed[i] = ((long) size << 32) | count;
 			}
 			
 			Arrays.sort(parsed);
-			_sizeClasses = parsed;
-			_tlBuffers = ThreadLocal.withInitial(() -> new NodeBuffer[_sizeClasses.length]);
+			_sizeClasses = new int[parsed.length];
+			_limits = new int[parsed.length];
+			_created = new AtomicInteger[parsed.length];
+			@SuppressWarnings("unchecked")
+			final ConcurrentLinkedQueue<NodeBuffer>[] free = new ConcurrentLinkedQueue[parsed.length];
+			for (int i = 0; i < parsed.length; i++)
+			{
+				_sizeClasses[i] = (int) (parsed[i] >>> 32);
+				_limits[i] = (int) parsed[i];
+				_created[i] = new AtomicInteger();
+				free[i] = new ConcurrentLinkedQueue<>();
+			}
+			_free = free;
 		}
 		catch (Exception e)
 		{
@@ -192,6 +212,7 @@ public class PathFinding
 		finally
 		{
 			buffer.free();
+			release(buffer);
 		}
 		
 		if (path == null)
@@ -268,29 +289,46 @@ public class PathFinding
 	}
 	
 	/**
-	 * Returns a per-thread buffer whose map size is at least {@code size}. Lazily allocates one buffer per size class per thread; never blocks.
+	 * Takes a free buffer whose map size is at least {@code size} from the bounded pool. Never blocks.
 	 * @param size the minimum map size required
-	 * @return a usable buffer, or {@code null} when {@code size} exceeds the largest configured class
+	 * @return a buffer to give back with {@link #release(NodeBuffer)}, or {@code null} when every fitting buffer is busy
 	 */
 	private NodeBuffer alloc(int size)
 	{
-		final NodeBuffer[] perThread = _tlBuffers.get();
 		for (int i = 0; i < _sizeClasses.length; i++)
 		{
-			if (_sizeClasses[i] >= size)
+			if (_sizeClasses[i] < size)
 			{
-				NodeBuffer buffer = perThread[i];
-				if (buffer == null)
-				{
-					buffer = new NodeBuffer(_sizeClasses[i]);
-					perThread[i] = buffer;
-				}
-				
+				continue;
+			}
+			
+			final NodeBuffer buffer = _free[i].poll();
+			if (buffer != null)
+			{
 				return buffer;
 			}
+			
+			if (_created[i].incrementAndGet() <= _limits[i])
+			{
+				return new NodeBuffer(_sizeClasses[i]);
+			}
+			
+			_created[i].decrementAndGet();
 		}
 		
 		return null;
+	}
+	
+	private void release(NodeBuffer buffer)
+	{
+		for (int i = 0; i < _sizeClasses.length; i++)
+		{
+			if (_sizeClasses[i] == buffer.getMapSize())
+			{
+				_free[i].offer(buffer);
+				return;
+			}
+		}
 	}
 	
 	public static PathFinding getInstance()

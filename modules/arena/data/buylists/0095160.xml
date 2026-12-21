@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<item id="5589" price="0" /> <!-- Energy Stone (ref 100) -->
+	<item id="2508" price="0" /> <!-- Cursed Bone (ref 240) -->
+	<item id="1785" price="0" /> <!-- Soul Ore (ref 250) -->
+	<item id="3031" price="0" /> <!-- Spirit Ore (ref 400) -->
+	<item id="1458" price="0" /> <!-- Crystal: D-Grade (ref 650) -->
+	<item id="2130" price="0" /> <!-- Gemstone D (ref 1000) -->
+	<item id="1661" price="0" /> <!-- Thief Key (ref 1000) -->
+	<item id="1459" price="0" /> <!-- Crystal: C-Grade (ref 3000) -->
+	<item id="2131" price="0" /> <!-- Gemstone C (ref 3000) -->
+	<item id="1460" price="0" /> <!-- Crystal: B-Grade (ref 9000) -->
+	<item id="2132" price="0" /> <!-- Gemstone B (ref 10000) -->
+	<item id="1461" price="0" /> <!-- Crystal: A-Grade (ref 15000) -->
+	<item id="8875" price="0" /> <!-- Battle Symbol (ref 20000) -->
+	<item id="8874" price="0" /> <!-- Einhasad's Holy Water (ref 20000) -->
+	<item id="8876" price="0" /> <!-- Magic Symbol (ref 20000) -->
+	<item id="8873" price="0" /> <!-- Phoenix Blood (ref 20000) -->
+	<item id="1462" price="0" /> <!-- Crystal: S Grade (ref 25000) -->
+	<item id="2133" price="0" /> <!-- Gemstone A (ref 30000) -->
+	<item id="8615" price="0" /> <!-- Summoning Crystal (ref 35000) -->
+	<item id="2134" price="0" /> <!-- Gemstone S (ref 100000) -->
+</list>
