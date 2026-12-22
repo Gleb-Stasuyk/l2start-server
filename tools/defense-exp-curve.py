@@ -2,6 +2,7 @@
 """Simulate Defense EXP for a 9-member party against module.json packs.
 
 Reads stock NPC XML acquire_exp and experience.xml (Interlude; note lv 80 threshold).
+Applies DefenseExpRate × DefenseExpWavePercent[wave] / 100 per kill (same as ArenaDefense).
 Prints per-wave player level vs mob levels, including mini-boss / final boss waves.
 """
 from __future__ import annotations
@@ -72,11 +73,30 @@ def mob_count(wave: int, base: int, step: int, players: int, step_pct: int, cap:
     return min(cap, int(math.ceil(scaled)))
 
 
+def wave_percent(wave: int, percents: list[int]) -> int:
+    """Mirrors DefenseProgress.wavePercent (1-based wave)."""
+    if not percents or wave < 1:
+        return 100
+    idx = wave - 1
+    if idx >= len(percents):
+        return 100
+    p = percents[idx]
+    return 100 if p <= 0 else p
+
+
+def effective_rate(rate: int, percent: int) -> int:
+    """Mirrors DefenseProgress.effectiveRate."""
+    if rate <= 0 or percent <= 0:
+        return 0
+    return (rate * percent) // 100
+
+
 def main() -> None:
     npcs = load_npcs()
     exp_to = load_exp_table()
     cfg = json.loads(MODULE.read_text(encoding="utf-8"))["config"]
     rate = int(cfg["DefenseExpRate"]["default"])
+    wave_pcts = parse_list(cfg.get("DefenseExpWavePercent", {}).get("default", ""))
     waves = int(cfg["DefenseWaves"]["default"])
     players = 9
     base_mobs = int(cfg["DefenseBaseMobs"]["default"])
@@ -109,8 +129,12 @@ def main() -> None:
     cur = exp_to[start_level]
     print(f"rate={rate} players={players} waves={waves} startLv={start_level}")
     print(f"exp80={exp_to[80]} spawnDelayMs={cfg.get('DefenseSpawnDelayMs', {}).get('default', '?')}")
+    print(f"wavePercents={wave_pcts or '[all 100%]'}")
     print(f"miniWaves={mini_waves} bossWave={boss_wave}")
-    print(f"{'W':>2} {'p0':>3} {'p1':>3} {'mavg':>5} {'rng':>7} {'g0':>5} {'g1':>5}  note")
+    print(
+        f"{'W':>2} {'pct':>4} {'eff':>5} {'p0':>3} {'p1':>3} "
+        f"{'mavg':>5} {'rng':>7} {'g0':>5} {'g1':>5}  note"
+    )
     for wave in range(1, waves + 1):
         pack = packs[wave - 1]
         special: list[int] = []
@@ -134,8 +158,10 @@ def main() -> None:
             coming.append(pack[i % len(pack)])
         # runners are still pack mobs; count already includes them in body size
         _ = runners
+        pct = wave_percent(wave, wave_pcts)
+        eff = effective_rate(rate, pct)
         start = level_of(cur, exp_to)
-        gain = sum((npcs[nid]["exp"] * rate) // players for nid in coming)
+        gain = sum((npcs[nid]["exp"] * eff) // players for nid in coming)
         lvls = [npcs[nid]["level"] for nid in coming]
         mavg = sum(lvls) / len(lvls)
         cur += gain
@@ -148,8 +174,9 @@ def main() -> None:
             b = bosses[wave]
             note.append(f"boss {npcs[b]['name']} {npcs[b]['level']}")
         print(
-            f"{wave:2d} {start:3d} {end:3d} {mavg:5.1f} {min(lvls)}-{max(lvls):<3d} "
-            f"{start - mavg:5.1f} {end - mavg:5.1f}  {'; '.join(note)}"
+            f"{wave:2d} {pct:4d} {eff:5d} {start:3d} {end:3d} {mavg:5.1f} "
+            f"{min(lvls)}-{max(lvls):<3d} "
+            f"{start - mavg:5.1f} {end - mavg:5.1f}  {' '.join(note)}"
         )
     print(f"final level {level_of(cur, exp_to)} exp {cur} (need {exp_to[80]} for lv 80)")
 

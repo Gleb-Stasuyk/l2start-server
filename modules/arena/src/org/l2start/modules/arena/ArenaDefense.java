@@ -1280,6 +1280,19 @@ final class ArenaDefense {
         return WAVE_SPAWN_INTERVAL_MS;
     }
 
+    /** DefenseExpWavePercent list as ints (empty → wavePercent falls back to 100). */
+    private int[] waveExpPercents() {
+        final List<Integer> list = ids("DefenseExpWavePercent");
+        if (list.isEmpty()) {
+            return new int[0];
+        }
+        final int[] out = new int[list.size()];
+        for (int i = 0; i < list.size(); i++) {
+            out[i] = list.get(i);
+        }
+        return out;
+    }
+
     private List<Integer> ids(String key) {
         final List<Integer> out = new ArrayList<>();
         if (!ctx.config().has(key)) {
@@ -1734,7 +1747,9 @@ final class ArenaDefense {
         if (living.isEmpty()) {
             return;
         }
-        final int rate = ctx.config().getInt("DefenseExpRate");
+        final int baseRate = ctx.config().getInt("DefenseExpRate");
+        final int wavePct = DefenseProgress.wavePercent(Math.max(1, run.wave), waveExpPercents());
+        final int rate = DefenseProgress.effectiveRate(baseRate, wavePct);
         final long exp = DefenseProgress.reward(Math.round(npc.getTemplate().getExp()), rate, living.size());
         final long sp = DefenseProgress.reward(Math.round(npc.getTemplate().getSP()), rate, living.size());
         final List<Player> realRecipients = new ArrayList<>();

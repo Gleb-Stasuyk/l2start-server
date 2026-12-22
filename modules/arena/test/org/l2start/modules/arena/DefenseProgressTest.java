@@ -12,8 +12,25 @@ class DefenseProgressTest {
     void rewardSplitsInIntegersAcrossTheLiving() {
         assertEquals(0, DefenseProgress.reward(1000, 1, 0));
         assertEquals(0, DefenseProgress.reward(9, 1, 10));
-        assertEquals(3498L * 2746 / 3, DefenseProgress.reward(3498, 2746, 3));
+        assertEquals(3498L * 800 / 3, DefenseProgress.reward(3498, 800, 3));
         assertEquals(1000, DefenseProgress.reward(1000, 1, 1));
+    }
+
+    @Test
+    void wavePercentAndEffectiveRate() {
+        final int[] pcts = { 100, 100, 100, 100, 110, 130, 150, 170, 200, 230, 270, 310, 350, 400, 470, 525, 625, 700, 825, 925 };
+        assertEquals(100, DefenseProgress.wavePercent(1, pcts));
+        assertEquals(100, DefenseProgress.wavePercent(4, pcts));
+        assertEquals(110, DefenseProgress.wavePercent(5, pcts));
+        assertEquals(925, DefenseProgress.wavePercent(20, pcts));
+        assertEquals(100, DefenseProgress.wavePercent(21, pcts));
+        assertEquals(100, DefenseProgress.wavePercent(1));
+        assertEquals(100, DefenseProgress.wavePercent(3, 100, 0, -5));
+        assertEquals(800, DefenseProgress.effectiveRate(800, 100));
+        assertEquals(880, DefenseProgress.effectiveRate(800, 110));
+        assertEquals(7400, DefenseProgress.effectiveRate(800, 925));
+        assertEquals(0, DefenseProgress.effectiveRate(800, 0));
+        assertEquals(0, DefenseProgress.effectiveRate(0, 100));
     }
 
     @Test
