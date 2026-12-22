@@ -62,7 +62,7 @@ import org.l2start.platform.api.ModuleContext;
 
 /**
  * Defense, stage 1 (docs/DEFENSE_PLAN.md): a party of 1..9 from the lobby enters a private copy of Bandit Stronghold.
- * Stock gate templates are copied into the instance, closed, and open to NPC damage (hook P16-DOOR-NPC). Stage 2: twelve
+ * Stock gate templates are copied into the instance, closed, and open to NPC damage (hook P16-DOOR-NPC). Stage 2: twenty
  * waves from outside the gates. Mobs break the outer line, then the inner line, then the crystal. Early mobs turn on a
  * player who stands close; from DefenseRunnerFrom a share ignores players. A dead player stands up at the crystal
  * after DefenseReviveSeconds. Crystal at 0 HP is a loss. Clearing the last wave is a win. Stage 4: during a pause,
@@ -808,7 +808,8 @@ final class ArenaDefense {
         }
     }
 
-    private static final long WAVE_SPAWN_INTERVAL_MS = 3500L;
+    /** Fallback when DefenseSpawnDelayMs is missing; half of the former hardcoded 3500 ms. */
+    private static final long WAVE_SPAWN_INTERVAL_MS = 1750L;
 
     private void screen(Run r, String text, int pos, int durationMs) {
         final ExShowScreenMessage msg = new ExShowScreenMessage(text, pos, durationMs);
@@ -940,7 +941,8 @@ final class ArenaDefense {
         r.phase = Phase.FIGHT;
         spawnOne(r);
         if (!r.coming.isEmpty()) {
-            r.spawnTask = ThreadPool.scheduleAtFixedRate(() -> spawnNext(r), WAVE_SPAWN_INTERVAL_MS, WAVE_SPAWN_INTERVAL_MS);
+            final long delayMs = spawnDelayMs();
+            r.spawnTask = ThreadPool.scheduleAtFixedRate(() -> spawnNext(r), delayMs, delayMs);
         }
         r.lastCountdown = -1;
         ctx.log().info("defense: " + r.name + " wave " + r.wave + ": " + roster.size() + " mobs, " + players + " players");
@@ -1235,7 +1237,7 @@ final class ArenaDefense {
         return out;
     }
 
-    /** Mob pool of this wave tier (DefensePack0..11, one per wave). A missing pool falls back to the next lower one, then the melee list. */
+    /** Mob pool of this wave tier (DefensePack0..19, one per wave). A missing pool falls back to the next lower one, then the melee list. */
     private List<Integer> pack(int tier, List<Integer> melee) {
         final List<Integer> list = band("DefensePack", tier);
         return list.isEmpty() ? melee : list;
@@ -1268,6 +1270,27 @@ final class ArenaDefense {
             }
         }
         return false;
+    }
+
+    /** Per-mob spawn cadence for the current wave (DefenseSpawnDelayMs, default half of the old 3500 ms). */
+    private long spawnDelayMs() {
+        if (ctx.config().has("DefenseSpawnDelayMs")) {
+            return Math.max(100L, ctx.config().getInt("DefenseSpawnDelayMs"));
+        }
+        return WAVE_SPAWN_INTERVAL_MS;
+    }
+
+    /** DefenseExpWavePercent list as ints (empty → wavePercent falls back to 100). */
+    private int[] waveExpPercents() {
+        final List<Integer> list = ids("DefenseExpWavePercent");
+        if (list.isEmpty()) {
+            return new int[0];
+        }
+        final int[] out = new int[list.size()];
+        for (int i = 0; i < list.size(); i++) {
+            out[i] = list.get(i);
+        }
+        return out;
     }
 
     private List<Integer> ids(String key) {
@@ -1724,7 +1747,9 @@ final class ArenaDefense {
         if (living.isEmpty()) {
             return;
         }
-        final int rate = ctx.config().getInt("DefenseExpRate");
+        final int baseRate = ctx.config().getInt("DefenseExpRate");
+        final int wavePct = DefenseProgress.wavePercent(Math.max(1, run.wave), waveExpPercents());
+        final int rate = DefenseProgress.effectiveRate(baseRate, wavePct);
         final long exp = DefenseProgress.reward(Math.round(npc.getTemplate().getExp()), rate, living.size());
         final long sp = DefenseProgress.reward(Math.round(npc.getTemplate().getSP()), rate, living.size());
         final List<Player> realRecipients = new ArrayList<>();

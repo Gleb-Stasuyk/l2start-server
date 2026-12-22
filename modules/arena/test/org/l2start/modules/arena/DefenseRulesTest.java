@@ -62,20 +62,27 @@ class DefenseRulesTest {
     @Test
     void configNpcAndTexts() throws Exception {
         final String json = Files.readString(MOD.resolve("module.json"), StandardCharsets.UTF_8);
-        for (String k : List.of("DefenseEnabled", "DefenseMaxPlayers", "DefenseMaxRuns", "DefenseDoors", "DefenseCourt", "DefenseCrystal", "DefenseYardCrystal", "DefenseCrystalNpc", "DefenseZone", "DefenseZoneMinZ", "DefenseZoneMaxZ", "DefenseSlotStep", "DefenseWaves", "DefenseBreakSeconds", "DefenseReviveSeconds", "DefenseGateHp", "DefenseCrystalHp", "DefenseSpawn", "DefenseMelee", "DefensePack0", "DefenseBoss", "DefenseStartLevel", "DefenseExpRate", "DefenseAdenaRate", "DefenseTierFrom", "DefenseShop", "DefensePriceArmor", "DefensePriceWeapon", "DefensePriceScroll", "DefensePriceBlessed", "DefenseGateRepair", "DefenseGateUpgrade", "DefenseBuffSeconds", "DefenseGuardLimit", "DefenseGuardPrice", "DefenseBots", "DefensePartySize", "DefenseHpStepPercent", "DefenseMobHpMul", "DefenseMobDefMul")) {
+        for (String k : List.of("DefenseEnabled", "DefenseMaxPlayers", "DefenseMaxRuns", "DefenseDoors", "DefenseCourt", "DefenseCrystal", "DefenseYardCrystal", "DefenseCrystalNpc", "DefenseZone", "DefenseZoneMinZ", "DefenseZoneMaxZ", "DefenseSlotStep", "DefenseWaves", "DefenseBreakSeconds", "DefenseReviveSeconds", "DefenseGateHp", "DefenseCrystalHp", "DefenseSpawn", "DefenseSpawnDelayMs", "DefenseMelee", "DefensePack0", "DefensePack19", "DefenseBoss", "DefenseBoss19", "DefenseStartLevel", "DefenseExpRate", "DefenseExpWavePercent", "DefenseAdenaRate", "DefenseTierFrom", "DefenseShop", "DefensePriceArmor", "DefensePriceWeapon", "DefensePriceScroll", "DefensePriceBlessed", "DefenseGateRepair", "DefenseGateUpgrade", "DefenseBuffSeconds", "DefenseGuardLimit", "DefenseGuardPrice", "DefenseBots", "DefensePartySize", "DefenseHpStepPercent", "DefenseMobHpMul", "DefenseMobDefMul")) {
             assertTrue(json.contains("\"" + k + "\": {"), k);
         }
         assertTrue(json.contains("\"DefenseBuffSeconds\": { \"type\": \"int\", \"default\": 3600,"), "buffs last 1 hour by default");
         assertTrue(json.contains("\"DefenseHpStepPercent\": { \"type\": \"int\", \"default\": 25,"));
         assertTrue(json.contains("\"DefenseMobHpMul\": { \"type\": \"int\", \"default\": 65,"));
         assertTrue(json.contains("\"DefenseMobDefMul\": { \"type\": \"int\", \"default\": 70,"));
+        assertTrue(json.contains("\"DefenseWaves\": { \"type\": \"int\", \"default\": 20,"));
+        assertTrue(json.contains("\"DefenseBossWave\": { \"type\": \"int\", \"default\": 20,"));
         assertTrue(json.contains("\"DefenseExpRate\": { \"type\": \"int\", \"default\": 800,"));
+        assertTrue(json.contains("\"default\": \"100,100,100,100,110,130,150,170,200,230,270,310,350,400,470,525,625,700,825,925\""));
+        assertTrue(json.contains("\"DefenseSpawnDelayMs\": { \"type\": \"int\", \"default\": 1750,"));
+        assertTrue(json.contains("\"default\": \"1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20\""));
+        assertTrue(json.contains("\"default\": \"4,8,12,16,19\""));
         assertTrue(json.contains("\"DefenseCrystalNpc\": { \"type\": \"int\", \"default\": 95104,"));
         assertTrue(json.contains("22170001,22170002,22170003,22170004"));
-        // Waves 10-15 rebalanced to ~61-68; mini-boss / boss lowered from Varka/Ketra 78-80.
-        assertTrue(json.contains("\"default\": \"20772,20652,21524,21007,21076,21008,20976,21526\""));
-        assertTrue(json.contains("\"default\": \"20980\"") && json.contains("Hallate's Follower Mul"));
-        assertTrue(json.contains("\"default\": \"21078\"") && json.contains("Magus Valac"));
+        // Wave 4 +1 level (39-42); mini/boss spaced for 20 waves; final boss Ketra Prophet 80.
+        assertTrue(json.contains("\"default\": \"20778,20582,20583,20601,20602,20565\""));
+        assertTrue(json.contains("\"default\": \"20587\"") && json.contains("Timak Orc Shaman"));
+        assertTrue(json.contains("\"default\": \"21528\"") && json.contains("Anger of Splendor"));
+        assertTrue(json.contains("\"default\": \"21347\"") && json.contains("Ketra Prophet"));
         final String npcs = Files.readString(MOD.resolve("data/npcs/95100-arena.xml"), StandardCharsets.UTF_8);
         assertTrue(npcs.contains("id=\"95104\"") && npcs.contains("id=\"95109\"") && npcs.contains("id=\"95105\"") && npcs.contains("id=\"95108\"") && npcs.contains("id=\"95110\"") && npcs.contains("id=\"95121\""));
         assertTrue(Files.readString(MOD.resolve("data/spawns/arena.xml"), StandardCharsets.UTF_8).contains("id=\"95109\""));

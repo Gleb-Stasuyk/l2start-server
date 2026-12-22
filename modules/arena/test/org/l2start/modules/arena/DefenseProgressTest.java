@@ -17,12 +17,33 @@ class DefenseProgressTest {
     }
 
     @Test
+    void wavePercentAndEffectiveRate() {
+        final int[] pcts = { 100, 100, 100, 100, 110, 130, 150, 170, 200, 230, 270, 310, 350, 400, 470, 525, 625, 700, 825, 925 };
+        assertEquals(100, DefenseProgress.wavePercent(1, pcts));
+        assertEquals(100, DefenseProgress.wavePercent(4, pcts));
+        assertEquals(110, DefenseProgress.wavePercent(5, pcts));
+        assertEquals(925, DefenseProgress.wavePercent(20, pcts));
+        assertEquals(100, DefenseProgress.wavePercent(21, pcts));
+        assertEquals(100, DefenseProgress.wavePercent(1));
+        assertEquals(100, DefenseProgress.wavePercent(3, 100, 0, -5));
+        assertEquals(800, DefenseProgress.effectiveRate(800, 100));
+        assertEquals(880, DefenseProgress.effectiveRate(800, 110));
+        assertEquals(7400, DefenseProgress.effectiveRate(800, 925));
+        assertEquals(0, DefenseProgress.effectiveRate(800, 0));
+        assertEquals(0, DefenseProgress.effectiveRate(0, 100));
+    }
+
+    @Test
     void tiersFollowTheWaveMarks() {
         final int[] from = { 1, 2, 4, 7 };
         assertEquals(0, DefenseProgress.tier(1, from));
         assertEquals(1, DefenseProgress.tier(3, from));
         assertEquals(2, DefenseProgress.tier(6, from));
         assertEquals(3, DefenseProgress.tier(12, from));
+        final int[] twenty = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 };
+        assertEquals(0, DefenseProgress.tier(1, twenty));
+        assertEquals(3, DefenseProgress.tier(4, twenty));
+        assertEquals(19, DefenseProgress.tier(20, twenty));
     }
 
     @Test

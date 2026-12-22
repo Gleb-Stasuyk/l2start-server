@@ -38,6 +38,30 @@ final class DefenseProgress {
         return (template * rate) / players;
     }
 
+    /**
+     * Per-wave EXP scale from {@code DefenseExpWavePercent}: percent for {@code wave} (1-based), or 100 when
+     * the list is missing/short/non-positive. Clamped to at least 1 when a positive value is present.
+     */
+    static int wavePercent(int wave, int... percents) {
+        if ((percents == null) || (percents.length == 0) || (wave < 1)) {
+            return 100;
+        }
+        final int idx = wave - 1;
+        if (idx >= percents.length) {
+            return 100;
+        }
+        final int p = percents[idx];
+        return (p <= 0) ? 100 : p;
+    }
+
+    /** {@code DefenseExpRate} times the wave percent, integer division ({@code rate * percent / 100}). */
+    static int effectiveRate(int rate, int wavePercent) {
+        if ((rate <= 0) || (wavePercent <= 0)) {
+            return 0;
+        }
+        return (rate * wavePercent) / 100;
+    }
+
     /** Tier index for a wave. {@code from} is the first wave of each tier, ascending, starting at wave 1. */
     static int tier(int wave, int... from) {
         int t = 0;
