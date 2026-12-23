@@ -195,16 +195,17 @@ final class ArenaDominion {
         final StringBuilder sb = new StringBuilder("<html><title>").append(t(p, "arena.dominion.title")).append("</title><body>");
         sb.append("<center><font color=\"LEVEL\">").append(t(p, "arena.dominion.title")).append("</font></center><br>");
         sb.append(t(p, "arena.dominion.menu", ctx.config().getInt("DominionScoreToWin"), Math.max(1, ctx.config().getInt("DominionMatchSeconds") / 60))).append("<br><br>");
-        sb.append("<a action=\"").append(bp).append("auto\">").append(t(p, "arena.dominion.go.auto")).append("</a><br>");
         if (active(p)) {
             sb.append("<a action=\"").append(bp).append("leave\">").append(t(p, "arena.dominion.leave")).append("</a>");
         } else if (queued(p)) {
             final Queued q = queue.get(p.getObjectId());
             sb.append(queueStatus(p, q.side)).append("<br>");
+            sb.append("<a action=\"").append(bp).append("start\">").append(t(p, "arena.dominion.start")).append("</a><br>");
             sb.append("<a action=\"").append(bp).append("leave\">").append(t(p, "arena.dominion.leave")).append("</a>");
         } else {
             sb.append("<a action=\"").append(bp).append("blue\">").append(t(p, "arena.dominion.go.blue")).append("</a><br>");
             sb.append("<a action=\"").append(bp).append("red\">").append(t(p, "arena.dominion.go.red")).append("</a><br>");
+            sb.append("<a action=\"").append(bp).append("auto\">").append(t(p, "arena.dominion.go.auto")).append("</a><br>");
             sb.append("<a action=\"").append(bp).append("start\">").append(t(p, "arena.dominion.start")).append("</a>");
         }
         sb.append("</body></html>");
@@ -1002,13 +1003,15 @@ final class ArenaDominion {
                 }
             }
         }
-        final int blueBots = DominionRules.botSlots(size, blueReal);
-        final int redBots = DominionRules.botSlots(size, redReal);
+        final int blueSeated = blueReal;
+        final int redSeated = redReal;
+        final int blueBots = DominionRules.botSlots(size, blueSeated);
+        final int redBots = DominionRules.botSlots(size, redSeated);
         final int total = blueBots + redBots;
         if (total <= 0) {
             return;
         }
-        final Set<Integer> dps = DominionBots.dpsPool(new HashSet<>(BotRules.pool(ctx.config().getString("BotClasses"), Loadouts.classes())));
+        final List<Integer> dps = DominionBots.dpsPool(new HashSet<>(BotRules.pool(ctx.config().getString("BotClasses"), Loadouts.classes())));
         final List<Integer> blueClasses = DominionBots.lineup(blueBots, dps, rnd);
         final List<Integer> redClasses = DominionBots.lineup(redBots, dps, rnd);
         final List<Integer> allClasses = new ArrayList<>(blueClasses);
@@ -1032,11 +1035,11 @@ final class ArenaDominion {
                     int slot;
                     if (bi < blueClasses.size()) {
                         side = DominionRules.Side.BLUE;
-                        slot = blueReal + bi;
+                        slot = blueSeated + bi;
                         bi++;
                     } else {
                         side = DominionRules.Side.RED;
-                        slot = redReal + ri;
+                        slot = redSeated + ri;
                         ri++;
                     }
                     final Member mem = new Member(b, side, slot, true);
