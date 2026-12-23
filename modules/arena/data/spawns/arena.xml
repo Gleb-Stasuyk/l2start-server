@@ -5,5 +5,6 @@
 	<spawn name="arena_lobby">
 		<npc id="95100" x="83500" y="147850" z="-3404" heading="49152" respawnDelay="60" /> <!-- Arena Manager -->
 		<npc id="95109" x="83600" y="147850" z="-3404" heading="49152" respawnDelay="60" /> <!-- Torvald, defense -->
+		<npc id="95101" x="83700" y="147850" z="-3404" heading="49152" respawnDelay="60" /> <!-- Herald Dominus, dominion -->
 	</spawn>
 </list>

@@ -393,15 +393,17 @@ final class ArenaDominion {
             throw new IllegalStateException("altar " + label + " did not spawn");
         }
         n.setRandomWalking(false);
-        setAltarTitle(n, DominionCapture.Owner.NEUTRAL);
+        setAltarTitle(m, n, DominionCapture.Owner.NEUTRAL);
         return n;
     }
 
-    private void setAltarTitle(Npc altar, DominionCapture.Owner owner) {
+    private void setAltarTitle(Match match, Npc altar, DominionCapture.Owner owner) {
         if (altar == null) {
             return;
         }
-        altar.setTitle(ctx.i18n().get("arena.dominion.point." + DominionCapture.ownerKey(owner)));
+        final String key = "arena.dominion.point." + DominionCapture.ownerKey(owner);
+        final Player p = firstReal(match);
+        altar.setTitle(p != null ? t(p, key) : ctx.i18n().get("ru", key));
     }
 
     private void spawnBaseShops(Match m, boolean blue) {
@@ -471,9 +473,9 @@ final class ArenaDominion {
         capturePoint(m, m.pointA, pa, radius, capSec, dt);
         capturePoint(m, m.pointB, pb, radius, capSec, dt);
         capturePoint(m, m.pointC, pc, radius, capSec, dt);
-        setAltarTitle(m.altarA, m.pointA.owner);
-        setAltarTitle(m.altarB, m.pointB.owner);
-        setAltarTitle(m.altarC, m.pointC.owner);
+        setAltarTitle(m, m.altarA, m.pointA.owner);
+        setAltarTitle(m, m.altarB, m.pointB.owner);
+        setAltarTitle(m, m.altarC, m.pointC.owner);
     }
 
     private void capturePoint(Match m, DominionCapture.Point pt, ArenaRules.Point at, int radius, int capSec, long dtMs) {
