@@ -117,6 +117,19 @@ final class DominionRules {
         return "";
     }
 
+    /**
+     * Same as {@link #problem(Verdict, List)}, but when no mate matches (e.g. join of a player
+     * who is not yet in the queue) return {@code selfName} so i18n placeholders like {@code {0}}
+     * are not empty.
+     */
+    static String problem(Verdict verdict, List<Mate> mates, String selfName) {
+        final String who = problem(verdict, mates);
+        if (!who.isEmpty()) {
+            return who;
+        }
+        return selfName == null ? "" : selfName;
+    }
+
     /** "x,y;x,y;..." — at least 3 corners. */
     static Zone zone(String text, int minZ, int maxZ) {
         if ((text == null) || text.isBlank()) {

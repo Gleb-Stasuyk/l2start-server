@@ -45,6 +45,34 @@ class DominionRulesTest {
         assertEquals("B", DominionRules.problem(DominionRules.Verdict.BUSY, busy));
     }
 
+    /**
+     * Queued Dominion fighters must be marked {@code busy=false} for {@link DominionRules#start}:
+     * sitting in this queue is expected. A mate busy in another mode still blocks the launch.
+     */
+    @Test
+    void startAllowsQueuedMatesButBlocksOtherModeBusy() {
+        final List<DominionRules.Mate> queuedOnly = List.of(
+            new DominionRules.Mate("Blue1", DominionRules.Side.BLUE, true, false, false),
+            new DominionRules.Mate("Red1", DominionRules.Side.RED, true, false, false));
+        assertEquals(DominionRules.Verdict.OK, DominionRules.start(true, 0, 2, queuedOnly));
+
+        final List<DominionRules.Mate> mixed = List.of(
+            new DominionRules.Mate("Blue1", DominionRules.Side.BLUE, true, false, false),
+            new DominionRules.Mate("BusyGuy", DominionRules.Side.RED, true, true, false));
+        assertEquals(DominionRules.Verdict.BUSY, DominionRules.start(true, 0, 2, mixed));
+        assertEquals("BusyGuy", DominionRules.problem(DominionRules.Verdict.BUSY, mixed));
+        assertEquals("BusyGuy", DominionRules.problem(DominionRules.Verdict.BUSY, mixed, "Self"));
+    }
+
+    @Test
+    void problemFallsBackToSelfNameWhenNoMateMatches() {
+        assertEquals("", DominionRules.problem(DominionRules.Verdict.BUSY, List.of()));
+        assertEquals("Hero", DominionRules.problem(DominionRules.Verdict.BUSY, List.of(), "Hero"));
+        assertEquals("Hero", DominionRules.problem(DominionRules.Verdict.NOT_LOBBY, List.of(
+            new DominionRules.Mate("Ok", DominionRules.Side.BLUE, true, false, false)), "Hero"));
+        assertEquals("", DominionRules.problem(DominionRules.Verdict.BUSY, List.of(), null));
+    }
+
     @Test
     void botSlotsFillToTeamSize() {
         assertEquals(8, DominionRules.botSlots(9, 1));
@@ -93,5 +121,22 @@ class DominionRulesTest {
         final String npcs = Files.readString(MOD.resolve("data/npcs/95100-arena.xml"), StandardCharsets.UTF_8);
         assertTrue(npcs.contains("id=\"95101\"") && npcs.contains("id=\"95122\""));
         assertTrue(Files.readString(MOD.resolve("data/spawns/arena.xml"), StandardCharsets.UTF_8).contains("id=\"95101\""));
+    }
+
+    /**
+     * Runtime contract (ArenaDominion is Mobius-bound): queue join uses full busy (incl. queued),
+     * launch mates use busyOutsideQueue so queued players are not rejected as «уже в другом бою».
+     * Start without a prior join auto-seats the clicker first.
+     */
+    @Test
+    void dominionRuntimeSeparatesQueueBusyFromLaunchBusy() throws Exception {
+        final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDominion.java"), StandardCharsets.UTF_8);
+        assertTrue(src.contains("private boolean busyOutsideQueue(Player p)"), "launch busy helper");
+        assertTrue(src.contains("return queued(p) || busyOutsideQueue(p);"), "join busy includes queued");
+        assertTrue(src.contains("busyOutsideQueue(o)"), "matesFromQueue must not treat queued as busy");
+        assertFalse(src.contains("busy(o)"), "matesFromQueue must not call busy(o)");
+        assertTrue(src.contains("DominionRules.problem(v, matesFromQueue(), p.getName())"), "join refuse names the clicker");
+        assertTrue(src.contains("if (!queued(p)) {\n            joinAuto(p);"), "start auto-joins when not queued");
+        assertTrue(src.contains("if (queued(p)) {\n            final Queued q = queue.get(p.getObjectId());"), "double-join keeps status, no false busy");
     }
 }
