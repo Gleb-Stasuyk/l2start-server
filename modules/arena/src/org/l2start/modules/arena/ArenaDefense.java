@@ -239,7 +239,8 @@ final class ArenaDefense {
         if (active(p)) {
             sb.append("<a action=\"").append(bp).append("leave\">").append(t(p, "arena.defense.leave")).append("</a>");
         } else {
-            sb.append("<a action=\"").append(bp).append("go\">").append(t(p, "arena.defense.go")).append("</a>");
+            sb.append("<a action=\"").append(bp).append("go\">").append(t(p, "arena.defense.goBots")).append("</a><br>");
+            sb.append("<a action=\"").append(bp).append("go solo\">").append(t(p, "arena.defense.goSolo")).append("</a>");
         }
         sb.append("<br><a action=\"bypass _bbsdefense top\">Рекорды Обороны</a>");
         sb.append("</body></html>");
@@ -248,7 +249,16 @@ final class ArenaDefense {
         p.sendPacket(msg);
     }
 
+    /** Start a Defense run and fill empty seats with bots (default). */
     synchronized void start(Player p) {
+        start(p, true);
+    }
+
+    /**
+     * @param withBots true = fill empty seats up to DefensePartySize with arena bots (when DefenseBots / bots-core allow);
+     *                 false = live players only, no hired hands
+     */
+    synchronized void start(Player p, boolean withBots) {
         if (!ctx.config().getBoolean("DefenseEnabled")) {
             p.sendMessage(t(p, "arena.defense.off"));
             return;
@@ -353,8 +363,8 @@ final class ArenaDefense {
             o.sendMessage(t(o, "arena.defense.start", ctx.config().getInt("DefenseStartLevel"), ctx.config().getInt("DefenseStartSeconds")));
         }
         final int seats = Math.min(max, ctx.config().getInt("DefensePartySize"));
-        final int bots = fillBots(r, p, Math.max(0, seats - team.size()));
-        ctx.log().info("defense start: " + p.getName() + " with " + team.size() + " player(s)" + (bots > 0 ? " + " + bots + " bots" : "") + " in instance " + r.instanceId);
+        final int bots = withBots ? fillBots(r, p, Math.max(0, seats - team.size())) : 0;
+        ctx.log().info("defense start: " + p.getName() + " with " + team.size() + " player(s)" + (bots > 0 ? " + " + bots + " bots" : " (no bots)") + " in instance " + r.instanceId);
         ctx.metrics().counter("defenseRuns").inc();
     }
 
@@ -2674,7 +2684,7 @@ final class ArenaDefense {
             return 0;
         }
         r.botsComing = true;
-        final List<Integer> classes = BotRules.defenseBots(n, r.members.size() + n, BotRules.pool(ctx.config().getString("BotClasses"), Loadouts.classes()), ThreadLocalRandom.current());
+        final List<Integer> classes = BotRules.defenseBots(n, r.members.size() + n, BotRules.defensePool(ctx.config().getString("BotClasses"), Loadouts.classes()), ThreadLocalRandom.current());
         final ArenaRules.Point court = ArenaRules.parsePoint(ctx.config().getString("DefenseCourt"));
         supply.spawn(classes, court.x(), court.y(), court.z(), ctx.config().getInt("BotLevel"), bot -> {
         }, list -> {
@@ -2851,6 +2861,8 @@ final class ArenaDefense {
     static final int[][] BOT_DAGGER_SETS = { { 225, 224 }, { 6358, 232 }, { 4778 }, { 5618, 235, 236 }, { 6590, 6367 } };
     static final int[][] BOT_MAGE_WEP_SETS = { { 178, 187, 188 }, { 6313, 200 }, { 7722, 148, 210 }, { 5643, 150, 151, 212, 213 }, { 6608, 6579, 6366 } };
     static final int[][] BOT_SWORD_SETS = { { 2499, 70, 129 }, { 6349, 135 }, { 4719, 79, 78, 142 }, { 5647, 80, 81, 2500 }, { 6581, 6364, 6365, 6370 } };
+    /** Dual swords for BD / SWS by grade D..S (Interlude client ids). */
+    static final int[][] BOT_DUAL_SETS = { { 2516 }, { 2572, 2559 }, { 2626 }, { 5706, 8938 }, { 6580 } };
 
     private static int[] pickArmor(int[][][] sets, int grade, int variant) {
         final int[][] g = sets[grade];
@@ -2891,6 +2903,11 @@ final class ArenaDefense {
         return (goal == 93) || (goal == 101) || (goal == 108);
     }
 
+    /** BD (107) and SWS (100) — dual swords, dances/songs. */
+    private static boolean isDualGoal(int goal) {
+        return (goal == BotRules.SPECTRAL_DANCER) || (goal == BotRules.SWORD_MUSE);
+    }
+
     private static boolean isMageGoal(int goal) {
         return ((goal >= 94) && (goal <= 98)) || ((goal >= 103) && (goal <= 105)) || ((goal >= 110) && (goal <= 112)) || (goal == 115) || (goal == 116);
     }
@@ -2919,7 +2936,7 @@ final class ArenaDefense {
         }
         final int variant = m.slot;
         final int[] armor = pickArmor(isMageGoal(m.goal) ? BOT_ROBE_SETS : (isArcherGoal(m.goal) || isDaggerGoal(m.goal)) ? BOT_LIGHT_SETS : BOT_HEAVY_SETS, grade, variant);
-        final int weapon = pickWeapon(isMageGoal(m.goal) ? BOT_MAGE_WEP_SETS : isArcherGoal(m.goal) ? BOT_BOW_SETS : isDaggerGoal(m.goal) ? BOT_DAGGER_SETS : BOT_SWORD_SETS, grade, variant);
+        final int weapon = pickWeapon(isMageGoal(m.goal) ? BOT_MAGE_WEP_SETS : isArcherGoal(m.goal) ? BOT_BOW_SETS : isDaggerGoal(m.goal) ? BOT_DAGGER_SETS : isDualGoal(m.goal) ? BOT_DUAL_SETS : BOT_SWORD_SETS, grade, variant);
         for (int id : armor) {
             give(p, m.saved, id, 1, true);
         }

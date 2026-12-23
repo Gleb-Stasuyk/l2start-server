@@ -1,0 +1,72 @@
+package org.l2start.bots.brain.basic;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+import org.l2start.bots.api.PartyMember;
+import org.l2start.bots.api.Pos;
+import org.l2start.bots.api.SkillView;
+import org.l2start.bots.testkit.BrainHarness;
+import org.l2start.bots.testkit.FakeWorld;
+
+/**
+ * Defense / Waves hold: BD dances, SWS songs and PP buffs run via partyCare while arenaGo is false
+ * (no wave fight), without requiring a separate party-hunt assignment.
+ */
+class WaveHuntCareTest {
+    @Test
+    void bladedancerDancesOnHold() {
+        final FakeWorld w = holdWorld(107);
+        w.addSkill(271, SkillView.Kind.OTHER, 20, 2000); // Dance of the Warrior
+        final BrainHarness h = harness(w, 61);
+        w.setParty(mate(beside(w, 100), 2)); // melee mate
+        w.setMp(w.maxMp());
+        h.run(8_000);
+        assertTrue(w.partyCasts.stream().anyMatch(c -> c.startsWith("271>")), "BD dance on hold: " + w.partyCasts + " " + h.notes());
+    }
+
+    @Test
+    void swordsingerSingsOnHold() {
+        final FakeWorld w = holdWorld(100);
+        w.addSkill(269, SkillView.Kind.OTHER, 20, 2000); // Song of Hunter
+        final BrainHarness h = harness(w, 62);
+        w.setParty(mate(beside(w, 100), 2));
+        w.setMp(w.maxMp());
+        h.run(8_000);
+        assertTrue(w.partyCasts.stream().anyMatch(c -> c.startsWith("269>")), "SWS song on hold: " + w.partyCasts + " " + h.notes());
+    }
+
+    @Test
+    void prophetBuffsOnHold() {
+        final FakeWorld w = holdWorld(98);
+        w.addSkill(1068, SkillView.Kind.OTHER, 20, 2000); // Might
+        final BrainHarness h = harness(w, 63);
+        w.setParty(mate(beside(w, 100), 2));
+        w.setMp(w.maxMp());
+        h.run(8_000);
+        assertTrue(w.partyCasts.stream().anyMatch(c -> c.startsWith("1068>")), "PP buff on hold: " + w.partyCasts + " " + h.notes());
+    }
+
+    private static FakeWorld holdWorld(int classId) {
+        final FakeWorld w = new FakeWorld(classId, BasicBrainTest.TOWN, false);
+        w.classId = classId;
+        w.arenaPve = true;
+        w.arenaGo = false; // hold between waves
+        w.setPeace(false);
+        w.setLevel(40);
+        return w;
+    }
+
+    private static BrainHarness harness(FakeWorld w, long seed) {
+        final BasicBrain b = new BasicBrain(1, BasicBrainTest.zones(), BasicBrainTest.VILLAGES, new MobClaims());
+        return new BrainHarness(b, BasicBrainTest.info(false), w, seed);
+    }
+
+    private static PartyMember mate(Pos at, int classId) {
+        return new PartyMember(900, "Mate", classId, 40, at, 0, 100, 100, false, 0, true);
+    }
+
+    private static Pos beside(FakeWorld w, int dx) {
+        return new Pos(w.pos().x() + dx, w.pos().y(), 0);
+    }
+}

@@ -200,6 +200,32 @@ final class ArenaShop {
         return Math.max(1, ctx.config().getInt("DefenseGmShopRate"));
     }
 
+    /**
+     * Crystal Scroll (100% enchant) item ids → synthetic reference price = exactly 2× the matching Blessed scroll
+     * Interlude reference price. Stock ItemData leaves Crystal scrolls at price 0, so without this they never appear
+     * in the paid Defense GM shop. EnchantItemData already gives them bonusRate 100 (never fail / never break).
+     */
+    static final java.util.Map<Integer, Long> CRYSTAL_SCROLL_REF = java.util.Map.ofEntries(
+        java.util.Map.entry(957, 1_800_000L), // Crystal W D = 2 × Blessed 6575 (900_000)
+        java.util.Map.entry(958, 200_000L), // Crystal A D = 2 × Blessed 6576 (100_000)
+        java.util.Map.entry(953, 6_000_000L), // Crystal W C = 2 × Blessed 6573 (3_000_000)
+        java.util.Map.entry(954, 700_000L), // Crystal A C = 2 × Blessed 6574 (350_000)
+        java.util.Map.entry(949, 14_000_000L), // Crystal W B = 2 × Blessed 6571 (7_000_000)
+        java.util.Map.entry(950, 1_500_000L), // Crystal A B = 2 × Blessed 6572 (750_000)
+        java.util.Map.entry(731, 30_000_000L), // Crystal W A = 2 × Blessed 6569 (15_000_000)
+        java.util.Map.entry(732, 3_600_000L), // Crystal A A = 2 × Blessed 6570 (1_800_000)
+        java.util.Map.entry(961, 60_000_000L), // Crystal W S = 2 × Blessed 6577 (30_000_000)
+        java.util.Map.entry(962, 9_000_000L) // Crystal A S = 2 × Blessed 6578 (4_500_000)
+    );
+    /** Blessed scroll ids paired with Crystal scrolls above (same grade / weapon|armor). */
+    static final java.util.Map<Integer, Integer> CRYSTAL_TO_BLESSED = java.util.Map.ofEntries(
+        java.util.Map.entry(957, 6575), java.util.Map.entry(958, 6576),
+        java.util.Map.entry(953, 6573), java.util.Map.entry(954, 6574),
+        java.util.Map.entry(949, 6571), java.util.Map.entry(950, 6572),
+        java.util.Map.entry(731, 6569), java.util.Map.entry(732, 6570),
+        java.util.Map.entry(961, 6577), java.util.Map.entry(962, 6578)
+    );
+
     /** Paid copy of a stock GM shop list: reference price x session GM rate %, at least 1 adena; no reference price, not sold. */
     private BuyListHolder paid(int listId, int rate) {
         final int r = Math.max(1, rate);
@@ -212,7 +238,10 @@ final class ArenaShop {
             final BuyListHolder copy = new BuyListHolder(id);
             if (stock != null) {
                 for (Product pr : stock.getProducts()) {
-                    final long ref = pr.getItem().getReferencePrice();
+                    long ref = pr.getItem().getReferencePrice();
+                    if (ref <= 0) {
+                        ref = crystalScrollReference(pr.getItem().getId());
+                    }
                     if (ref <= 0) {
                         continue;
                     }
@@ -221,6 +250,11 @@ final class ArenaShop {
             }
             return copy;
         });
+    }
+
+    /** Synthetic reference for a Crystal (100%) enchant scroll, or 0 when the item is not one. */
+    static long crystalScrollReference(int itemId) {
+        return CRYSTAL_SCROLL_REF.getOrDefault(itemId, 0L);
     }
 
     /** One item in the paid Defense shop: reference price x rate %, rounded, at least 1 adena. */

@@ -608,7 +608,7 @@ public final class ArenaModule implements GameModule {
             final String[] a = command.trim().split("\\s+");
             final String what = a.length > 1 ? a[1] : "show";
             switch (what) {
-                case "go" -> defense.start(player);
+                case "go" -> defense.start(player, (a.length < 3) || !a[2].equalsIgnoreCase("solo"));
                 case "leave" -> defense.leave(player);
                 default -> defense.show(origin.asNpc(), player);
             }

@@ -174,6 +174,12 @@ public final class FakeWorld {
     /** Every added skill that went off: "id->target". */
     public final List<String> casts = new ArrayList<>();
     public int classId = -1;
+    /** Arena / Defense PvE: when true, BasicBrain uses {@link #arenaGo} and {@link #arenaMobs} instead of world hunt. */
+    public boolean arenaPve;
+    /** Arena PvE: wave is fighting. False = hold (heal / party buffs between waves). */
+    public boolean arenaGo;
+    /** Arena PvE: object ids of the living wave monsters. */
+    public final java.util.Set<Integer> arenaMobs = new java.util.LinkedHashSet<>();
     public int charges;
     public int petId;
     public double petHp;
@@ -921,6 +927,21 @@ public final class FakeWorld {
                 }
                 final Long until = effectUntil.getOrDefault(objectId, Map.of()).get(skillId);
                 return until == null ? -1 : (int) Math.max(0, (until - now) / 1000);
+            }
+
+            @Override
+            public boolean arenaPve() {
+                return arenaPve;
+            }
+
+            @Override
+            public boolean arenaGo() {
+                return arenaGo;
+            }
+
+            @Override
+            public java.util.Set<Integer> arenaMobs() {
+                return java.util.Set.copyOf(arenaMobs);
             }
         };
     }
