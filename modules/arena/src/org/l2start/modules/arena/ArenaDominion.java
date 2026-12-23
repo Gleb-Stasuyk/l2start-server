@@ -176,8 +176,19 @@ final class ArenaDominion {
         return ctx.i18n().get(p, key, args);
     }
 
+    /**
+     * Busy for joining the Dominion queue: already queued/active here, or another arena mode.
+     * Do not use this for {@link #matesFromQueue()} / {@link #launchMatch(Player)} — every queued
+     * player would look busy and the match could never start.
+     */
     private boolean busy(Player p) {
-        return active(p) || queued(p) || matches.inMatch(p) || matches.queuedAnywhere(p) || waves.active(p) || ffa.involved(p) || ((defense != null) && defense.active(p));
+        return queued(p) || busyOutsideQueue(p);
+    }
+
+    /** Busy for launching: active Dominion match or another arena mode — not mere presence in this queue. */
+    private boolean busyOutsideQueue(Player p) {
+        return active(p) || matches.inMatch(p) || matches.queuedAnywhere(p) || waves.active(p) || ffa.involved(p)
+            || ((defense != null) && defense.active(p));
     }
 
     private DominionRules.Zone zone() {
@@ -233,6 +244,11 @@ final class ArenaDominion {
             p.sendMessage(t(p, "arena.dominion.off"));
             return;
         }
+        if (queued(p)) {
+            final Queued q = queue.get(p.getObjectId());
+            p.sendMessage(queueStatus(p, q.side));
+            return;
+        }
         if (p.isSubClassActive()) {
             p.sendMessage(t(p, "arena.dominion.subclass", p.getName()));
             return;
@@ -247,7 +263,8 @@ final class ArenaDominion {
             }
         }
         final DominionRules.Verdict v = DominionRules.join(true, side, blue, red, teamSize(), ArenaLoadout.inLobby(p) && !p.isDead(), busy(p), false);
-        refuse(p, v, DominionRules.problem(v, matesFromQueue()), "");
+        // p is not in queue yet, so matesFromQueue() cannot name them — fall back to p.getName().
+        refuse(p, v, DominionRules.problem(v, matesFromQueue(), p.getName()), "");
         if (v != DominionRules.Verdict.OK) {
             return;
         }
@@ -256,9 +273,18 @@ final class ArenaDominion {
         tryAutoStart();
     }
 
+    /**
+     * Start now: if the clicker is not queued yet, seat them on the thinner side first
+     * (same as «Auto»), then launch. Already-queued players just kick off the match.
+     */
     synchronized void start(Player p) {
+        if (!queued(p)) {
+            joinAuto(p);
+            if (!queued(p)) {
+                return;
+            }
+        }
         if (queue.isEmpty()) {
-            p.sendMessage(t(p, "arena.dominion.notLobby"));
             return;
         }
         launchMatch(p);
@@ -288,7 +314,8 @@ final class ArenaDominion {
             final Player o = World.getPlayer(e.getKey());
             final String name = o == null ? "?" : o.getName();
             final Queued q = e.getValue();
-            out.add(new DominionRules.Mate(name, q.side, ArenaLoadout.inLobby(o) && (o != null) && !o.isDead(), busy(o), o != null && o.isSubClassActive()));
+            // Seated in this queue is expected — only other modes / active Dominion count as busy.
+            out.add(new DominionRules.Mate(name, q.side, ArenaLoadout.inLobby(o) && (o != null) && !o.isDead(), busyOutsideQueue(o), o != null && o.isSubClassActive()));
         }
         return out;
     }
