@@ -132,6 +132,10 @@ final class ArenaDominion {
         Npc miniRb;
         boolean miniRbUp;
         boolean botsFilling;
+
+        Match(int instanceId) {
+            this.instanceId = instanceId;
+        }
     }
 
     private final ModuleContext ctx;
@@ -190,7 +194,8 @@ final class ArenaDominion {
         final String bp = "bypass -h npc_" + npc.getObjectId() + "_dominion ";
         final StringBuilder sb = new StringBuilder("<html><title>").append(t(p, "arena.dominion.title")).append("</title><body>");
         sb.append("<center><font color=\"LEVEL\">").append(t(p, "arena.dominion.title")).append("</font></center><br>");
-        sb.append(t(p, "arena.dominion.menu")).append("<br><br>");
+        sb.append(t(p, "arena.dominion.menu", ctx.config().getInt("DominionScoreToWin"), Math.max(1, ctx.config().getInt("DominionMatchSeconds") / 60))).append("<br><br>");
+        sb.append("<a action=\"").append(bp).append("auto\">").append(t(p, "arena.dominion.go.auto")).append("</a><br>");
         if (active(p)) {
             sb.append("<a action=\"").append(bp).append("leave\">").append(t(p, "arena.dominion.leave")).append("</a>");
         } else if (queued(p)) {
@@ -206,6 +211,20 @@ final class ArenaDominion {
         final NpcHtmlMessage msg = new NpcHtmlMessage(npc.getObjectId());
         msg.setHtml(sb.toString());
         p.sendPacket(msg);
+    }
+
+    /** Join the thinner side (Blue on a tie). */
+    synchronized void joinAuto(Player p) {
+        int blue = 0;
+        int red = 0;
+        for (Queued q : queue.values()) {
+            if (q.side == DominionRules.Side.BLUE) {
+                blue++;
+            } else {
+                red++;
+            }
+        }
+        join(p, DominionRules.thinner(blue, red));
     }
 
     synchronized void join(Player p, DominionRules.Side side) {
@@ -321,8 +340,7 @@ final class ArenaDominion {
         final Instance instance = InstanceManager.getInstance().createDynamicInstance(0);
         instance.setEjectTime(0);
         instance.setAllowSummon(true);
-        final Match m = new Match();
-        m.instanceId = instance.getId();
+        final Match m = new Match(instance.getId());
         final int matchSec = ctx.config().getInt("DominionMatchSeconds");
         m.endsAt = System.currentTimeMillis() + (matchSec * 1000L);
         m.holdTickAt = System.currentTimeMillis() + (ctx.config().getInt("DominionHoldTickSeconds") * 1000L);
@@ -331,14 +349,14 @@ final class ArenaDominion {
         all.add(m);
         try {
             spawnWorld(m);
-        } catch (RuntimeException e) {
-            ctx.log().warn("dominion spawn failed: " + e.getMessage());
+        } catch (RuntimeException ex) {
+            ctx.log().warn("dominion spawn failed: " + ex.getMessage());
             tearDown(m);
             if (starter != null) {
                 starter.sendMessage(t(starter, "arena.dominion.fail"));
             }
-            for (Map.Entry<Integer, Queued> e : seated.entrySet()) {
-                queue.put(e.getKey(), e.getValue());
+            for (Map.Entry<Integer, Queued> entry : seated.entrySet()) {
+                queue.put(entry.getKey(), entry.getValue());
             }
             return;
         }
@@ -990,7 +1008,7 @@ final class ArenaDominion {
         if (total <= 0) {
             return;
         }
-        final List<Integer> dps = DominionBots.dpsPool(BotRules.pool(ctx.config().getString("BotClasses"), Loadouts.classes()));
+        final Set<Integer> dps = DominionBots.dpsPool(new HashSet<>(BotRules.pool(ctx.config().getString("BotClasses"), Loadouts.classes())));
         final List<Integer> blueClasses = DominionBots.lineup(blueBots, dps, rnd);
         final List<Integer> redClasses = DominionBots.lineup(redBots, dps, rnd);
         final List<Integer> allClasses = new ArrayList<>(blueClasses);
