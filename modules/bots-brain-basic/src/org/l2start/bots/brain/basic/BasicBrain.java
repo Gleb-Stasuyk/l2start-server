@@ -207,9 +207,14 @@ public final class BasicBrain implements Brain {
             if (!w.arenaGo()) {
                 endFight();
                 if (!me.casting()) {
+                    // Hold between waves: heal, then party dances/songs/buffs (BD/SWS/PP), then self buffs.
                     final long cared = partyHealOnly(ctx, w, me, now);
                     if (cared > 0) {
                         return cared;
+                    }
+                    final long party = partyCare(ctx, w, me, now, null);
+                    if (party > 0) {
+                        return party;
                     }
                     final long buffed = selfBuff(ctx, me, now);
                     if (buffed > 0) {
@@ -240,6 +245,11 @@ public final class BasicBrain implements Brain {
             final NpcView mob = id == 0 ? null : w.npc(id);
             if ((mob == null) || mob.dead() || (mob.distance() > 900)) {
                 endFight();
+                // Between packs: refresh party dances/songs/buffs without stalling the fight.
+                final long party = partyCare(ctx, w, me, now, null);
+                if (party > 0) {
+                    return party;
+                }
                 final long buffed = selfBuff(ctx, me, now);
                 if (buffed > 0) {
                     return buffed;
@@ -2747,7 +2757,8 @@ public final class BasicBrain implements Brain {
 
     private long partyCare(BrainContext ctx, WorldView w, SelfView me, long now, NpcView attacker) {
         final List<PartyMember> pm = w.party();
-        if (!partyPlay || pm.isEmpty() || me.casting() || me.sitting() || rbNoHeal()) {
+        // partyPlay for hunt parties; waveHunt for Defense / Waves hold (BD dances, SWS songs, PP buffs).
+        if ((!partyPlay && !waveHunt) || pm.isEmpty() || me.casting() || me.sitting() || rbNoHeal()) {
             return 0;
         }
         PartyMember hurt = rbInParty ? rbHurtAlly(w) : null;

@@ -88,9 +88,11 @@ class DefenseRulesTest {
         assertTrue(Files.readString(MOD.resolve("data/spawns/arena.xml"), StandardCharsets.UTF_8).contains("id=\"95109\""));
         for (String lang : List.of("ru", "en")) {
             final String text = Files.readString(MOD.resolve("i18n/messages_" + lang + ".properties"), StandardCharsets.UTF_8);
-            for (String k : List.of("arena.defense.title", "arena.defense.menu", "arena.defense.go", "arena.defense.start", "arena.defense.back", "arena.defense.end", "arena.defense.busy", "arena.defense.notLobby", "arena.defense.wave", "arena.defense.crystal", "arena.defense.win", "arena.defense.dead", "arena.defense.subclass", "arena.defense.level", "arena.defense.noElixir", "arena.defense.shop.broke", "arena.defense.merchant", "arena.defense.commandant", "arena.defense.yard.limit", "arena.defense.noBots", "arena.defense.shop.greet", "arena.defense.yard.greet", "arena.defense.yard.down")) {
+            for (String k : List.of("arena.defense.title", "arena.defense.menu", "arena.defense.go", "arena.defense.goBots", "arena.defense.goSolo", "arena.defense.start", "arena.defense.back", "arena.defense.end", "arena.defense.busy", "arena.defense.notLobby", "arena.defense.wave", "arena.defense.crystal", "arena.defense.win", "arena.defense.dead", "arena.defense.subclass", "arena.defense.level", "arena.defense.noElixir", "arena.defense.shop.broke", "arena.defense.merchant", "arena.defense.commandant", "arena.defense.yard.limit", "arena.defense.noBots", "arena.defense.shop.greet", "arena.defense.yard.greet", "arena.defense.yard.down")) {
                 assertTrue(text.contains(k + "="), lang + " " + k);
             }
+            assertTrue(text.contains("arena.defense.goBots="));
+            assertTrue(text.contains("arena.defense.goSolo="));
         }
     }
 

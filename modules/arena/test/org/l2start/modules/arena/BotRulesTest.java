@@ -62,24 +62,45 @@ class BotRulesTest {
     }
 
     @Test
-    void defenseBotsAlwaysSeatACardinalWhenAnyBotFills() {
-        final List<Integer> pool = BotRules.pool("", Loadouts.classes());
+    void defensePoolExcludesSummoners() {
+        final List<Integer> pool = BotRules.defensePool("", Loadouts.classes());
+        assertFalse(pool.isEmpty());
+        for (int id : BotRules.SUMMONERS) {
+            assertFalse(pool.contains(id), "summoner " + id + " must stay out of Defense bot pool");
+            assertTrue(Loadouts.classes().contains(id), "live players may still pick summoner " + id);
+        }
+        assertTrue(BotRules.pool("", Loadouts.classes()).stream().anyMatch(BotRules.SUMMONERS::contains),
+            "PvP pool may still list summoners");
+        assertEquals(Set.of(96, 104, 111), BotRules.SUMMONERS);
+    }
+
+    @Test
+    void defenseBotsSeatCardinalBdSwsPpThenDpsWithoutSummoners() {
+        final List<Integer> pool = BotRules.defensePool("", Loadouts.classes());
         final Random rnd = new Random(11);
-        final List<Integer> one = BotRules.defenseBots(1, 2, pool, rnd);
-        assertEquals(List.of(BotRules.CARDINAL), one);
-        final List<Integer> duo = BotRules.defenseBots(2, 3, pool, rnd);
-        assertEquals(BotRules.CARDINAL, duo.get(0));
-        assertTrue(duo.stream().anyMatch(BotRules.TANKS::contains) || duo.stream().anyMatch(BotRules.CASTERS::contains));
+        assertEquals(List.of(BotRules.CARDINAL), BotRules.defenseBots(1, 2, pool, rnd));
+        assertEquals(List.of(BotRules.CARDINAL, BotRules.SPECTRAL_DANCER), BotRules.defenseBots(2, 3, pool, rnd));
+        assertEquals(List.of(BotRules.CARDINAL, BotRules.SPECTRAL_DANCER, BotRules.SWORD_MUSE), BotRules.defenseBots(3, 4, pool, rnd));
+        final List<Integer> four = BotRules.defenseBots(4, 5, pool, rnd);
+        assertEquals(List.of(BotRules.CARDINAL, BotRules.SPECTRAL_DANCER, BotRules.SWORD_MUSE, BotRules.HIEROPHANT), four);
         final List<Integer> full = BotRules.defenseBots(8, 9, pool, rnd);
         assertEquals(8, full.size());
         assertEquals(BotRules.CARDINAL, full.get(0));
+        assertEquals(BotRules.SPECTRAL_DANCER, full.get(1));
+        assertEquals(BotRules.SWORD_MUSE, full.get(2));
+        assertEquals(BotRules.HIEROPHANT, full.get(3));
         assertEquals(1, full.stream().filter(id -> id == BotRules.CARDINAL).count());
         assertTrue(full.stream().anyMatch(BotRules.TANKS::contains));
-        assertTrue(full.stream().anyMatch(BotRules.CASTERS::contains));
+        assertTrue(full.stream().anyMatch(BotRules.DEFENSE_CASTERS::contains));
+        assertTrue(full.stream().noneMatch(BotRules.SUMMONERS::contains));
         assertTrue(BotRules.defenseBots(0, 9, pool, rnd).isEmpty());
         assertEquals(97, BotRules.CARDINAL);
-        assertTrue(Loadouts.classes().contains(BotRules.CARDINAL));
+        assertEquals(107, BotRules.SPECTRAL_DANCER);
+        assertEquals(100, BotRules.SWORD_MUSE);
+        assertEquals(98, BotRules.HIEROPHANT);
+        assertTrue(Loadouts.classes().containsAll(List.of(97, 107, 100, 98)));
         assertTrue(Loadouts.kits(BotRules.CARDINAL).stream().allMatch(k -> k.armor() == Loadouts.Armor.ROBE));
+        assertTrue(Loadouts.kits(BotRules.HIEROPHANT).stream().allMatch(k -> k.armor() == Loadouts.Armor.ROBE));
     }
 
     private static boolean contains(int[] ids, int id) {
@@ -121,5 +142,6 @@ class BotRulesTest {
         final String view = Files.readString(Path.of("modules/bots-core/src/org/l2start/bots/core/MobiusWorldView.java"), StandardCharsets.UTF_8);
         assertTrue(view.contains("ArenaFightBoard.get(p.getObjectId())"));
         assertEquals(Set.of(97, 98, 105, 112), BotRules.SUPPORT);
+        assertEquals(Set.of(96, 104, 111), BotRules.SUMMONERS);
     }
 }
