@@ -71,7 +71,7 @@ class DominionRulesTest {
 
     @Test
     void zoneParsesColiseumPolygonAndContainsBases() throws Exception {
-        final String poly = "151252,45918;151253,47550;150767,48129;148252,48132;147751,47545;147744,45916;148238,45301;150781,45307";
+        final String poly = "147078,46203;147779,46196;148238,45301;150781,45307;151252,45918;151928,46183;151925,47248;151253,47550;150767,48129;148252,48132;147751,47545;147078,47258";
         final DominionRules.Zone z = DominionRules.zone(poly, -3600, -3200);
         assertTrue(z.contains(147400, 46730, -3400));
         assertTrue(z.contains(151570, 46730, -3400));

@@ -7,1723 +7,249 @@
   "platform": "^1.21",
   "entrypoint": "org.l2start.modules.arena.ArenaModule",
   "dependencies": [
-    {
-      "id": "bots-core",
-      "version": "^0.8.0",
-      "optional": true
-    }
+    { "id": "bots-core", "version": "^0.8.0", "optional": true }
   ],
-  "defaultEnabled": {
-    "solo": false,
-    "online": false
-  },
-  "data": {
-    "npcs": "data/npcs",
-    "spawns": "data/spawns",
-    "html": "data/html",
-    "buylists": "data/buylists"
-  },
-  "reserves": {
-    "npcs": [
-      [
-        95100,
-        95199
-      ]
-    ],
-    "multisell": [
-      [
-        95100,
-        95199
-      ]
-    ],
-    "buylists": [
-      [
-        95100,
-        95199
-      ]
-    ]
-  },
+  "defaultEnabled": { "solo": false, "online": false },
+  "data": { "npcs": "data/npcs", "spawns": "data/spawns", "html": "data/html", "buylists": "data/buylists" },
+  "reserves": { "npcs": [[95100, 95199]], "multisell": [[95100, 95199]], "buylists": [[95100, 95199]] },
   "migrations": "sql",
   "config": {
-    "ArenaMode": {
-      "type": "bool",
-      "default": true,
-      "reloadable": true,
-      "description": "true = closed world rules of the arena are active (return to the lobby). false = the module is loaded but does nothing (stock spawns come back after a restart)."
-    },
-    "StockSpawns": {
-      "type": "bool",
-      "default": false,
-      "description": "false = the full stock data/spawns folder is not loaded (no world monsters outside the allowlist), only module spawns plus StockSpawnAllow. Read at start."
-    },
-    "StockSpawnAllow": {
-      "type": "list",
-      "default": "Giran/GiranNPCs.xml",
-      "description": "Relative paths under stock data/spawns still loaded when StockSpawns is false (API 1.21). Default: town NPCs of Giran; hunting areas under Giran/ stay off."
-    },
-    "Lobby": {
-      "type": "string",
-      "default": "83400,147700,-3404,16384",
-      "reloadable": true,
-      "description": "Lobby point x,y,z[,heading]: new characters appear here (Custom/StartingLocation.ini of the arena profile has the same point) and players outside the allowed zones are sent here. Default: main square of Town of Giran, south of Clarissa (giran_town_peace2)."
-    },
-    "AllowedZones": {
-      "type": "list",
-      "default": "giran_town_peace1,giran_town_peace2,giran_town_peace3,giran_town_peace4,giran_town_peace5,giran_town_peace6,giran_town_peace7,giran_town_peace8,giran_town_peace9,giran_town_peace10,giran_town_peace11,giran_town_peace12",
-      "reloadable": true,
-      "description": "Zone names (data/zones) where a player outside a match may stay (main world only). Anywhere else = back to the lobby. Match players are governed by the match (MatchZone). Default: Town of Giran peace zones."
-    },
-    "FallbackRadius": {
-      "type": "int",
-      "default": 1500,
-      "min": 100,
-      "max": 20000,
-      "reloadable": true,
-      "description": "Only when none of AllowedZones exists: allowed area = this radius around the lobby point."
-    },
-    "CheckPeriod": {
-      "type": "duration",
-      "default": "5s",
-      "min": "1s",
-      "max": "5m",
-      "reloadable": false,
-      "description": "How often players are checked against the allowed zones (walking out, anything the teleport listener does not see)."
-    },
-    "GmFree": {
-      "type": "bool",
-      "default": true,
-      "reloadable": true,
-      "description": "GMs may go anywhere (not returned to the lobby)."
-    },
-    "GearEnchant": {
-      "type": "int",
-      "default": 4,
-      "min": 0,
-      "max": 16,
-      "reloadable": true,
-      "description": "Enchant level of the gear the Arena Manager gives (weapon, armor, jewelry)."
-    },
-    "ShotsMin": {
-      "type": "int",
-      "default": 1000,
-      "min": 100,
-      "max": 100000,
-      "reloadable": true,
-      "description": "Soulshots / blessed spiritshots / arrows are topped up to ShotsMax when fewer than this remain (checked every CheckPeriod and on login)."
-    },
-    "ShotsMax": {
-      "type": "int",
-      "default": 3000,
-      "min": 100,
-      "max": 1000000,
-      "reloadable": true,
-      "description": "Shot stack after a top-up."
-    },
-    "BlockPotions": {
-      "type": "bool",
-      "default": true,
-      "reloadable": true,
-      "description": "Potions and elixirs (HP/MP/CP) can be used only in the lobby (peace zone)."
-    },
-    "Rounds": {
-      "type": "int",
-      "default": 3,
-      "min": 1,
-      "max": 9,
-      "reloadable": true,
-      "description": "1x1: best of this many rounds (odd number)."
-    },
-    "RoundSeconds": {
-      "type": "int",
-      "default": 180,
-      "min": 30,
-      "max": 1800,
-      "reloadable": true,
-      "description": "1x1: round length; when it runs out the higher HP% wins the round (equal = tie)."
-    },
-    "CountdownSeconds": {
-      "type": "int",
-      "default": 10,
-      "min": 3,
-      "max": 60,
-      "reloadable": true,
-      "description": "1x1: countdown before each round (players are held, invulnerable, skills blocked)."
-    },
-    "BetweenSeconds": {
-      "type": "int",
-      "default": 4,
-      "min": 1,
-      "max": 30,
-      "reloadable": true,
-      "description": "1x1: pause after a round before the next one is prepared."
-    },
-    "FoundSeconds": {
-      "type": "int",
-      "default": 5,
-      "min": 1,
-      "max": 60,
-      "reloadable": true,
-      "description": "1x1: delay between 'opponent found' and the move to the match (auto-accept)."
-    },
-    "ReturnSeconds": {
-      "type": "int",
-      "default": 5,
-      "min": 1,
-      "max": 60,
-      "reloadable": true,
-      "description": "1x1: delay after the match before both players go back to the lobby."
-    },
-    "PartyMinSize": {
-      "type": "int",
-      "default": 2,
-      "min": 2,
-      "max": 9,
-      "reloadable": true,
-      "description": "Party matches: smallest party that may queue. A party of N meets only a party of exactly N (one queue per size)."
-    },
-    "PartyMaxSize": {
-      "type": "int",
-      "default": 9,
-      "min": 2,
-      "max": 9,
-      "reloadable": true,
-      "description": "Party matches: largest party that may queue (9 = a full Interlude party)."
-    },
-    "PartySoloTest": {
-      "type": "bool",
-      "default": false,
-      "reloadable": true,
-      "description": "Test only: a lone player (no party) may queue with .party as a team of 1, so two clients can test party matches."
-    },
-    "MaxMatches": {
-      "type": "int",
-      "default": 10,
-      "min": 1,
-      "max": 100,
-      "reloadable": true,
-      "description": "1x1: matches running at once (each is its own Coliseum instance copy)."
-    },
-    "MatchZone": {
-      "type": "string",
-      "default": "colosseum_battle3",
-      "description": "1x1: zone of the fight (the Coliseum pit). Leaving it = forfeit."
-    },
-    "PartyMaps": {
-      "type": "list",
-      "default": "coliseum,heretic,necro_sacrifice,sepulcher,rift",
-      "reloadable": true,
-      "description": "Party matches: map pool (ids from data/maps.xml); every match takes a random one, not the last map of either party when there is a choice. Empty = coliseum."
-    },
-    "OneVsOneMaps": {
-      "type": "list",
-      "default": "coliseum",
-      "reloadable": true,
-      "description": "1x1: map pool, same rules as PartyMaps. Empty = coliseum."
-    },
-    "MapNoRepeat": {
-      "type": "bool",
-      "default": true,
-      "reloadable": true,
-      "description": "Do not give a party (by leader) or a player the same map twice in a row when the pool has another."
-    },
-    "WavesEnabled": {
-      "type": "bool",
-      "default": true,
-      "reloadable": true,
-      "description": "Waves (solo PvE survival): .waves / Arena Manager button."
-    },
-    "WavesNpcsMelee": {
-      "type": "list",
-      "default": "22137,22152,22128,22130",
-      "reloadable": true,
-      "description": "Waves: melee monsters (stock level ~80, no minions). Empty = WavesNpcs."
-    },
-    "WavesNpcsArcher": {
-      "type": "list",
-      "default": "21776,21328,21354",
-      "reloadable": true,
-      "description": "Waves: archers (bow attack, range 500-1100): Messenger Invader Archer, Ketra Orc Scout, Varka Silenos Hunter."
-    },
-    "WavesNpcsMage": {
-      "type": "list",
-      "default": "21406,21416,21423,21430,21185",
-      "reloadable": true,
-      "description": "Waves: mages (AI type MAGE with nuke skills: NPC Blaze, HP Drain, Eruption, Hydroblast, Lilim Great Mystic)."
-    },
-    "WavesMixMelee": {
-      "type": "int",
-      "default": 3,
-      "min": 0,
-      "max": 20,
-      "reloadable": true,
-      "description": "Waves: melee share of the mob mix."
-    },
-    "WavesMixArcher": {
-      "type": "int",
-      "default": 1,
-      "min": 0,
-      "max": 20,
-      "reloadable": true,
-      "description": "Waves: archer share of the mob mix."
-    },
-    "WavesMixMage": {
-      "type": "int",
-      "default": 1,
-      "min": 0,
-      "max": 20,
-      "reloadable": true,
-      "description": "Waves: mage share of the mob mix."
-    },
-    "WavesExtraPerParticipantPercent": {
-      "type": "int",
-      "default": 60,
-      "min": 0,
-      "max": 500,
-      "reloadable": true,
-      "description": "Waves: extra mobs per participant beyond the first, % of the solo wave size."
-    },
-    "WavesGroupMaxMobs": {
-      "type": "int",
-      "default": 40,
-      "min": 1,
-      "max": 120,
-      "reloadable": true,
-      "description": "Waves: most mobs in one wave of a group run."
-    },
-    "WavesMaxGroup": {
-      "type": "int",
-      "default": 9,
-      "min": 2,
-      "max": 9,
-      "reloadable": true,
-      "description": "Waves: biggest group (.waves N, players + bot allies)."
-    },
-    "WavesReviveOnBreak": {
-      "type": "bool",
-      "default": true,
-      "reloadable": true,
-      "description": "Waves: dead participants are revived at the break between waves (they stay dead during a wave)."
-    },
-    "WavesNpcs": {
-      "type": "list",
-      "default": "22137,22139,22144,22152,22128,22130,22153",
-      "reloadable": true,
-      "description": "Waves: stock level 80 monster templates (no AI scripts), rotated by wave and mob."
-    },
-    "WavesBaseCount": {
-      "type": "int",
-      "default": 3,
-      "min": 1,
-      "max": 50,
-      "reloadable": true,
-      "description": "Waves: mobs in wave 1."
-    },
-    "WavesCountStep": {
-      "type": "int",
-      "default": 1,
-      "min": 0,
-      "max": 20,
-      "reloadable": true,
-      "description": "Waves: extra mobs per wave."
-    },
-    "WavesMaxMobs": {
-      "type": "int",
-      "default": 20,
-      "min": 1,
-      "max": 60,
-      "reloadable": true,
-      "description": "Waves: most mobs in one wave."
-    },
-    "WavesStatStepPercent": {
-      "type": "int",
-      "default": 10,
-      "min": 0,
-      "max": 200,
-      "reloadable": true,
-      "description": "Waves: HP, P./M. Atk and P./M. Def of the mobs grow by this % per wave (wave n: 1 + (n-1)*step)."
-    },
-    "WavesSeconds": {
-      "type": "int",
-      "default": 120,
-      "min": 10,
-      "max": 3600,
-      "reloadable": true,
-      "description": "Waves: time to clear a wave; time out ends the run."
-    },
-    "WavesBreakSeconds": {
-      "type": "int",
-      "default": 20,
-      "min": 3,
-      "max": 600,
-      "reloadable": true,
-      "description": "Waves: break between waves (full HP/MP/CP and lobby buffs)."
-    },
-    "WavesStartSeconds": {
-      "type": "int",
-      "default": 10,
-      "min": 3,
-      "max": 120,
-      "reloadable": true,
-      "description": "Waves: pause before wave 1."
-    },
-    "WavesMap": {
-      "type": "string",
-      "default": "coliseum",
-      "reloadable": true,
-      "description": "Waves: map id from data/maps.xml."
-    },
-    "WavesMaxRuns": {
-      "type": "int",
-      "default": 10,
-      "min": 1,
-      "max": 100,
-      "reloadable": true,
-      "description": "Waves: runs at the same time (each is an instance with its mobs)."
-    },
-    "FfaEnabled": {
-      "type": "bool",
-      "default": true,
-      "reloadable": true,
-      "description": "Every man for himself (FFA): .ffa / Arena Manager button."
-    },
-    "FfaMin": {
-      "type": "int",
-      "default": 6,
-      "min": 2,
-      "max": 30,
-      "reloadable": true,
-      "description": "FFA: fewest fighters; after FfaFillSeconds bots fill up to this."
-    },
-    "FfaMax": {
-      "type": "int",
-      "default": 12,
-      "min": 2,
-      "max": 30,
-      "reloadable": true,
-      "description": "FFA: most fighters; a full queue starts at once."
-    },
-    "FfaFillSeconds": {
-      "type": "int",
-      "default": 30,
-      "min": 0,
-      "max": 3600,
-      "reloadable": true,
-      "description": "FFA: the first in the queue waits this long, then the game starts (bots fill up to FfaMin)."
-    },
-    "FfaSeconds": {
-      "type": "int",
-      "default": 300,
-      "min": 30,
-      "max": 3600,
-      "reloadable": true,
-      "description": "FFA: game length."
-    },
-    "FfaRespawnSeconds": {
-      "type": "int",
-      "default": 5,
-      "min": 1,
-      "max": 60,
-      "reloadable": true,
-      "description": "FFA: respawn after death at a random point, fully restored."
-    },
-    "FfaCountdownSeconds": {
-      "type": "int",
-      "default": 10,
-      "min": 3,
-      "max": 60,
-      "reloadable": true,
-      "description": "FFA: countdown in the instance before the fight."
-    },
-    "FfaMap": {
-      "type": "string",
-      "default": "coliseum",
-      "reloadable": true,
-      "description": "FFA: map id from data/maps.xml."
-    },
-    "FfaMaxGames": {
-      "type": "int",
-      "default": 2,
-      "min": 1,
-      "max": 20,
-      "reloadable": true,
-      "description": "FFA: games at the same time."
-    },
-    "InstanceTemplate": {
-      "type": "int",
-      "default": 3049,
-      "description": "1x1: instance template copied for every match (stock Coliseum.xml)."
-    },
-    "StartA": {
-      "type": "string",
-      "default": "148700,46703,-3414,0",
-      "reloadable": true,
-      "description": "1x1: start point of the first player (x,y,z,heading), west end of the pit."
-    },
-    "StartB": {
-      "type": "string",
-      "default": "150250,46714,-3414,32768",
-      "reloadable": true,
-      "description": "1x1: start point of the second player, east end of the pit."
-    },
-    "BlockSummons1x1": {
-      "type": "bool",
-      "default": false,
-      "reloadable": true,
-      "description": "true = no servitor or pet summoning in 1x1 matches (a summon is dismissed). Default: allowed. In the lobby summons are always allowed."
-    },
-    "BlockSummonsParty": {
-      "type": "bool",
-      "default": false,
-      "reloadable": true,
-      "description": "true = no servitor or pet summoning in party matches. Default: allowed."
-    },
-    "RatingStart": {
-      "type": "int",
-      "default": 1000,
-      "min": 0,
-      "max": 5000,
-      "reloadable": true,
-      "description": "E5: start Elo rating (1x1 and party) of a new player."
-    },
-    "RatingK": {
-      "type": "int",
-      "default": 32,
-      "min": 1,
-      "max": 200,
-      "reloadable": true,
-      "description": "E5: Elo K-factor (largest change per match). Party: team averages, every member gets the team change."
-    },
-    "MatchWindow": {
-      "type": "int",
-      "default": 100,
-      "min": -1,
-      "max": 5000,
-      "reloadable": true,
-      "description": "E5 matchmaking: allowed rating difference right after joining the queue. -1 = ignore ratings (plain FIFO)."
-    },
-    "MatchWindowStep": {
-      "type": "int",
-      "default": 50,
-      "min": 0,
-      "max": 5000,
-      "reloadable": true,
-      "description": "E5 matchmaking: the window grows by this much ..."
-    },
-    "MatchWindowStepSeconds": {
-      "type": "int",
-      "default": 10,
-      "min": 1,
-      "max": 3600,
-      "reloadable": true,
-      "description": "... every this many seconds of waiting."
-    },
-    "MatchWindowMax": {
-      "type": "int",
-      "default": 0,
-      "min": 0,
-      "max": 5000,
-      "reloadable": true,
-      "description": "E5 matchmaking: window cap; 0 = no cap (after long enough waiting anyone matches)."
-    },
-    "AntiFeedSameIp": {
-      "type": "bool",
-      "default": true,
-      "reloadable": true,
-      "description": "E5 anti-feed: a match between players with the same IP is not rated (set false for local tests with two clients on one PC)."
-    },
-    "AntiFeedSameHwid": {
-      "type": "bool",
-      "default": true,
-      "reloadable": true,
-      "description": "E5 anti-feed: a match between players with the same HWID (client MAC, when the client sends it) is not rated."
-    },
-    "AntiFeedPairPerDay": {
-      "type": "int",
-      "default": 3,
-      "min": 0,
-      "max": 100,
-      "reloadable": true,
-      "description": "E5 anti-feed: rated matches of the same opponents (by accounts) per day; later ones are not rated. 0 = no limit."
-    },
-    "AntiFeedMinSeconds": {
-      "type": "int",
-      "default": 30,
-      "min": 0,
-      "max": 3600,
-      "reloadable": true,
-      "description": "E5 anti-feed: a match shorter than this (fight time, incl. forfeits) is not rated. 0 = off."
-    },
-    "AntiFeedMinDamage": {
-      "type": "int",
-      "default": 1,
-      "min": 0,
-      "max": 1000000,
-      "reloadable": true,
-      "description": "E5 anti-feed: each side must deal at least this much damage to opposing players, else the match is not rated. 0 = off."
-    },
-    "RatingTopMinGames": {
-      "type": "int",
-      "default": 5,
-      "min": 0,
-      "max": 1000,
-      "reloadable": true,
-      "description": "E5: games needed to appear in the top 10 and to get a title."
-    },
-    "Titles": {
-      "type": "bool",
-      "default": true,
-      "reloadable": true,
-      "description": "E5: arena titles on/off. A title the player set himself is never overwritten."
-    },
-    "TitleTop1x1": {
-      "type": "string",
-      "default": "Arena Champion",
-      "reloadable": true,
-      "description": "E5: title of the top-1 1x1 player (max 16 chars, empty = none)."
-    },
-    "TitleTopParty": {
-      "type": "string",
-      "default": "Warlord",
-      "reloadable": true,
-      "description": "E5: title of the top-1 party player(s) (max 16 chars, empty = none)."
-    },
-    "TitleTiers": {
-      "type": "string",
-      "default": "1600:Gladiator;1400:Duelist;1200:Challenger",
-      "reloadable": true,
-      "description": "E5: titles by 1x1 rating, rating:title separated by ';'."
-    },
-    "TitleRefreshSeconds": {
-      "type": "int",
-      "default": 300,
-      "min": 30,
-      "max": 86400,
-      "reloadable": true,
-      "description": "E5: how often the top lists and titles are refreshed (also after every match)."
-    },
-    "BotsEnabled": {
-      "type": "bool",
-      "default": true,
-      "reloadable": true,
-      "description": "E6: bot opponents fill the queues (needs bots-core and bots-brain-basic on the Arena server; without them there are no bots)."
-    },
-    "BotFillSeconds": {
-      "type": "int",
-      "default": 30,
-      "min": 5,
-      "max": 3600,
-      "reloadable": true,
-      "description": "E6: a player (1x1) or party (each size) waiting this long without an opponent gets bot opponents."
-    },
-    "BotLevel": {
-      "type": "int",
-      "default": 80,
-      "min": 76,
-      "max": 80,
-      "reloadable": true,
-      "description": "E6: level of the bots (the arena level)."
-    },
-    "BotClasses": {
-      "type": "string",
-      "default": "",
-      "reloadable": true,
-      "description": "E6: 3rd profession ids bots may get, comma separated; empty = every arena class except healers and the Hierophant (the fight AI does not heal allies)."
-    },
-    "BotReactionMs": {
-      "type": "int",
-      "default": 1500,
-      "min": 0,
-      "max": 10000,
-      "reloadable": true,
-      "description": "E6 difficulty: bots start to act this long after a round begins."
-    },
-    "BotHesitatePercent": {
-      "type": "int",
-      "default": 12,
-      "min": 0,
-      "max": 100,
-      "reloadable": true,
-      "description": "E6 difficulty: chance per second that a bot stands still for BotHesitateMs."
-    },
-    "BotHesitateMs": {
-      "type": "int",
-      "default": 1200,
-      "min": 0,
-      "max": 10000,
-      "reloadable": true,
-      "description": "E6 difficulty: length of one hesitation."
-    },
-    "BotMissPercent": {
-      "type": "int",
-      "default": 20,
-      "min": 0,
-      "max": 90,
-      "reloadable": true,
-      "description": "E6 difficulty: share of a bot's hits (and its summon's) that do no damage. 0 = full strength."
-    },
-    "BotMaxInWorld": {
-      "type": "int",
-      "default": 18,
-      "min": 1,
-      "max": 90,
-      "reloadable": true,
-      "description": "E6: at most this many arena bots in the world at once (memory guard)."
-    },
-    "DefenseEnabled": {
-      "type": "bool",
-      "default": true,
-      "reloadable": true,
-      "description": "Defense: the lobby NPC can start a run in a private copy of Bandit Stronghold."
-    },
-    "DefenseMaxPlayers": {
-      "type": "int",
-      "default": 9,
-      "min": 1,
-      "max": 9,
-      "reloadable": true,
-      "description": "Defense: most real players in one run."
-    },
-    "DefenseBots": {
-      "type": "bool",
-      "default": true,
-      "reloadable": true,
-      "description": "Defense: fill empty seats with arena bots. Off, or bots-core off, means the real party goes alone."
-    },
-    "DefensePartySize": {
-      "type": "int",
-      "default": 9,
-      "min": 1,
-      "max": 9,
-      "reloadable": true,
-      "description": "Defense: party size counting bots. Never above DefenseMaxPlayers."
-    },
-    "DefenseMaxRuns": {
-      "type": "int",
-      "default": 2,
-      "min": 1,
-      "max": 20,
-      "reloadable": true,
-      "description": "Defense: runs at the same time."
-    },
-    "DefenseDoors": {
-      "type": "list",
-      "default": "22170001,22170002,22170003,22170004",
-      "reloadable": true,
-      "description": "Defense: stock door templates copied into the instance (outer Bandit_001/002, then inner Bandit_003/004). Sealed in stage 1."
-    },
-    "DefenseCourt": {
-      "type": "string",
-      "default": "82400,-16000,-1824,0",
-      "reloadable": true,
-      "description": "Defense: courtyard point x,y,z,heading. Slots stand on Y, DefenseSlotStep apart."
-    },
-    "DefenseSlotStep": {
-      "type": "int",
-      "default": 80,
-      "min": 0,
-      "max": 300,
-      "reloadable": true,
-      "description": "Defense: Y offset between players in the courtyard."
-    },
-    "DefenseCrystal": {
-      "type": "string",
-      "default": "80150,-15440,-1800,0",
-      "reloadable": true,
-      "description": "Defense: hall crystal point x,y,z,heading. The run is lost when this one falls."
-    },
-    "DefenseYardCrystal": {
-      "type": "string",
-      "default": "82800,-16000,-1888,0",
-      "reloadable": true,
-      "description": "Defense: first crystal, in the middle of the yard. While it stands, waves stop here."
-    },
-    "DefenseCrystalNpc": {
-      "type": "int",
-      "default": 95104,
-      "min": 95100,
-      "max": 95199,
-      "reloadable": true,
-      "description": "Defense: crystal NPC id (mesh of the Oren holy artifact)."
-    },
-    "DefenseZone": {
-      "type": "string",
-      "default": "79028,-17588;84640,-19528;86952,-16888;83636,-13448;79196,-13584",
-      "reloadable": true,
-      "description": "Defense: siege polygon of clan hall 35, corners x,y separated by ';'."
-    },
-    "DefenseZoneMinZ": {
-      "type": "int",
-      "default": -2920,
-      "min": -20000,
-      "max": 0,
-      "reloadable": true,
-      "description": "Defense: lowest Z of the siege grounds."
-    },
-    "DefenseZoneMaxZ": {
-      "type": "int",
-      "default": 80,
-      "min": -5000,
-      "max": 5000,
-      "reloadable": true,
-      "description": "Defense: highest Z of the siege grounds."
-    },
-    "DefenseWaves": {
-      "type": "int",
-      "default": 20,
-      "min": 1,
-      "max": 30,
-      "reloadable": true,
-      "description": "Defense: waves in a run. Clearing the last one wins."
-    },
-    "DefenseBreakSeconds": {
-      "type": "int",
-      "default": 60,
-      "min": 0,
-      "max": 600,
-      "reloadable": true,
-      "description": "Defense: pause after a cleared wave. The next wave starts by itself."
-    },
-    "DefenseStartSeconds": {
-      "type": "int",
-      "default": 60,
-      "min": 0,
-      "max": 120,
-      "reloadable": true,
-      "description": "Defense: pause after entering, before wave 1. Long enough to buy D gear."
-    },
-    "DefenseReviveSeconds": {
-      "type": "int",
-      "default": 10,
-      "min": 1,
-      "max": 120,
-      "reloadable": true,
-      "description": "Defense: a dead player stands up at the crystal after this many seconds."
-    },
-    "DefenseWaveBurst": {
-      "type": "int",
-      "default": 3,
-      "min": 1,
-      "max": 20,
-      "reloadable": true,
-      "description": "Defense: how many mobs of a wave enter together."
-    },
-    "DefenseWaveGapMs": {
-      "type": "int",
-      "default": 800,
-      "min": 100,
-      "max": 5000,
-      "reloadable": true,
-      "description": "Defense: pause between those groups, so the wave stretches out."
-    },
-    "DefenseSpawnDelayMs": {
-      "type": "int",
-      "default": 1750,
-      "min": 100,
-      "max": 10000,
-      "reloadable": true,
-      "description": "Defense: delay between individual wave mob spawns (ms). Default 1750 is half the former hardcoded 3500 so mobs appear twice as fast."
-    },
-    "DefensePlayersStepPercent": {
-      "type": "int",
-      "default": 50,
-      "min": 0,
-      "max": 500,
-      "reloadable": true,
-      "description": "Defense: each player past the first adds this % to the mob count (not HP; see DefenseHpStepPercent)."
-    },
-    "DefenseHpStepPercent": {
-      "type": "int",
-      "default": 25,
-      "min": 0,
-      "max": 500,
-      "reloadable": true,
-      "description": "Defense: each player past the first adds this % to mob HP. 9 players → 1 + 0.25×8 = ×3.0 before DefenseMobHpMul."
-    },
-    "DefenseMobHpMul": {
-      "type": "int",
-      "default": 65,
-      "min": 1,
-      "max": 500,
-      "reloadable": true,
-      "description": "Defense: percent multiplier on the player HP scale for every spawned mob (regular, mini-boss, final boss). 65 → 9 players get ×3.0×0.65 = ×1.95."
-    },
-    "DefenseMobDefMul": {
-      "type": "int",
-      "default": 70,
-      "min": 1,
-      "max": 500,
-      "reloadable": true,
-      "description": "Defense: percent of template P.Def and M.Def on every spawned wave mob (FuncMul, same pattern as gate fortification)."
-    },
-    "DefenseBaseMobs": {
-      "type": "int",
-      "default": 10,
-      "min": 1,
-      "max": 80,
-      "reloadable": true,
-      "description": "Defense: mobs in wave 1 for one player, before the cap. Ten so a solo wave can show ten types."
-    },
-    "DefenseMobsStep": {
-      "type": "int",
-      "default": 2,
-      "min": 0,
-      "max": 20,
-      "reloadable": true,
-      "description": "Defense: extra mobs per wave for one player, before the cap."
-    },
-    "DefenseMaxMobs": {
-      "type": "int",
-      "default": 40,
-      "min": 1,
-      "max": 120,
-      "reloadable": true,
-      "description": "Defense: most mobs in one wave, after the player scaling."
-    },
-    "DefenseMelee": {
-      "type": "list",
-      "default": "22137,22139,22128,22130",
-      "reloadable": true,
-      "description": "Defense: melee monsters, level about 80. Runners use the same list."
-    },
-    "DefenseArcher": {
-      "type": "list",
-      "default": "21328,21354,21776",
-      "reloadable": true,
-      "description": "Defense: archers, from DefenseArcherFrom."
-    },
-    "DefenseMage": {
-      "type": "list",
-      "default": "21406,21416,21185",
-      "reloadable": true,
-      "description": "Defense: mages, from DefenseMageFrom."
-    },
-    "DefenseMiniBoss": {
-      "type": "list",
-      "default": "20587",
-      "reloadable": true,
-      "description": "Defense: fallback mini-boss when no DefenseMini{tier} is set. One per DefenseMiniWaves wave, on top of the body."
-    },
-    "DefenseMiniWaves": {
-      "type": "list",
-      "default": "4,8,12,16,19",
-      "reloadable": true,
-      "description": "Defense: wave numbers that add a mini-boss. Spaced across 20 waves (4, 8, 12, 16, 19); final boss on wave 20."
-    },
-    "DefenseMiniHpMul": {
-      "type": "int",
-      "default": 8,
-      "min": 1,
-      "max": 100,
-      "reloadable": true,
-      "description": "Defense: mini-boss HP multiplier, before the player scaling."
-    },
-    "DefenseBoss": {
-      "type": "list",
-      "default": "21347",
-      "reloadable": true,
-      "description": "Defense: fallback final boss when no DefenseBoss{tier} is set. Default Ketra Prophet 80."
-    },
-    "DefenseBossWave": {
-      "type": "int",
-      "default": 20,
-      "min": 1,
-      "max": 30,
-      "reloadable": true,
-      "description": "Defense: wave that adds the final boss."
-    },
-    "DefenseBossHpMul": {
-      "type": "int",
-      "default": 25,
-      "min": 1,
-      "max": 200,
-      "reloadable": true,
-      "description": "Defense: boss HP multiplier, before the player scaling."
-    },
-    "DefenseArcherFrom": {
-      "type": "int",
-      "default": 5,
-      "min": 1,
-      "max": 30,
-      "reloadable": true,
-      "description": "Defense: archers join the mix from this wave."
-    },
-    "DefenseMageFrom": {
-      "type": "int",
-      "default": 8,
-      "min": 1,
-      "max": 30,
-      "reloadable": true,
-      "description": "Defense: mages join the mix from this wave."
-    },
-    "DefenseRunnerFrom": {
-      "type": "int",
-      "default": 9,
-      "min": 1,
-      "max": 30,
-      "reloadable": true,
-      "description": "Defense: from this wave, DefenseRunnerPercent of the body ignores players and goes for the gates."
-    },
-    "DefenseRunnerPercent": {
-      "type": "int",
-      "default": 40,
-      "min": 0,
-      "max": 100,
-      "reloadable": true,
-      "description": "Defense: share of the wave body that ignores players."
-    },
-    "DefenseLeash": {
-      "type": "int",
-      "default": 1200,
-      "min": 100,
-      "max": 5000,
-      "reloadable": true,
-      "description": "Defense: on the way to the crystal, a mob turns on a living player or guard inside this range."
-    },
-    "DefenseGateHp": {
-      "type": "int",
-      "default": 316500,
-      "min": 1,
-      "max": 100000000,
-      "reloadable": true,
-      "description": "Defense: HP of each copied gate. Stock Bandit doors are 316500."
-    },
-    "DefenseCrystalHp": {
-      "type": "int",
-      "default": 800000,
-      "min": 1,
-      "max": 100000000,
-      "reloadable": true,
-      "description": "Defense: crystal HP. At 0 the run is lost."
-    },
-    "DefenseSpawn": {
-      "type": "string",
-      "default": "86228,-19620,-1904,0",
-      "reloadable": true,
-      "description": "Defense: wave spawn x,y,z,heading, south of the outer gates."
-    },
-    "DefenseStartLevel": {
-      "type": "int",
-      "default": 20,
-      "min": 1,
-      "max": 80,
-      "reloadable": true,
-      "description": "Defense: level at the start of a run. The lobby level comes back at the end."
-    },
-    "DefenseStartAdena": {
-      "type": "int",
-      "default": 150000,
-      "min": 0,
-      "max": 2000000000,
-      "reloadable": true,
-      "description": "Defense: adena for the run, enough to buy a D set. Lobby adena is put back at the end."
-    },
-    "DefenseExpRate": {
-      "type": "int",
-      "default": 800,
-      "min": 0,
-      "max": 1000000,
-      "reloadable": true,
-      "description": "Defense: base multiplier on template exp and sp before DefenseExpWavePercent, then split across the living players. Default 800 keeps waves 1-4 on the familiar early curve."
-    },
-    "DefenseExpWavePercent": {
-      "type": "list",
-      "default": "100,100,100,100,110,130,150,170,200,230,270,310,350,400,470,525,625,700,825,925",
-      "reloadable": true,
-      "description": "Defense: per-wave percent of DefenseExpRate for waves 1..20. 100 = base rate. Waves 1-4 stay at 100; waves 5-20 ramp so a 9-member party reaches level 80 on wave 20 without stalling for many waves at 79."
-    },
-    "DefenseAdenaRate": {
-      "type": "int",
-      "default": 20,
-      "min": 0,
-      "max": 1000000,
-      "reloadable": true,
-      "description": "Defense: average template adena times this, then split across the living players. Stock drops of these mobs are not given."
-    },
-    "DefenseShotCount": {
-      "type": "int",
-      "default": 2000,
-      "min": 0,
-      "max": 100000,
-      "reloadable": true,
-      "description": "Defense: D-grade soulshots, spiritshots and bone arrows given with the starter set. Removed at the end."
-    },
-    "DefenseTierFrom": {
-      "type": "list",
-      "default": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20",
-      "reloadable": true,
-      "description": "Defense: first wave of each mob pool. One pool per wave (DefensePack0..19). Waves 1-3 unchanged; wave 4 +1 level; waves 5-20 track the smooth 9-member party curve (DefenseExpRate 800 x DefenseExpWavePercent)."
-    },
-    "DefensePack0": {
-      "type": "list",
-      "default": "20062,20064,20065,20066,20402,20500",
-      "reloadable": true,
-      "description": "Defense wave 1, level 23-25: Tumran Bugbear 23, Tumran Bugbear Warrior 24, Ol Mahum Patrolman 25, Ol Mahum Captain 25, Veelan Bugbear Warrior 24, Turek Orc Sentinel 25."
-    },
-    "DefensePack1": {
-      "type": "list",
-      "default": "20076,20165,20211,20495,20255,20248",
-      "reloadable": true,
-      "description": "Defense wave 2, level 29-31: Ol Mahum Commander 29, Ol Mahum Champion 29, Ol Mahum Captain 30, Turek Orc Warlord 30, Batur Orc 31, Turak Bugbear 31."
-    },
-    "DefensePack2": {
-      "type": "list",
-      "default": "20259,20270,20192,20193,20086,20087",
-      "reloadable": true,
-      "description": "Defense wave 3, level 35-36: Batur Orc Overlord 35, Breka Orc Overlord 35, Tyrant 35, Tyrant Kingpin 36, Ant Guard 35, Ant Soldier 35."
-    },
-    "DefensePack3": {
-      "type": "list",
-      "default": "20778,20582,20583,20601,20602,20565",
-      "reloadable": true,
-      "description": "Defense wave 4, level 39-42 (+1 vs previous pack): Ragna Orc Overlord 39, Leto Lizardman Overlord 40, Timak Orc 40, Tamlin Orc 41, Tamlin Orc Archer 42, Enchanted Stone Golem 42."
-    },
-    "DefensePack4": {
-      "type": "list",
-      "default": "20801,21618,20220,20590,21615,20218,21612",
-      "reloadable": true,
-      "description": "Defense wave 5, level 45-48 (party ~46): Theeder Piker 48, Fiend Archer 48, Dicor 47, Liele 46, Death Flyer 47, Premo 45, Unpleasant Humming 46."
-    },
-    "DefensePack5": {
-      "type": "list",
-      "default": "22066,22074,21262,21633,20596,21636,20595",
-      "reloadable": true,
-      "description": "Defense wave 6, level 51-54 (party ~52): Horrifying Cannon Golem VI 53, Epic Cannon Golem 53, Ol Mahum Transcender 53, Doll Blader 53, Liele Elder 52, Vale Master 54, Fline Elder 51."
-    },
-    "DefensePack6": {
-      "type": "list",
-      "default": "20576,20648,20649,20647,20646,21020,21019",
-      "reloadable": true,
-      "description": "Defense wave 7, level 55-58 (party ~56): Oel Mahum Witch Doctor 55, Paliote 57, Hamrut 58, Yintzu 56, Halingka 55, Fallen Orc Shaman 58, Fallen Orc Archer 57."
-    },
-    "DefensePack7": {
-      "type": "list",
-      "default": "21259,20772,21059,21526,20976,20650,21522",
-      "reloadable": true,
-      "description": "Defense wave 8, level 59-62 (party ~60): Fallen Orc Shaman 59, Barif's Pet 61, Beast Guardian 59, Wisdom of Splendor 62, Spiteful Soul Fighter 62, Kranrot 59, Claws of Splendor 60."
-    },
-    "DefensePack8": {
-      "type": "list",
-      "default": "21075,21076,20771,20974,20657,21534,21541",
-      "reloadable": true,
-      "description": "Defense wave 9, level 62-65 (party ~63): Slaughter Bathin 63, Bathin's Knight 62, Barif 64, Spiteful Soul Leader 65, Lesser Giant Mage 64, Alliance of Splendor 65, Pilgrim of Splendor 63."
-    },
-    "DefensePack9": {
-      "type": "list",
-      "default": "21567,21596,20974,21544,21538,20658,21568",
-      "reloadable": true,
-      "description": "Defense wave 10, level 65-68 (party ~66): Bone Slayer 68, Requiem Lord 68, Spiteful Soul Leader 65, Judge of Splendor 67, Fang of Splendor 67, Lesser Giant Elder 65, Devil Bat 68."
-    },
-    "DefensePack10": {
-      "type": "list",
-      "default": "20762,21294,20982,21574,21512,21596,21573",
-      "reloadable": true,
-      "description": "Defense wave 11, level 67-70 (party ~68): Pytan Knight 68, Canyon Antelope 68, Mul's Knight 67, Bone Grinder 70, Splinter Stakato Drone 70, Requiem Lord 68, Atrox 69."
-    },
-    "DefensePack11": {
-      "type": "list",
-      "default": "21314,21078,21298,21593,21574,21599,21512",
-      "reloadable": true,
-      "description": "Defense wave 12, level 70-73 (party ~71): Hot Springs Bandersnatchling 73, Magus Valac 70, Eye of Restrainer 71, Vampire Warlord 73, Bone Grinder 70, Requiem Priest 71, Splinter Stakato Drone 70."
-    },
-    "DefensePack12": {
-      "type": "list",
-      "default": "20984,21320,21081,21091,21082,21517,21593",
-      "reloadable": true,
-      "description": "Defense wave 13, level 72-75 (party ~73): Bound Warrior 72, Hot Springs Yeti 75, Power Angel Amon 75, Bloody Keeper 74, Amon's Captain of the Guards 74, Needle Stakato Drone 74, Vampire Warlord 73."
-    },
-    "DefensePack13": {
-      "type": "list",
-      "default": "21316,21083,21350,21324,21326,21081,21317",
-      "reloadable": true,
-      "description": "Defense wave 14, level 74-77 (party ~75): Hot Springs Flava 74, Amon's Spirits 74, Varka Silenos Recruit 77, Ketra Orc Footman 77, Grazing Kookaburra 77, Power Angel Amon 75, Hot Springs Atroxspawn 74."
-    },
-    "DefensePack14": {
-      "type": "list",
-      "default": "21321,21327,21353,21326,21081,21798,21322",
-      "reloadable": true,
-      "description": "Defense wave 15, level 75-78 (party ~76): Hot Springs Atrox 76, Ketra Orc Raider 78, Varka Silenos Scout 78, Grazing Kookaburra 77, Power Angel Amon 75, Ghost of a Gatekeeper 76, Hot Springs Bandersnatch 76."
-    },
-    "DefensePack15": {
-      "type": "list",
-      "default": "21327,21353,21323,21330,21350,21328,21354",
-      "reloadable": true,
-      "description": "Defense wave 16, level 76-79 (party ~77): Ketra Orc Raider 78, Varka Silenos Scout 78, Hot Springs Grendel 76, Grazing Buffalo 79, Varka Silenos Recruit 77, Ketra Orc Scout 78, Varka Silenos Hunter 78."
-    },
-    "DefensePack16": {
-      "type": "list",
-      "default": "21334,21364,21349,21375,21341,21342,21338",
-      "reloadable": true,
-      "description": "Defense wave 17, level 80 (party ~78): Ketra Orc Medium 80, Varka Silenos Seer 80, Prophet's Aide 80, Disciple of Prophet 80, Grazing Elder Kookaburra 80, Ketra Orc Grand Seer 80, Ketra Orc Seer 80."
-    },
-    "DefensePack17": {
-      "type": "list",
-      "default": "21360,21334,21349,21375,21341,21342,21338",
-      "reloadable": true,
-      "description": "Defense wave 18, level 80 (party ~79): Varka Silenos Medium 80, Ketra Orc Medium 80, Prophet's Aide 80, Disciple of Prophet 80, Grazing Elder Kookaburra 80, Ketra Orc Grand Seer 80, Ketra Orc Seer 80."
-    },
-    "DefensePack18": {
-      "type": "list",
-      "default": "21360,21334,21349,21375,21341,21342,21338",
-      "reloadable": true,
-      "description": "Defense wave 19, level 80 (party ~79): Varka Silenos Medium 80, Ketra Orc Medium 80, Prophet's Aide 80, Disciple of Prophet 80, Grazing Elder Kookaburra 80, Ketra Orc Grand Seer 80, Ketra Orc Seer 80."
-    },
-    "DefensePack19": {
-      "type": "list",
-      "default": "21360,21334,21349,21375,21341,21342,21338",
-      "reloadable": true,
-      "description": "Defense wave 20, level 80 (party ~79→80): Varka Silenos Medium 80, Ketra Orc Medium 80, Prophet's Aide 80, Disciple of Prophet 80, Grazing Elder Kookaburra 80, Ketra Orc Grand Seer 80, Ketra Orc Seer 80."
-    },
-    "DefenseMini3": {
-      "type": "list",
-      "default": "20587",
-      "reloadable": true,
-      "description": "Defense mini-boss on wave 4: Timak Orc Shaman, level 44 (HP x DefenseMiniHpMul)."
-    },
-    "DefenseMini7": {
-      "type": "list",
-      "default": "21528",
-      "reloadable": true,
-      "description": "Defense mini-boss on wave 8: Anger of Splendor, level 63 (HP x DefenseMiniHpMul)."
-    },
-    "DefenseMini11": {
-      "type": "list",
-      "default": "21091",
-      "reloadable": true,
-      "description": "Defense mini-boss on wave 12: Bloody Keeper, level 74 (x2 HP, HP x DefenseMiniHpMul)."
-    },
-    "DefenseMini15": {
-      "type": "list",
-      "default": "21374",
-      "reloadable": true,
-      "description": "Defense mini-boss on wave 16: Prophet Guard, level 80 (x2 HP, HP x DefenseMiniHpMul)."
-    },
-    "DefenseMini18": {
-      "type": "list",
-      "default": "21374",
-      "reloadable": true,
-      "description": "Defense mini-boss on wave 19: Prophet Guard, level 80 (x2 HP, HP x DefenseMiniHpMul)."
-    },
-    "DefenseBoss19": {
-      "type": "list",
-      "default": "21347",
-      "reloadable": true,
-      "description": "Defense final boss on wave 20: Ketra Prophet, level 80 (x2 HP, HP x DefenseBossHpMul)."
-    },
-    "DefenseWinRewardItem": {
-      "type": "int",
-      "default": 6673,
-      "min": 0,
-      "max": 100000,
-      "reloadable": true,
-      "description": "Defense: permanent lobby item rewarded to each real player on victory (0 = none). Default 6673 = Festival Adena."
-    },
-    "DefenseWinRewardCount": {
-      "type": "int",
-      "default": 10,
-      "min": 0,
-      "max": 100000,
-      "reloadable": true,
-      "description": "Defense: quantity of DefenseWinRewardItem granted to the restored lobby inventory on victory."
-    },
-    "DefenseWinRewardAdena": {
-      "type": "int",
-      "default": 1000000,
-      "min": 0,
-      "max": 2000000000,
-      "reloadable": true,
-      "description": "Defense: permanent lobby adena granted to each real player after restoring lobby inventory on victory."
-    },
-    "DefenseShop": {
-      "type": "string",
-      "default": "82160,-15940,-1824,0",
-      "reloadable": true,
-      "description": "Defense: merchant in the courtyard, x,y,z,heading. The others stand DefenseShopStep further along X. Open for the whole run."
-    },
-    "DefenseShopStep": {
-      "type": "int",
-      "default": 80,
-      "min": 20,
-      "max": 400,
-      "reloadable": true,
-      "description": "Defense: distance between the merchant, the master and the blacksmith."
-    },
-    "DefensePriceArmor": {
-      "type": "list",
-      "default": "5000,40000,150000,400000,500000",
-      "reloadable": true,
-      "description": "Defense: adena for one armor piece, grades D,C,B,A,S."
-    },
-    "DefensePriceWeapon": {
-      "type": "list",
-      "default": "15000,120000,600000,1200000,1500000",
-      "reloadable": true,
-      "description": "Defense: adena for one weapon, grades D,C,B,A,S."
-    },
-    "DefensePriceJewel": {
-      "type": "list",
-      "default": "8000,50000,150000,400000,400000",
-      "reloadable": true,
-      "description": "Defense: adena for one jewel, grades D,C,B,A,S."
-    },
-    "DefensePriceShot": {
-      "type": "list",
-      "default": "2000,5000,12000,25000,50000",
-      "reloadable": true,
-      "description": "Defense: adena for one pack of shots or arrows, grades D,C,B,A,S."
-    },
-    "DefenseShotPack": {
-      "type": "int",
-      "default": 500,
-      "min": 1,
-      "max": 10000,
-      "reloadable": true,
-      "description": "Defense: shots and arrows in one purchase."
-    },
-    "DefensePricePotion": {
-      "type": "list",
-      "default": "150,400,800,200,500,600,1500",
-      "reloadable": true,
-      "description": "Defense: run adena for one pack of healing, greater healing, quick healing, mana drug, mana potion, CP potion, greater CP potion."
-    },
-    "DefensePotionPack": {
-      "type": "int",
-      "default": 20,
-      "min": 1,
-      "max": 1000,
-      "reloadable": true,
-      "description": "Defense: potions in one purchase."
-    },
-    "DefensePriceScroll": {
-      "type": "list",
-      "default": "5000,20000,80000,300000,1000000",
-      "reloadable": true,
-      "description": "Defense: adena for one weapon enchant scroll, grades D,C,B,A,S. A normal scroll can break the item."
-    },
-    "DefensePriceScrollArmor": {
-      "type": "list",
-      "default": "2000,8000,30000,120000,400000",
-      "reloadable": true,
-      "description": "Defense: adena for one armor enchant scroll, grades D,C,B,A,S."
-    },
-    "DefensePriceBlessed": {
-      "type": "int",
-      "default": 3,
-      "min": 1,
-      "max": 100,
-      "reloadable": true,
-      "description": "Defense: blessed scrolls cost this many times the normal scroll. They do not break the item."
-    },
-    "DefenseGmShopRate": {
-      "type": "int",
-      "default": 5,
-      "min": 1,
-      "max": 1000,
-      "reloadable": true,
-      "description": "Defense: the merchant and Alt+B open the standard Mobius GM shop, paid with run adena: Interlude reference price x this %. 100 = original prices."
-    },
-    "DefenseGateRepair": {
-      "type": "int",
-      "default": 30000,
-      "min": 0,
-      "max": 2000000000,
-      "reloadable": true,
-      "description": "Defense: adena to fill the HP of the living doors of one line."
-    },
-    "DefenseGateRebuild": {
-      "type": "int",
-      "default": 150000,
-      "min": 0,
-      "max": 2000000000,
-      "reloadable": true,
-      "description": "Defense: adena to raise the dead doors of one line, closed, at the line fortification."
-    },
-    "DefenseGateUpgrade": {
-      "type": "list",
-      "default": "80000,250000,700000,1500000,3000000",
-      "reloadable": true,
-      "description": "Defense: adena to buy fortification levels 1 through 5. Outer and inner are separate."
-    },
-    "DefenseGateHpMul": {
-      "type": "list",
-      "default": "150,200,300,450,700",
-      "reloadable": true,
-      "description": "Defense: gate HP percent of DefenseGateHp at levels 1 through 5. 150 means 1.5x."
-    },
-    "DefenseGateDefMul": {
-      "type": "list",
-      "default": "120,150,190,240,300",
-      "reloadable": true,
-      "description": "Defense: gate physical and magical defence percent at levels 1 through 5."
-    },
-    "DefenseCrystalRepair": {
-      "type": "int",
-      "default": 40000,
-      "min": 0,
-      "max": 2000000000,
-      "reloadable": true,
-      "description": "Defense: adena to fill the crystal back to DefenseCrystalHp."
-    },
-    "DefenseBuffPrice": {
-      "type": "int",
-      "default": 20000,
-      "min": 0,
-      "max": 2000000000,
-      "reloadable": true,
-      "description": "Defense: adena for the commandant buff on living players and guards."
-    },
-    "DefenseBuffSeconds": {
-      "type": "int",
-      "default": 3600,
-      "min": 0,
-      "max": 86400,
-      "reloadable": true,
-      "description": "Seconds each arena/Defense Loadouts buff and the commandant pack last (lobby Arena Manager, Defense master, match/waves restore, commandant). 0 = stock skill duration. Default 3600 (1 hour)."
-    },
-    "DefenseGuardLimit": {
-      "type": "int",
-      "default": 4,
-      "min": 0,
-      "max": 4,
-      "reloadable": true,
-      "description": "Defense: guards alive at once. A dead one can be hired again during a pause."
-    },
-    "DefenseGuardPrice": {
-      "type": "list",
-      "default": "25000,200000,1000000",
-      "reloadable": true,
-      "description": "Defense: adena to hire a guard of tier 1, 2 or 3. The role does not change the price."
-    },
-    "DefenseGuardHpMul": {
-      "type": "list",
-      "default": "20,50,107",
-      "reloadable": true,
-      "description": "Defense: guard HP percent of the template at tiers 1, 2 and 3."
-    },
-    "DefenseGuardAtkMul": {
-      "type": "list",
-      "default": "180,330,600",
-      "reloadable": true,
-      "description": "Defense: guard physical and magical attack percent at tiers 1, 2 and 3."
-    },
-    "DominionEnabled": {
-      "type": "bool",
-      "default": true,
-      "reloadable": true,
-      "description": "Dominion: Blue vs Red capture mode at Aden Coliseum (docs/DOMINION_PLAN.md)."
-    },
-    "DominionTeamSize": {
-      "type": "int",
-      "default": 9,
-      "min": 5,
-      "max": 9,
-      "reloadable": true,
-      "description": "Dominion: fighters per side including bots."
-    },
-    "DominionMaxMatches": {
-      "type": "int",
-      "default": 2,
-      "min": 1,
-      "max": 20,
-      "reloadable": true,
-      "description": "Dominion: matches at once."
-    },
-    "DominionBots": {
-      "type": "bool",
-      "default": true,
-      "reloadable": true,
-      "description": "Dominion: fill empty seats with arena bots."
-    },
-    "DominionFillSeconds": {
-      "type": "int",
-      "default": 30,
-      "min": 0,
-      "max": 600,
-      "reloadable": true,
-      "description": "Dominion: after the first joiner waits this long, the match starts (bots fill). 0 = only manual start."
-    },
-    "DominionMatchSeconds": {
-      "type": "int",
-      "default": 1500,
-      "min": 60,
-      "max": 7200,
-      "reloadable": true,
-      "description": "Dominion: match length (default 25 min)."
-    },
-    "DominionScoreToWin": {
-      "type": "int",
-      "default": 1000,
-      "min": 0,
-      "max": 100000,
-      "reloadable": true,
-      "description": "Dominion: first side to this score wins; 0 = timer only."
-    },
-    "DominionCaptureSeconds": {
-      "type": "int",
-      "default": 12,
-      "min": 3,
-      "max": 120,
-      "reloadable": true,
-      "description": "Dominion: seconds to capture a point when uncontested."
-    },
-    "DominionCaptureRadius": {
-      "type": "int",
-      "default": 280,
-      "min": 50,
-      "max": 2000,
-      "reloadable": true,
-      "description": "Dominion: capture radius around each altar."
-    },
-    "DominionHoldScore": {
-      "type": "int",
-      "default": 5,
-      "min": 0,
-      "max": 1000,
-      "reloadable": true,
-      "description": "Dominion: victory points per hold tick for A/C (B uses DominionPointBScoreMul)."
-    },
-    "DominionPointBScoreMul": {
-      "type": "int",
-      "default": 2,
-      "min": 1,
-      "max": 10,
-      "reloadable": true,
-      "description": "Dominion: score multiplier for center point B."
-    },
-    "DominionHoldAdena": {
-      "type": "int",
-      "default": 800,
-      "min": 0,
-      "max": 2000000000,
-      "reloadable": true,
-      "description": "Dominion: run adena per living owner per hold tick (B multiplied)."
-    },
-    "DominionHoldTickSeconds": {
-      "type": "int",
-      "default": 5,
-      "min": 1,
-      "max": 60,
-      "reloadable": true,
-      "description": "Dominion: seconds between hold score/adena ticks."
-    },
-    "DominionKillScore": {
-      "type": "int",
-      "default": 15,
-      "min": 0,
-      "max": 1000,
-      "reloadable": true,
-      "description": "Dominion: victory points for killing an enemy player/bot."
-    },
-    "DominionKillAdena": {
-      "type": "int",
-      "default": 5000,
-      "min": 0,
-      "max": 2000000000,
-      "reloadable": true,
-      "description": "Dominion: run adena for a player kill."
-    },
-    "DominionReviveSeconds": {
-      "type": "int",
-      "default": 12,
-      "min": 1,
-      "max": 120,
-      "reloadable": true,
-      "description": "Dominion: respawn at own base after death."
-    },
-    "DominionStartLevel": {
-      "type": "int",
-      "default": 20,
-      "min": 1,
-      "max": 80,
-      "reloadable": true,
-      "description": "Dominion: level at match start."
-    },
-    "DominionStartAdena": {
-      "type": "int",
-      "default": 150000,
-      "min": 0,
-      "max": 2000000000,
-      "reloadable": true,
-      "description": "Dominion: starting run adena."
-    },
-    "DominionShotCount": {
-      "type": "int",
-      "default": 2000,
-      "min": 0,
-      "max": 100000,
-      "reloadable": true,
-      "description": "Dominion: D-grade shots with the starter kit."
-    },
-    "DominionExpRate": {
-      "type": "int",
-      "default": 600,
-      "min": 0,
-      "max": 1000000,
-      "reloadable": true,
-      "description": "Dominion: multiplier on flank/Mini-RB template exp before split."
-    },
-    "DominionAdenaRate": {
-      "type": "int",
-      "default": 25,
-      "min": 0,
-      "max": 1000000,
-      "reloadable": true,
-      "description": "Dominion: multiplier on flank mob adena before split."
-    },
-    "DominionMiniRbSeconds": {
-      "type": "int",
-      "default": 330,
-      "min": 30,
-      "max": 3600,
-      "reloadable": true,
-      "description": "Dominion: Mini-RB spawn interval (~5.5 min)."
-    },
-    "DominionMiniRbScore": {
-      "type": "int",
-      "default": 80,
-      "min": 0,
-      "max": 5000,
-      "reloadable": true,
-      "description": "Dominion: victory points for the team that kills the Mini-RB."
-    },
-    "DominionMiniRbAdena": {
-      "type": "int",
-      "default": 100000,
-      "min": 0,
-      "max": 2000000000,
-      "reloadable": true,
-      "description": "Dominion: run adena pool for Mini-RB kill, split across the killing side."
-    },
-    "DominionMiniRbExp": {
-      "type": "int",
-      "default": 500000,
-      "min": 0,
-      "max": 2000000000,
-      "reloadable": true,
-      "description": "Dominion: flat exp pool for Mini-RB kill, split across the killing side."
-    },
-    "DominionMiniRbNpc": {
-      "type": "list",
-      "default": "20587,21528,21091,21374,21347",
-      "reloadable": true,
-      "description": "Dominion: Mini-RB templates by tier 0..4 (D..S)."
-    },
-    "DominionFlankMobs0": {
-      "type": "list",
-      "default": "20062,20064,20065,20066,20402,20500",
-      "reloadable": true,
-      "description": "Dominion flank tier 0 (D, early)."
-    },
-    "DominionFlankMobs1": {
-      "type": "list",
-      "default": "20801,21618,20220,20590,21615,20218",
-      "reloadable": true,
-      "description": "Dominion flank tier 1 (C)."
-    },
-    "DominionFlankMobs2": {
-      "type": "list",
-      "default": "20576,20648,20649,20647,20646,21020",
-      "reloadable": true,
-      "description": "Dominion flank tier 2 (B)."
-    },
-    "DominionFlankMobs3": {
-      "type": "list",
-      "default": "21567,21596,20974,21544,21538,20658",
-      "reloadable": true,
-      "description": "Dominion flank tier 3 (A)."
-    },
-    "DominionFlankMobs4": {
-      "type": "list",
-      "default": "21360,21334,21349,21375,21341,21342",
-      "reloadable": true,
-      "description": "Dominion flank tier 4 (S)."
-    },
-    "DominionFlankCount": {
-      "type": "int",
-      "default": 6,
-      "min": 1,
-      "max": 30,
-      "reloadable": true,
-      "description": "Dominion: mobs kept alive per flank spot."
-    },
-    "DominionBaseBlue": {
-      "type": "string",
-      "default": "147400,46730,-3400,0",
-      "reloadable": true,
-      "description": "Dominion: Blue base x,y,z,heading (colosseum_peace1)."
-    },
-    "DominionBaseRed": {
-      "type": "string",
-      "default": "151570,46730,-3400,32768",
-      "reloadable": true,
-      "description": "Dominion: Red base x,y,z,heading (colosseum_peace2)."
-    },
-    "DominionPointA": {
-      "type": "string",
-      "default": "148200,46690,-3414,0",
-      "reloadable": true,
-      "description": "Dominion: control point A (west)."
-    },
-    "DominionPointB": {
-      "type": "string",
-      "default": "149500,46660,-3414,0",
-      "reloadable": true,
-      "description": "Dominion: control point B (center, 2x)."
-    },
-    "DominionPointC": {
-      "type": "string",
-      "default": "150800,46690,-3414,0",
-      "reloadable": true,
-      "description": "Dominion: control point C (east)."
-    },
-    "DominionFlankNorth": {
-      "type": "string",
-      "default": "149500,47800,-3430,0",
-      "reloadable": true,
-      "description": "Dominion: north flank mob spot."
-    },
-    "DominionFlankSouth": {
-      "type": "string",
-      "default": "149500,45650,-3430,0",
-      "reloadable": true,
-      "description": "Dominion: south flank mob spot."
-    },
-    "DominionZone": {
-      "type": "string",
-      "default": "151252,45918;151253,47550;150767,48129;148252,48132;147751,47545;147744,45916;148238,45301;150781,45307",
-      "reloadable": true,
-      "description": "Dominion: colosseum grounds polygon (stock respawn colosseum_24_19)."
-    },
-    "DominionZoneMinZ": {
-      "type": "int",
-      "default": -3600,
-      "min": -20000,
-      "max": 0,
-      "reloadable": true,
-      "description": "Dominion: lowest Z of the grounds."
-    },
-    "DominionZoneMaxZ": {
-      "type": "int",
-      "default": -3200,
-      "min": -5000,
-      "max": 5000,
-      "reloadable": true,
-      "description": "Dominion: highest Z of the grounds."
-    },
-    "DominionGmShopRate": {
-      "type": "int",
-      "default": 5,
-      "min": 1,
-      "max": 1000,
-      "reloadable": true,
-      "description": "Dominion: paid GM shop rate % of Interlude reference price (same idea as DefenseGmShopRate)."
-    },
-    "DominionBuffSeconds": {
-      "type": "int",
-      "default": 3600,
-      "min": 0,
-      "max": 86400,
-      "reloadable": true,
-      "description": "Dominion: base buffer duration in seconds (0 = stock skill duration)."
-    }
+    "ArenaMode": { "type": "bool", "default": true, "reloadable": true, "description": "true = closed world rules of the arena are active (return to the lobby). false = the module is loaded but does nothing (stock spawns come back after a restart)." },
+    "StockSpawns": { "type": "bool", "default": false, "description": "false = the full stock data/spawns folder is not loaded (no world monsters outside the allowlist), only module spawns plus StockSpawnAllow. Read at start." },
+    "StockSpawnAllow": { "type": "list", "default": "Giran/GiranNPCs.xml", "description": "Relative paths under stock data/spawns still loaded when StockSpawns is false (API 1.21). Default: town NPCs of Giran; hunting areas under Giran/ stay off." },
+    "Lobby": { "type": "string", "default": "83400,147700,-3404,16384", "reloadable": true, "description": "Lobby point x,y,z[,heading]: new characters appear here (Custom/StartingLocation.ini of the arena profile has the same point) and players outside the allowed zones are sent here. Default: main square of Town of Giran, south of Clarissa (giran_town_peace2)." },
+    "AllowedZones": { "type": "list", "default": "giran_town_peace1,giran_town_peace2,giran_town_peace3,giran_town_peace4,giran_town_peace5,giran_town_peace6,giran_town_peace7,giran_town_peace8,giran_town_peace9,giran_town_peace10,giran_town_peace11,giran_town_peace12", "reloadable": true, "description": "Zone names (data/zones) where a player outside a match may stay (main world only). Anywhere else = back to the lobby. Match players are governed by the match (MatchZone). Default: Town of Giran peace zones." },
+    "FallbackRadius": { "type": "int", "default": 1500, "min": 100, "max": 20000, "reloadable": true, "description": "Only when none of AllowedZones exists: allowed area = this radius around the lobby point." },
+    "CheckPeriod": { "type": "duration", "default": "5s", "min": "1s", "max": "5m", "reloadable": false, "description": "How often players are checked against the allowed zones (walking out, anything the teleport listener does not see)." },
+    "GmFree": { "type": "bool", "default": true, "reloadable": true, "description": "GMs may go anywhere (not returned to the lobby)." },
+    "GearEnchant": { "type": "int", "default": 4, "min": 0, "max": 16, "reloadable": true, "description": "Enchant level of the gear the Arena Manager gives (weapon, armor, jewelry)." },
+    "ShotsMin": { "type": "int", "default": 1000, "min": 100, "max": 100000, "reloadable": true, "description": "Soulshots / blessed spiritshots / arrows are topped up to ShotsMax when fewer than this remain (checked every CheckPeriod and on login)." },
+    "ShotsMax": { "type": "int", "default": 3000, "min": 100, "max": 1000000, "reloadable": true, "description": "Shot stack after a top-up." },
+    "BlockPotions": { "type": "bool", "default": true, "reloadable": true, "description": "Potions and elixirs (HP/MP/CP) can be used only in the lobby (peace zone)." },
+    "Rounds": { "type": "int", "default": 3, "min": 1, "max": 9, "reloadable": true, "description": "1x1: best of this many rounds (odd number)." },
+    "RoundSeconds": { "type": "int", "default": 180, "min": 30, "max": 1800, "reloadable": true, "description": "1x1: round length; when it runs out the higher HP% wins the round (equal = tie)." },
+    "CountdownSeconds": { "type": "int", "default": 10, "min": 3, "max": 60, "reloadable": true, "description": "1x1: countdown before each round (players are held, invulnerable, skills blocked)." },
+    "BetweenSeconds": { "type": "int", "default": 4, "min": 1, "max": 30, "reloadable": true, "description": "1x1: pause after a round before the next one is prepared." },
+    "FoundSeconds": { "type": "int", "default": 5, "min": 1, "max": 60, "reloadable": true, "description": "1x1: delay between 'opponent found' and the move to the match (auto-accept)." },
+    "ReturnSeconds": { "type": "int", "default": 5, "min": 1, "max": 60, "reloadable": true, "description": "1x1: delay after the match before both players go back to the lobby." },
+    "PartyMinSize": { "type": "int", "default": 2, "min": 2, "max": 9, "reloadable": true, "description": "Party matches: smallest party that may queue. A party of N meets only a party of exactly N (one queue per size)." },
+    "PartyMaxSize": { "type": "int", "default": 9, "min": 2, "max": 9, "reloadable": true, "description": "Party matches: largest party that may queue (9 = a full Interlude party)." },
+    "PartySoloTest": { "type": "bool", "default": false, "reloadable": true, "description": "Test only: a lone player (no party) may queue with .party as a team of 1, so two clients can test party matches." },
+    "MaxMatches": { "type": "int", "default": 10, "min": 1, "max": 100, "reloadable": true, "description": "1x1: matches running at once (each is its own Coliseum instance copy)." },
+    "MatchZone": { "type": "string", "default": "colosseum_battle3", "description": "1x1: zone of the fight (the Coliseum pit). Leaving it = forfeit." },
+    "PartyMaps": { "type": "list", "default": "coliseum,heretic,necro_sacrifice,sepulcher,rift", "reloadable": true, "description": "Party matches: map pool (ids from data/maps.xml); every match takes a random one, not the last map of either party when there is a choice. Empty = coliseum." },
+    "OneVsOneMaps": { "type": "list", "default": "coliseum", "reloadable": true, "description": "1x1: map pool, same rules as PartyMaps. Empty = coliseum." },
+    "MapNoRepeat": { "type": "bool", "default": true, "reloadable": true, "description": "Do not give a party (by leader) or a player the same map twice in a row when the pool has another." },
+    "WavesEnabled": { "type": "bool", "default": true, "reloadable": true, "description": "Waves (solo PvE survival): .waves / Arena Manager button." },
+    "WavesNpcsMelee": { "type": "list", "default": "22137,22152,22128,22130", "reloadable": true, "description": "Waves: melee monsters (stock level ~80, no minions). Empty = WavesNpcs." },
+    "WavesNpcsArcher": { "type": "list", "default": "21776,21328,21354", "reloadable": true, "description": "Waves: archers (bow attack, range 500-1100): Messenger Invader Archer, Ketra Orc Scout, Varka Silenos Hunter." },
+    "WavesNpcsMage": { "type": "list", "default": "21406,21416,21423,21430,21185", "reloadable": true, "description": "Waves: mages (AI type MAGE with nuke skills: NPC Blaze, HP Drain, Eruption, Hydroblast, Lilim Great Mystic)." },
+    "WavesMixMelee": { "type": "int", "default": 3, "min": 0, "max": 20, "reloadable": true, "description": "Waves: melee share of the mob mix." },
+    "WavesMixArcher": { "type": "int", "default": 1, "min": 0, "max": 20, "reloadable": true, "description": "Waves: archer share of the mob mix." },
+    "WavesMixMage": { "type": "int", "default": 1, "min": 0, "max": 20, "reloadable": true, "description": "Waves: mage share of the mob mix." },
+    "WavesExtraPerParticipantPercent": { "type": "int", "default": 60, "min": 0, "max": 500, "reloadable": true, "description": "Waves: extra mobs per participant beyond the first, % of the solo wave size." },
+    "WavesGroupMaxMobs": { "type": "int", "default": 40, "min": 1, "max": 120, "reloadable": true, "description": "Waves: most mobs in one wave of a group run." },
+    "WavesMaxGroup": { "type": "int", "default": 9, "min": 2, "max": 9, "reloadable": true, "description": "Waves: biggest group (.waves N, players + bot allies)." },
+    "WavesReviveOnBreak": { "type": "bool", "default": true, "reloadable": true, "description": "Waves: dead participants are revived at the break between waves (they stay dead during a wave)." },
+    "WavesNpcs": { "type": "list", "default": "22137,22139,22144,22152,22128,22130,22153", "reloadable": true, "description": "Waves: stock level 80 monster templates (no AI scripts), rotated by wave and mob." },
+    "WavesBaseCount": { "type": "int", "default": 3, "min": 1, "max": 50, "reloadable": true, "description": "Waves: mobs in wave 1." },
+    "WavesCountStep": { "type": "int", "default": 1, "min": 0, "max": 20, "reloadable": true, "description": "Waves: extra mobs per wave." },
+    "WavesMaxMobs": { "type": "int", "default": 20, "min": 1, "max": 60, "reloadable": true, "description": "Waves: most mobs in one wave." },
+    "WavesStatStepPercent": { "type": "int", "default": 10, "min": 0, "max": 200, "reloadable": true, "description": "Waves: HP, P./M. Atk and P./M. Def of the mobs grow by this % per wave (wave n: 1 + (n-1)*step)." },
+    "WavesSeconds": { "type": "int", "default": 120, "min": 10, "max": 3600, "reloadable": true, "description": "Waves: time to clear a wave; time out ends the run." },
+    "WavesBreakSeconds": { "type": "int", "default": 20, "min": 3, "max": 600, "reloadable": true, "description": "Waves: break between waves (full HP/MP/CP and lobby buffs)." },
+    "WavesStartSeconds": { "type": "int", "default": 10, "min": 3, "max": 120, "reloadable": true, "description": "Waves: pause before wave 1." },
+    "WavesMap": { "type": "string", "default": "coliseum", "reloadable": true, "description": "Waves: map id from data/maps.xml." },
+    "WavesMaxRuns": { "type": "int", "default": 10, "min": 1, "max": 100, "reloadable": true, "description": "Waves: runs at the same time (each is an instance with its mobs)." },
+    "FfaEnabled": { "type": "bool", "default": true, "reloadable": true, "description": "Every man for himself (FFA): .ffa / Arena Manager button." },
+    "FfaMin": { "type": "int", "default": 6, "min": 2, "max": 30, "reloadable": true, "description": "FFA: fewest fighters; after FfaFillSeconds bots fill up to this." },
+    "FfaMax": { "type": "int", "default": 12, "min": 2, "max": 30, "reloadable": true, "description": "FFA: most fighters; a full queue starts at once." },
+    "FfaFillSeconds": { "type": "int", "default": 30, "min": 0, "max": 3600, "reloadable": true, "description": "FFA: the first in the queue waits this long, then the game starts (bots fill up to FfaMin)." },
+    "FfaSeconds": { "type": "int", "default": 300, "min": 30, "max": 3600, "reloadable": true, "description": "FFA: game length." },
+    "FfaRespawnSeconds": { "type": "int", "default": 5, "min": 1, "max": 60, "reloadable": true, "description": "FFA: respawn after death at a random point, fully restored." },
+    "FfaCountdownSeconds": { "type": "int", "default": 10, "min": 3, "max": 60, "reloadable": true, "description": "FFA: countdown in the instance before the fight." },
+    "FfaMap": { "type": "string", "default": "coliseum", "reloadable": true, "description": "FFA: map id from data/maps.xml." },
+    "FfaMaxGames": { "type": "int", "default": 2, "min": 1, "max": 20, "reloadable": true, "description": "FFA: games at the same time." },
+    "InstanceTemplate": { "type": "int", "default": 3049, "description": "1x1: instance template copied for every match (stock Coliseum.xml)." },
+    "StartA": { "type": "string", "default": "148700,46703,-3414,0", "reloadable": true, "description": "1x1: start point of the first player (x,y,z,heading), west end of the pit." },
+    "StartB": { "type": "string", "default": "150250,46714,-3414,32768", "reloadable": true, "description": "1x1: start point of the second player, east end of the pit." },
+    "BlockSummons1x1": { "type": "bool", "default": false, "reloadable": true, "description": "true = no servitor or pet summoning in 1x1 matches (a summon is dismissed). Default: allowed. In the lobby summons are always allowed." },
+    "BlockSummonsParty": { "type": "bool", "default": false, "reloadable": true, "description": "true = no servitor or pet summoning in party matches. Default: allowed." },
+    "RatingStart": { "type": "int", "default": 1000, "min": 0, "max": 5000, "reloadable": true, "description": "E5: start Elo rating (1x1 and party) of a new player." },
+    "RatingK": { "type": "int", "default": 32, "min": 1, "max": 200, "reloadable": true, "description": "E5: Elo K-factor (largest change per match). Party: team averages, every member gets the team change." },
+    "MatchWindow": { "type": "int", "default": 100, "min": -1, "max": 5000, "reloadable": true, "description": "E5 matchmaking: allowed rating difference right after joining the queue. -1 = ignore ratings (plain FIFO)." },
+    "MatchWindowStep": { "type": "int", "default": 50, "min": 0, "max": 5000, "reloadable": true, "description": "E5 matchmaking: the window grows by this much ..." },
+    "MatchWindowStepSeconds": { "type": "int", "default": 10, "min": 1, "max": 3600, "reloadable": true, "description": "... every this many seconds of waiting." },
+    "MatchWindowMax": { "type": "int", "default": 0, "min": 0, "max": 5000, "reloadable": true, "description": "E5 matchmaking: window cap; 0 = no cap (after long enough waiting anyone matches)." },
+    "AntiFeedSameIp": { "type": "bool", "default": true, "reloadable": true, "description": "E5 anti-feed: a match between players with the same IP is not rated (set false for local tests with two clients on one PC)." },
+    "AntiFeedSameHwid": { "type": "bool", "default": true, "reloadable": true, "description": "E5 anti-feed: a match between players with the same HWID (client MAC, when the client sends it) is not rated." },
+    "AntiFeedPairPerDay": { "type": "int", "default": 3, "min": 0, "max": 100, "reloadable": true, "description": "E5 anti-feed: rated matches of the same opponents (by accounts) per day; later ones are not rated. 0 = no limit." },
+    "AntiFeedMinSeconds": { "type": "int", "default": 30, "min": 0, "max": 3600, "reloadable": true, "description": "E5 anti-feed: a match shorter than this (fight time, incl. forfeits) is not rated. 0 = off." },
+    "AntiFeedMinDamage": { "type": "int", "default": 1, "min": 0, "max": 1000000, "reloadable": true, "description": "E5 anti-feed: each side must deal at least this much damage to opposing players, else the match is not rated. 0 = off." },
+    "RatingTopMinGames": { "type": "int", "default": 5, "min": 0, "max": 1000, "reloadable": true, "description": "E5: games needed to appear in the top 10 and to get a title." },
+    "Titles": { "type": "bool", "default": true, "reloadable": true, "description": "E5: arena titles on/off. A title the player set himself is never overwritten." },
+    "TitleTop1x1": { "type": "string", "default": "Arena Champion", "reloadable": true, "description": "E5: title of the top-1 1x1 player (max 16 chars, empty = none)." },
+    "TitleTopParty": { "type": "string", "default": "Warlord", "reloadable": true, "description": "E5: title of the top-1 party player(s) (max 16 chars, empty = none)." },
+    "TitleTiers": { "type": "string", "default": "1600:Gladiator;1400:Duelist;1200:Challenger", "reloadable": true, "description": "E5: titles by 1x1 rating, rating:title separated by ';'." },
+    "TitleRefreshSeconds": { "type": "int", "default": 300, "min": 30, "max": 86400, "reloadable": true, "description": "E5: how often the top lists and titles are refreshed (also after every match)." },
+    "BotsEnabled": { "type": "bool", "default": true, "reloadable": true, "description": "E6: bot opponents fill the queues (needs bots-core and bots-brain-basic on the Arena server; without them there are no bots)." },
+    "BotFillSeconds": { "type": "int", "default": 30, "min": 5, "max": 3600, "reloadable": true, "description": "E6: a player (1x1) or party (each size) waiting this long without an opponent gets bot opponents." },
+    "BotLevel": { "type": "int", "default": 80, "min": 76, "max": 80, "reloadable": true, "description": "E6: level of the bots (the arena level)." },
+    "BotClasses": { "type": "string", "default": "", "reloadable": true, "description": "E6: 3rd profession ids bots may get, comma separated; empty = every arena class except healers and the Hierophant (the fight AI does not heal allies)." },
+    "BotReactionMs": { "type": "int", "default": 1500, "min": 0, "max": 10000, "reloadable": true, "description": "E6 difficulty: bots start to act this long after a round begins." },
+    "BotHesitatePercent": { "type": "int", "default": 12, "min": 0, "max": 100, "reloadable": true, "description": "E6 difficulty: chance per second that a bot stands still for BotHesitateMs." },
+    "BotHesitateMs": { "type": "int", "default": 1200, "min": 0, "max": 10000, "reloadable": true, "description": "E6 difficulty: length of one hesitation." },
+    "BotMissPercent": { "type": "int", "default": 20, "min": 0, "max": 90, "reloadable": true, "description": "E6 difficulty: share of a bot's hits (and its summon's) that do no damage. 0 = full strength." },
+    "BotMaxInWorld": { "type": "int", "default": 18, "min": 1, "max": 90, "reloadable": true, "description": "E6: at most this many arena bots in the world at once (memory guard)." },
+    "DefenseEnabled": { "type": "bool", "default": true, "reloadable": true, "description": "Defense: the lobby NPC can start a run in a private copy of Bandit Stronghold." },
+    "DefenseMaxPlayers": { "type": "int", "default": 9, "min": 1, "max": 9, "reloadable": true, "description": "Defense: most real players in one run." },
+    "DefenseBots": { "type": "bool", "default": true, "reloadable": true, "description": "Defense: fill empty seats with arena bots. Off, or bots-core off, means the real party goes alone." },
+    "DefensePartySize": { "type": "int", "default": 9, "min": 1, "max": 9, "reloadable": true, "description": "Defense: party size counting bots. Never above DefenseMaxPlayers." },
+    "DefenseMaxRuns": { "type": "int", "default": 2, "min": 1, "max": 20, "reloadable": true, "description": "Defense: runs at the same time." },
+    "DefenseDoors": { "type": "list", "default": "22170001,22170002,22170003,22170004", "reloadable": true, "description": "Defense: stock door templates copied into the instance (outer Bandit_001/002, then inner Bandit_003/004). Sealed in stage 1." },
+    "DefenseCourt": { "type": "string", "default": "82400,-16000,-1824,0", "reloadable": true, "description": "Defense: courtyard point x,y,z,heading. Slots stand on Y, DefenseSlotStep apart." },
+    "DefenseSlotStep": { "type": "int", "default": 80, "min": 0, "max": 300, "reloadable": true, "description": "Defense: Y offset between players in the courtyard." },
+    "DefenseCrystal": { "type": "string", "default": "80150,-15440,-1800,0", "reloadable": true, "description": "Defense: hall crystal point x,y,z,heading. The run is lost when this one falls." },
+    "DefenseYardCrystal": { "type": "string", "default": "82800,-16000,-1888,0", "reloadable": true, "description": "Defense: first crystal, in the middle of the yard. While it stands, waves stop here." },
+    "DefenseCrystalNpc": { "type": "int", "default": 95104, "min": 95100, "max": 95199, "reloadable": true, "description": "Defense: crystal NPC id (mesh of the Oren holy artifact)." },
+    "DefenseZone": { "type": "string", "default": "79028,-17588;84640,-19528;86952,-16888;83636,-13448;79196,-13584", "reloadable": true, "description": "Defense: siege polygon of clan hall 35, corners x,y separated by ';'." },
+    "DefenseZoneMinZ": { "type": "int", "default": -2920, "min": -20000, "max": 0, "reloadable": true, "description": "Defense: lowest Z of the siege grounds." },
+    "DefenseZoneMaxZ": { "type": "int", "default": 80, "min": -5000, "max": 5000, "reloadable": true, "description": "Defense: highest Z of the siege grounds." },
+    "DefenseWaves": { "type": "int", "default": 20, "min": 1, "max": 30, "reloadable": true, "description": "Defense: waves in a run. Clearing the last one wins." },
+    "DefenseBreakSeconds": { "type": "int", "default": 60, "min": 0, "max": 600, "reloadable": true, "description": "Defense: pause after a cleared wave. The next wave starts by itself." },
+    "DefenseStartSeconds": { "type": "int", "default": 60, "min": 0, "max": 120, "reloadable": true, "description": "Defense: pause after entering, before wave 1. Long enough to buy D gear." },
+    "DefenseReviveSeconds": { "type": "int", "default": 10, "min": 1, "max": 120, "reloadable": true, "description": "Defense: a dead player stands up at the crystal after this many seconds." },
+    "DefenseWaveBurst": { "type": "int", "default": 3, "min": 1, "max": 20, "reloadable": true, "description": "Defense: how many mobs of a wave enter together." },
+    "DefenseWaveGapMs": { "type": "int", "default": 800, "min": 100, "max": 5000, "reloadable": true, "description": "Defense: pause between those groups, so the wave stretches out." },
+    "DefenseSpawnDelayMs": { "type": "int", "default": 1750, "min": 100, "max": 10000, "reloadable": true, "description": "Defense: delay between individual wave mob spawns (ms). Default 1750 is half the former hardcoded 3500 so mobs appear twice as fast." },
+    "DefensePlayersStepPercent": { "type": "int", "default": 50, "min": 0, "max": 500, "reloadable": true, "description": "Defense: each player past the first adds this % to the mob count (not HP; see DefenseHpStepPercent)." },
+    "DefenseHpStepPercent": { "type": "int", "default": 25, "min": 0, "max": 500, "reloadable": true, "description": "Defense: each player past the first adds this % to mob HP. 9 players → 1 + 0.25×8 = ×3.0 before DefenseMobHpMul." },
+    "DefenseMobHpMul": { "type": "int", "default": 65, "min": 1, "max": 500, "reloadable": true, "description": "Defense: percent multiplier on the player HP scale for every spawned mob (regular, mini-boss, final boss). 65 → 9 players get ×3.0×0.65 = ×1.95." },
+    "DefenseMobDefMul": { "type": "int", "default": 70, "min": 1, "max": 500, "reloadable": true, "description": "Defense: percent of template P.Def and M.Def on every spawned wave mob (FuncMul, same pattern as gate fortification)." },
+    "DefenseBaseMobs": { "type": "int", "default": 10, "min": 1, "max": 80, "reloadable": true, "description": "Defense: mobs in wave 1 for one player, before the cap. Ten so a solo wave can show ten types." },
+    "DefenseMobsStep": { "type": "int", "default": 2, "min": 0, "max": 20, "reloadable": true, "description": "Defense: extra mobs per wave for one player, before the cap." },
+    "DefenseMaxMobs": { "type": "int", "default": 40, "min": 1, "max": 120, "reloadable": true, "description": "Defense: most mobs in one wave, after the player scaling." },
+    "DefenseMelee": { "type": "list", "default": "22137,22139,22128,22130", "reloadable": true, "description": "Defense: melee monsters, level about 80. Runners use the same list." },
+    "DefenseArcher": { "type": "list", "default": "21328,21354,21776", "reloadable": true, "description": "Defense: archers, from DefenseArcherFrom." },
+    "DefenseMage": { "type": "list", "default": "21406,21416,21185", "reloadable": true, "description": "Defense: mages, from DefenseMageFrom." },
+    "DefenseMiniBoss": { "type": "list", "default": "20587", "reloadable": true, "description": "Defense: fallback mini-boss when no DefenseMini{tier} is set. One per DefenseMiniWaves wave, on top of the body." },
+    "DefenseMiniWaves": { "type": "list", "default": "4,8,12,16,19", "reloadable": true, "description": "Defense: wave numbers that add a mini-boss. Spaced across 20 waves (4, 8, 12, 16, 19); final boss on wave 20." },
+    "DefenseMiniHpMul": { "type": "int", "default": 8, "min": 1, "max": 100, "reloadable": true, "description": "Defense: mini-boss HP multiplier, before the player scaling." },
+    "DefenseBoss": { "type": "list", "default": "21347", "reloadable": true, "description": "Defense: fallback final boss when no DefenseBoss{tier} is set. Default Ketra Prophet 80." },
+    "DefenseBossWave": { "type": "int", "default": 20, "min": 1, "max": 30, "reloadable": true, "description": "Defense: wave that adds the final boss." },
+    "DefenseBossHpMul": { "type": "int", "default": 25, "min": 1, "max": 200, "reloadable": true, "description": "Defense: boss HP multiplier, before the player scaling." },
+    "DefenseArcherFrom": { "type": "int", "default": 5, "min": 1, "max": 30, "reloadable": true, "description": "Defense: archers join the mix from this wave." },
+    "DefenseMageFrom": { "type": "int", "default": 8, "min": 1, "max": 30, "reloadable": true, "description": "Defense: mages join the mix from this wave." },
+    "DefenseRunnerFrom": { "type": "int", "default": 9, "min": 1, "max": 30, "reloadable": true, "description": "Defense: from this wave, DefenseRunnerPercent of the body ignores players and goes for the gates." },
+    "DefenseRunnerPercent": { "type": "int", "default": 40, "min": 0, "max": 100, "reloadable": true, "description": "Defense: share of the wave body that ignores players." },
+    "DefenseLeash": { "type": "int", "default": 1200, "min": 100, "max": 5000, "reloadable": true, "description": "Defense: on the way to the crystal, a mob turns on a living player or guard inside this range." },
+    "DefenseGateHp": { "type": "int", "default": 316500, "min": 1, "max": 100000000, "reloadable": true, "description": "Defense: HP of each copied gate. Stock Bandit doors are 316500." },
+    "DefenseCrystalHp": { "type": "int", "default": 800000, "min": 1, "max": 100000000, "reloadable": true, "description": "Defense: crystal HP. At 0 the run is lost." },
+    "DefenseSpawn": { "type": "string", "default": "86228,-19620,-1904,0", "reloadable": true, "description": "Defense: wave spawn x,y,z,heading, south of the outer gates." },
+    "DefenseStartLevel": { "type": "int", "default": 20, "min": 1, "max": 80, "reloadable": true, "description": "Defense: level at the start of a run. The lobby level comes back at the end." },
+    "DefenseStartAdena": { "type": "int", "default": 150000, "min": 0, "max": 2000000000, "reloadable": true, "description": "Defense: adena for the run, enough to buy a D set. Lobby adena is put back at the end." },
+    "DefenseExpRate": { "type": "int", "default": 800, "min": 0, "max": 1000000, "reloadable": true, "description": "Defense: base multiplier on template exp and sp before DefenseExpWavePercent, then split across the living players. Default 800 keeps waves 1-4 on the familiar early curve." },
+    "DefenseExpWavePercent": { "type": "list", "default": "100,100,100,100,110,130,150,170,200,230,270,310,350,400,470,525,625,700,825,925", "reloadable": true, "description": "Defense: per-wave percent of DefenseExpRate for waves 1..20. 100 = base rate. Waves 1-4 stay at 100; waves 5-20 ramp so a 9-member party reaches level 80 on wave 20 without stalling for many waves at 79." },
+    "DefenseAdenaRate": { "type": "int", "default": 20, "min": 0, "max": 1000000, "reloadable": true, "description": "Defense: average template adena times this, then split across the living players. Stock drops of these mobs are not given." },
+    "DefenseShotCount": { "type": "int", "default": 2000, "min": 0, "max": 100000, "reloadable": true, "description": "Defense: D-grade soulshots, spiritshots and bone arrows given with the starter set. Removed at the end." },
+    "DefenseTierFrom": { "type": "list", "default": "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20", "reloadable": true, "description": "Defense: first wave of each mob pool. One pool per wave (DefensePack0..19). Waves 1-3 unchanged; wave 4 +1 level; waves 5-20 track the smooth 9-member party curve (DefenseExpRate 800 x DefenseExpWavePercent)." },
+    "DefensePack0": { "type": "list", "default": "20062,20064,20065,20066,20402,20500", "reloadable": true, "description": "Defense wave 1, level 23-25: Tumran Bugbear 23, Tumran Bugbear Warrior 24, Ol Mahum Patrolman 25, Ol Mahum Captain 25, Veelan Bugbear Warrior 24, Turek Orc Sentinel 25." },
+    "DefensePack1": { "type": "list", "default": "20076,20165,20211,20495,20255,20248", "reloadable": true, "description": "Defense wave 2, level 29-31: Ol Mahum Commander 29, Ol Mahum Champion 29, Ol Mahum Captain 30, Turek Orc Warlord 30, Batur Orc 31, Turak Bugbear 31." },
+    "DefensePack2": { "type": "list", "default": "20259,20270,20192,20193,20086,20087", "reloadable": true, "description": "Defense wave 3, level 35-36: Batur Orc Overlord 35, Breka Orc Overlord 35, Tyrant 35, Tyrant Kingpin 36, Ant Guard 35, Ant Soldier 35." },
+    "DefensePack3": { "type": "list", "default": "20778,20582,20583,20601,20602,20565", "reloadable": true, "description": "Defense wave 4, level 39-42 (+1 vs previous pack): Ragna Orc Overlord 39, Leto Lizardman Overlord 40, Timak Orc 40, Tamlin Orc 41, Tamlin Orc Archer 42, Enchanted Stone Golem 42." },
+    "DefensePack4": { "type": "list", "default": "20801,21618,20220,20590,21615,20218,21612", "reloadable": true, "description": "Defense wave 5, level 45-48 (party ~46): Theeder Piker 48, Fiend Archer 48, Dicor 47, Liele 46, Death Flyer 47, Premo 45, Unpleasant Humming 46." },
+    "DefensePack5": { "type": "list", "default": "22066,22074,21262,21633,20596,21636,20595", "reloadable": true, "description": "Defense wave 6, level 51-54 (party ~52): Horrifying Cannon Golem VI 53, Epic Cannon Golem 53, Ol Mahum Transcender 53, Doll Blader 53, Liele Elder 52, Vale Master 54, Fline Elder 51." },
+    "DefensePack6": { "type": "list", "default": "20576,20648,20649,20647,20646,21020,21019", "reloadable": true, "description": "Defense wave 7, level 55-58 (party ~56): Oel Mahum Witch Doctor 55, Paliote 57, Hamrut 58, Yintzu 56, Halingka 55, Fallen Orc Shaman 58, Fallen Orc Archer 57." },
+    "DefensePack7": { "type": "list", "default": "21259,20772,21059,21526,20976,20650,21522", "reloadable": true, "description": "Defense wave 8, level 59-62 (party ~60): Fallen Orc Shaman 59, Barif's Pet 61, Beast Guardian 59, Wisdom of Splendor 62, Spiteful Soul Fighter 62, Kranrot 59, Claws of Splendor 60." },
+    "DefensePack8": { "type": "list", "default": "21075,21076,20771,20974,20657,21534,21541", "reloadable": true, "description": "Defense wave 9, level 62-65 (party ~63): Slaughter Bathin 63, Bathin's Knight 62, Barif 64, Spiteful Soul Leader 65, Lesser Giant Mage 64, Alliance of Splendor 65, Pilgrim of Splendor 63." },
+    "DefensePack9": { "type": "list", "default": "21567,21596,20974,21544,21538,20658,21568", "reloadable": true, "description": "Defense wave 10, level 65-68 (party ~66): Bone Slayer 68, Requiem Lord 68, Spiteful Soul Leader 65, Judge of Splendor 67, Fang of Splendor 67, Lesser Giant Elder 65, Devil Bat 68." },
+    "DefensePack10": { "type": "list", "default": "20762,21294,20982,21574,21512,21596,21573", "reloadable": true, "description": "Defense wave 11, level 67-70 (party ~68): Pytan Knight 68, Canyon Antelope 68, Mul's Knight 67, Bone Grinder 70, Splinter Stakato Drone 70, Requiem Lord 68, Atrox 69." },
+    "DefensePack11": { "type": "list", "default": "21314,21078,21298,21593,21574,21599,21512", "reloadable": true, "description": "Defense wave 12, level 70-73 (party ~71): Hot Springs Bandersnatchling 73, Magus Valac 70, Eye of Restrainer 71, Vampire Warlord 73, Bone Grinder 70, Requiem Priest 71, Splinter Stakato Drone 70." },
+    "DefensePack12": { "type": "list", "default": "20984,21320,21081,21091,21082,21517,21593", "reloadable": true, "description": "Defense wave 13, level 72-75 (party ~73): Bound Warrior 72, Hot Springs Yeti 75, Power Angel Amon 75, Bloody Keeper 74, Amon's Captain of the Guards 74, Needle Stakato Drone 74, Vampire Warlord 73." },
+    "DefensePack13": { "type": "list", "default": "21316,21083,21350,21324,21326,21081,21317", "reloadable": true, "description": "Defense wave 14, level 74-77 (party ~75): Hot Springs Flava 74, Amon's Spirits 74, Varka Silenos Recruit 77, Ketra Orc Footman 77, Grazing Kookaburra 77, Power Angel Amon 75, Hot Springs Atroxspawn 74." },
+    "DefensePack14": { "type": "list", "default": "21321,21327,21353,21326,21081,21798,21322", "reloadable": true, "description": "Defense wave 15, level 75-78 (party ~76): Hot Springs Atrox 76, Ketra Orc Raider 78, Varka Silenos Scout 78, Grazing Kookaburra 77, Power Angel Amon 75, Ghost of a Gatekeeper 76, Hot Springs Bandersnatch 76." },
+    "DefensePack15": { "type": "list", "default": "21327,21353,21323,21330,21350,21328,21354", "reloadable": true, "description": "Defense wave 16, level 76-79 (party ~77): Ketra Orc Raider 78, Varka Silenos Scout 78, Hot Springs Grendel 76, Grazing Buffalo 79, Varka Silenos Recruit 77, Ketra Orc Scout 78, Varka Silenos Hunter 78." },
+    "DefensePack16": { "type": "list", "default": "21334,21364,21349,21375,21341,21342,21338", "reloadable": true, "description": "Defense wave 17, level 80 (party ~78): Ketra Orc Medium 80, Varka Silenos Seer 80, Prophet's Aide 80, Disciple of Prophet 80, Grazing Elder Kookaburra 80, Ketra Orc Grand Seer 80, Ketra Orc Seer 80." },
+    "DefensePack17": { "type": "list", "default": "21360,21334,21349,21375,21341,21342,21338", "reloadable": true, "description": "Defense wave 18, level 80 (party ~79): Varka Silenos Medium 80, Ketra Orc Medium 80, Prophet's Aide 80, Disciple of Prophet 80, Grazing Elder Kookaburra 80, Ketra Orc Grand Seer 80, Ketra Orc Seer 80." },
+    "DefensePack18": { "type": "list", "default": "21360,21334,21349,21375,21341,21342,21338", "reloadable": true, "description": "Defense wave 19, level 80 (party ~79): Varka Silenos Medium 80, Ketra Orc Medium 80, Prophet's Aide 80, Disciple of Prophet 80, Grazing Elder Kookaburra 80, Ketra Orc Grand Seer 80, Ketra Orc Seer 80." },
+    "DefensePack19": { "type": "list", "default": "21360,21334,21349,21375,21341,21342,21338", "reloadable": true, "description": "Defense wave 20, level 80 (party ~79→80): Varka Silenos Medium 80, Ketra Orc Medium 80, Prophet's Aide 80, Disciple of Prophet 80, Grazing Elder Kookaburra 80, Ketra Orc Grand Seer 80, Ketra Orc Seer 80." },
+    "DefenseMini3": { "type": "list", "default": "20587", "reloadable": true, "description": "Defense mini-boss on wave 4: Timak Orc Shaman, level 44 (HP x DefenseMiniHpMul)." },
+    "DefenseMini7": { "type": "list", "default": "21528", "reloadable": true, "description": "Defense mini-boss on wave 8: Anger of Splendor, level 63 (HP x DefenseMiniHpMul)." },
+    "DefenseMini11": { "type": "list", "default": "21091", "reloadable": true, "description": "Defense mini-boss on wave 12: Bloody Keeper, level 74 (x2 HP, HP x DefenseMiniHpMul)." },
+    "DefenseMini15": { "type": "list", "default": "21374", "reloadable": true, "description": "Defense mini-boss on wave 16: Prophet Guard, level 80 (x2 HP, HP x DefenseMiniHpMul)." },
+    "DefenseMini18": { "type": "list", "default": "21374", "reloadable": true, "description": "Defense mini-boss on wave 19: Prophet Guard, level 80 (x2 HP, HP x DefenseMiniHpMul)." },
+    "DefenseBoss19": { "type": "list", "default": "21347", "reloadable": true, "description": "Defense final boss on wave 20: Ketra Prophet, level 80 (x2 HP, HP x DefenseBossHpMul)." },
+    "DefenseWinRewardItem": { "type": "int", "default": 6673, "min": 0, "max": 100000, "reloadable": true, "description": "Defense: permanent lobby item rewarded to each real player on victory (0 = none). Default 6673 = Festival Adena." },
+    "DefenseWinRewardCount": { "type": "int", "default": 10, "min": 0, "max": 100000, "reloadable": true, "description": "Defense: quantity of DefenseWinRewardItem granted to the restored lobby inventory on victory." },
+    "DefenseWinRewardAdena": { "type": "int", "default": 1000000, "min": 0, "max": 2000000000, "reloadable": true, "description": "Defense: permanent lobby adena granted to each real player after restoring lobby inventory on victory." },
+    "DefenseShop": { "type": "string", "default": "82160,-15940,-1824,0", "reloadable": true, "description": "Defense: merchant in the courtyard, x,y,z,heading. The others stand DefenseShopStep further along X. Open for the whole run." },
+    "DefenseShopStep": { "type": "int", "default": 80, "min": 20, "max": 400, "reloadable": true, "description": "Defense: distance between the merchant, the master and the blacksmith." },
+    "DefensePriceArmor": { "type": "list", "default": "5000,40000,150000,400000,500000", "reloadable": true, "description": "Defense: adena for one armor piece, grades D,C,B,A,S." },
+    "DefensePriceWeapon": { "type": "list", "default": "15000,120000,600000,1200000,1500000", "reloadable": true, "description": "Defense: adena for one weapon, grades D,C,B,A,S." },
+    "DefensePriceJewel": { "type": "list", "default": "8000,50000,150000,400000,400000", "reloadable": true, "description": "Defense: adena for one jewel, grades D,C,B,A,S." },
+    "DefensePriceShot": { "type": "list", "default": "2000,5000,12000,25000,50000", "reloadable": true, "description": "Defense: adena for one pack of shots or arrows, grades D,C,B,A,S." },
+    "DefenseShotPack": { "type": "int", "default": 500, "min": 1, "max": 10000, "reloadable": true, "description": "Defense: shots and arrows in one purchase." },
+    "DefensePricePotion": { "type": "list", "default": "150,400,800,200,500,600,1500", "reloadable": true, "description": "Defense: run adena for one pack of healing, greater healing, quick healing, mana drug, mana potion, CP potion, greater CP potion." },
+    "DefensePotionPack": { "type": "int", "default": 20, "min": 1, "max": 1000, "reloadable": true, "description": "Defense: potions in one purchase." },
+    "DefensePriceScroll": { "type": "list", "default": "5000,20000,80000,300000,1000000", "reloadable": true, "description": "Defense: adena for one weapon enchant scroll, grades D,C,B,A,S. A normal scroll can break the item." },
+    "DefensePriceScrollArmor": { "type": "list", "default": "2000,8000,30000,120000,400000", "reloadable": true, "description": "Defense: adena for one armor enchant scroll, grades D,C,B,A,S." },
+    "DefensePriceBlessed": { "type": "int", "default": 3, "min": 1, "max": 100, "reloadable": true, "description": "Defense: blessed scrolls cost this many times the normal scroll. They do not break the item." },
+    "DefenseGmShopRate": { "type": "int", "default": 5, "min": 1, "max": 1000, "reloadable": true, "description": "Defense: the merchant and Alt+B open the standard Mobius GM shop, paid with run adena: Interlude reference price x this %. 100 = original prices." },
+    "DefenseGateRepair": { "type": "int", "default": 30000, "min": 0, "max": 2000000000, "reloadable": true, "description": "Defense: adena to fill the HP of the living doors of one line." },
+    "DefenseGateRebuild": { "type": "int", "default": 150000, "min": 0, "max": 2000000000, "reloadable": true, "description": "Defense: adena to raise the dead doors of one line, closed, at the line fortification." },
+    "DefenseGateUpgrade": { "type": "list", "default": "80000,250000,700000,1500000,3000000", "reloadable": true, "description": "Defense: adena to buy fortification levels 1 through 5. Outer and inner are separate." },
+    "DefenseGateHpMul": { "type": "list", "default": "150,200,300,450,700", "reloadable": true, "description": "Defense: gate HP percent of DefenseGateHp at levels 1 through 5. 150 means 1.5x." },
+    "DefenseGateDefMul": { "type": "list", "default": "120,150,190,240,300", "reloadable": true, "description": "Defense: gate physical and magical defence percent at levels 1 through 5." },
+    "DefenseCrystalRepair": { "type": "int", "default": 40000, "min": 0, "max": 2000000000, "reloadable": true, "description": "Defense: adena to fill the crystal back to DefenseCrystalHp." },
+    "DefenseBuffPrice": { "type": "int", "default": 20000, "min": 0, "max": 2000000000, "reloadable": true, "description": "Defense: adena for the commandant buff on living players and guards." },
+    "DefenseBuffSeconds": { "type": "int", "default": 3600, "min": 0, "max": 86400, "reloadable": true, "description": "Seconds each arena/Defense Loadouts buff and the commandant pack last (lobby Arena Manager, Defense master, match/waves restore, commandant). 0 = stock skill duration. Default 3600 (1 hour)." },
+    "DefenseGuardLimit": { "type": "int", "default": 4, "min": 0, "max": 4, "reloadable": true, "description": "Defense: guards alive at once. A dead one can be hired again during a pause." },
+    "DefenseGuardPrice": { "type": "list", "default": "25000,200000,1000000", "reloadable": true, "description": "Defense: adena to hire a guard of tier 1, 2 or 3. The role does not change the price." },
+    "DefenseGuardHpMul": { "type": "list", "default": "20,50,107", "reloadable": true, "description": "Defense: guard HP percent of the template at tiers 1, 2 and 3." },
+    "DefenseGuardAtkMul": { "type": "list", "default": "180,330,600", "reloadable": true, "description": "Defense: guard physical and magical attack percent at tiers 1, 2 and 3." },
+    "DominionEnabled": { "type": "bool", "default": true, "reloadable": true, "description": "Dominion: Blue vs Red capture mode at Aden Coliseum (docs/DOMINION_PLAN.md)." },
+    "DominionTeamSize": { "type": "int", "default": 9, "min": 5, "max": 9, "reloadable": true, "description": "Dominion: fighters per side including bots." },
+    "DominionMaxMatches": { "type": "int", "default": 2, "min": 1, "max": 20, "reloadable": true, "description": "Dominion: matches at once." },
+    "DominionBots": { "type": "bool", "default": true, "reloadable": true, "description": "Dominion: fill empty seats with arena bots." },
+    "DominionFillSeconds": { "type": "int", "default": 30, "min": 0, "max": 600, "reloadable": true, "description": "Dominion: after the first joiner waits this long, the match starts (bots fill). 0 = only manual start." },
+    "DominionMatchSeconds": { "type": "int", "default": 1500, "min": 60, "max": 7200, "reloadable": true, "description": "Dominion: match length (default 25 min)." },
+    "DominionScoreToWin": { "type": "int", "default": 1000, "min": 0, "max": 100000, "reloadable": true, "description": "Dominion: first side to this score wins; 0 = timer only." },
+    "DominionCaptureSeconds": { "type": "int", "default": 12, "min": 3, "max": 120, "reloadable": true, "description": "Dominion: seconds to capture a point when uncontested." },
+    "DominionCaptureRadius": { "type": "int", "default": 280, "min": 50, "max": 2000, "reloadable": true, "description": "Dominion: capture radius around each altar." },
+    "DominionHoldScore": { "type": "int", "default": 5, "min": 0, "max": 1000, "reloadable": true, "description": "Dominion: victory points per hold tick for A/C (B uses DominionPointBScoreMul)." },
+    "DominionPointBScoreMul": { "type": "int", "default": 2, "min": 1, "max": 10, "reloadable": true, "description": "Dominion: score multiplier for center point B." },
+    "DominionHoldAdena": { "type": "int", "default": 800, "min": 0, "max": 2000000000, "reloadable": true, "description": "Dominion: run adena per living owner per hold tick (B multiplied)." },
+    "DominionHoldTickSeconds": { "type": "int", "default": 5, "min": 1, "max": 60, "reloadable": true, "description": "Dominion: seconds between hold score/adena ticks." },
+    "DominionKillScore": { "type": "int", "default": 15, "min": 0, "max": 1000, "reloadable": true, "description": "Dominion: victory points for killing an enemy player/bot." },
+    "DominionKillAdena": { "type": "int", "default": 5000, "min": 0, "max": 2000000000, "reloadable": true, "description": "Dominion: run adena for a player kill." },
+    "DominionReviveSeconds": { "type": "int", "default": 12, "min": 1, "max": 120, "reloadable": true, "description": "Dominion: respawn at own base after death." },
+    "DominionStartLevel": { "type": "int", "default": 20, "min": 1, "max": 80, "reloadable": true, "description": "Dominion: level at match start." },
+    "DominionStartAdena": { "type": "int", "default": 150000, "min": 0, "max": 2000000000, "reloadable": true, "description": "Dominion: starting run adena." },
+    "DominionShotCount": { "type": "int", "default": 2000, "min": 0, "max": 100000, "reloadable": true, "description": "Dominion: D-grade shots with the starter kit." },
+    "DominionExpRate": { "type": "int", "default": 600, "min": 0, "max": 1000000, "reloadable": true, "description": "Dominion: multiplier on flank/Mini-RB template exp before split." },
+    "DominionAdenaRate": { "type": "int", "default": 25, "min": 0, "max": 1000000, "reloadable": true, "description": "Dominion: multiplier on flank mob adena before split." },
+    "DominionMiniRbSeconds": { "type": "int", "default": 330, "min": 30, "max": 3600, "reloadable": true, "description": "Dominion: Mini-RB spawn interval (~5.5 min)." },
+    "DominionMiniRbScore": { "type": "int", "default": 80, "min": 0, "max": 5000, "reloadable": true, "description": "Dominion: victory points for the team that kills the Mini-RB." },
+    "DominionMiniRbAdena": { "type": "int", "default": 100000, "min": 0, "max": 2000000000, "reloadable": true, "description": "Dominion: run adena pool for Mini-RB kill, split across the killing side." },
+    "DominionMiniRbExp": { "type": "int", "default": 500000, "min": 0, "max": 2000000000, "reloadable": true, "description": "Dominion: flat exp pool for Mini-RB kill, split across the killing side." },
+    "DominionMiniRbNpc": { "type": "list", "default": "20587,21528,21091,21374,21347", "reloadable": true, "description": "Dominion: Mini-RB templates by tier 0..4 (D..S)." },
+    "DominionFlankMobs0": { "type": "list", "default": "20062,20064,20065,20066,20402,20500", "reloadable": true, "description": "Dominion flank tier 0 (D, early)." },
+    "DominionFlankMobs1": { "type": "list", "default": "20801,21618,20220,20590,21615,20218", "reloadable": true, "description": "Dominion flank tier 1 (C)." },
+    "DominionFlankMobs2": { "type": "list", "default": "20576,20648,20649,20647,20646,21020", "reloadable": true, "description": "Dominion flank tier 2 (B)." },
+    "DominionFlankMobs3": { "type": "list", "default": "21567,21596,20974,21544,21538,20658", "reloadable": true, "description": "Dominion flank tier 3 (A)." },
+    "DominionFlankMobs4": { "type": "list", "default": "21360,21334,21349,21375,21341,21342", "reloadable": true, "description": "Dominion flank tier 4 (S)." },
+    "DominionFlankCount": { "type": "int", "default": 6, "min": 1, "max": 30, "reloadable": true, "description": "Dominion: mobs kept alive per flank spot." },
+    "DominionBaseBlue": { "type": "string", "default": "147400,46730,-3400,0", "reloadable": true, "description": "Dominion: Blue base x,y,z,heading (colosseum_peace1)." },
+    "DominionBaseRed": { "type": "string", "default": "151570,46730,-3400,32768", "reloadable": true, "description": "Dominion: Red base x,y,z,heading (colosseum_peace2)." },
+    "DominionPointA": { "type": "string", "default": "148200,46690,-3414,0", "reloadable": true, "description": "Dominion: control point A (west)." },
+    "DominionPointB": { "type": "string", "default": "149500,46660,-3414,0", "reloadable": true, "description": "Dominion: control point B (center, 2x)." },
+    "DominionPointC": { "type": "string", "default": "150800,46690,-3414,0", "reloadable": true, "description": "Dominion: control point C (east)." },
+    "DominionFlankNorth": { "type": "string", "default": "149500,47800,-3430,0", "reloadable": true, "description": "Dominion: north flank mob spot." },
+    "DominionFlankSouth": { "type": "string", "default": "149500,45650,-3430,0", "reloadable": true, "description": "Dominion: south flank mob spot." },
+    "DominionZone": { "type": "string", "default": "147078,46203;147779,46196;148238,45301;150781,45307;151252,45918;151928,46183;151925,47248;151253,47550;150767,48129;148252,48132;147751,47545;147078,47258", "reloadable": true, "description": "Dominion: colosseum grounds polygon (stock respawn colosseum_24_19)." },
+    "DominionZoneMinZ": { "type": "int", "default": -3600, "min": -20000, "max": 0, "reloadable": true, "description": "Dominion: lowest Z of the grounds." },
+    "DominionZoneMaxZ": { "type": "int", "default": -3200, "min": -5000, "max": 5000, "reloadable": true, "description": "Dominion: highest Z of the grounds." },
+    "DominionGmShopRate": { "type": "int", "default": 5, "min": 1, "max": 1000, "reloadable": true, "description": "Dominion: paid GM shop rate % of Interlude reference price (same idea as DefenseGmShopRate)." },
+    "DominionBuffSeconds": { "type": "int", "default": 3600, "min": 0, "max": 86400, "reloadable": true, "description": "Dominion: base buffer duration in seconds (0 = stock skill duration)." }
   }
 }

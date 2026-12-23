@@ -223,8 +223,11 @@ final class ArenaDefense {
         return ctx.i18n().get(p, key, args);
     }
 
+    ArenaDominion dominion;
+
     private boolean busy(Player p) {
-        return active(p) || matches.inMatch(p) || matches.queuedAnywhere(p) || waves.active(p) || ffa.involved(p);
+        return active(p) || matches.inMatch(p) || matches.queuedAnywhere(p) || waves.active(p) || ffa.involved(p)
+            || ((dominion != null) && (dominion.active(p) || dominion.queued(p)));
     }
 
     /** Lobby NPC: enter, or leave when this player is already in a run. */

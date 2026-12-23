@@ -12,7 +12,7 @@
   спавнов не трогаются: рейд-боссы (`RaidBossSpawnManager`/таблицы БД), скрипты и менеджеры (замки, Олимпиада, Seven Signs) —
   игроки туда не попадут (возврат в лобби).
 - **Лобби** — главная площадь Гирана (`giran_town_peace2`), точка `Lobby` южнее Clarissa. Там стоят **Arena Manager**
-  (NPC 95100) и **Torvald** (оборона, 95109).
+  (NPC 95100), **Torvald** (оборона, 95109) и **Herald Dominus** (доминион, 95101).
 - **Возврат в лобби** игрока вне разрешённых зон (`AllowedZones`: мирные зоны города Гиран `giran_town_peace1`…`12`):
   - при входе в игру (`ON_PLAYER_LOGIN`);
   - после любого телепорта (`ON_CREATURE_TELEPORTED`): `/unstuck`, «в деревню» после смерти, свитки, ГМ-телепорт другого игрока;
@@ -229,6 +229,14 @@ NPC, мультиселлы, байлисты 95100–95199 (`docs/ID_RANGES.md`
 `giran_town_peace2`, allowlist `Giran/GiranNPCs.xml`, профиль arena: модуль включён, лишние выключены, уровень 80, рейты 0;
 пути `xsi:noNamespaceSchemaLocation` всех модулей находят xsd в развёрнутом сервере). Хук: `platform/src/test/.../hooks/SpawnHooksTest`
 (в т.ч. allowlist стоковых путей).
+
+## Доминион (0.20.3)
+
+План: `docs/DOMINION_PLAN.md`. Blue vs Red у Колизея Адена (геодата **24_19**): очередь на сторону в лобби (Herald Dominus /
+Arena Manager / `.dominion`), пустые места до `DominionTeamSize` (5–9) заполняют боты — support core Cardinal→BD→SWS→PP,
+без саммонеров. Изолированная сессия как в Обороне (уровень 20, D-кит, `dominion_stash`). Три алтаря A/B/C (B ×2),
+фланги N/S с тирами мобов, Mini-RB по таймеру. Alt+B (`_bbsdominion`): счёт, точки, таймеры, приказы ботам, GM Shop.
+Победа: `DominionScoreToWin` или таймер `DominionMatchSeconds`. Юнит: `DominionRulesTest`, `DominionCaptureTest`, `DominionBotsTest`.
 
 ## Оборона, ход и подъём (0.19.1)
 
