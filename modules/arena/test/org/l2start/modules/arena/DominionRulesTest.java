@@ -97,15 +97,48 @@ class DominionRulesTest {
         assertEquals(DominionRules.Side.BLUE, DominionRules.thinner(1, 3));
     }
 
+    /** Default DominionZone from module.json — bases, doors, points, flanks and outer-wall routes. */
+    private static final String ZONE_DEFAULT = "146400,45200;152600,45200;152600,48250;146400,48250";
+
     @Test
-    void zoneParsesColiseumPolygonAndContainsBases() throws Exception {
-        final String poly = "147078,46203;147779,46196;148238,45301;150781,45307;151252,45918;151928,46183;151925,47248;151253,47550;150767,48129;148252,48132;147751,47545;147078,47258";
-        final DominionRules.Zone z = DominionRules.zone(poly, -3600, -3200);
+    void zoneParsesColiseumPolygonAndContainsBases() {
+        final DominionRules.Zone z = DominionRules.zone(ZONE_DEFAULT, -3600, -3200);
         assertTrue(z.contains(147400, 46730, -3400));
         assertTrue(z.contains(151570, 46730, -3400));
         assertTrue(z.contains(149500, 46660, -3414));
         assertFalse(z.contains(83400, 147700, -3404));
         assertThrows(IllegalArgumentException.class, () -> DominionRules.zone("1,2", 0, 1));
+    }
+
+    @Test
+    void zoneContainsDoorsPointsFlanksAndOuterRoutes() {
+        final DominionRules.Zone z = DominionRules.zone(ZONE_DEFAULT, -3600, -3200);
+        // Aden Coliseum doors (Doors.xml): west outer/inner, east inner/outer
+        assertTrue(z.contains(147086, 46721, -3288));
+        assertTrue(z.contains(148045, 46721, -3288));
+        assertTrue(z.contains(150950, 46721, -3288));
+        assertTrue(z.contains(151910, 46721, -3288));
+        // Control points A/B/C
+        assertTrue(z.contains(148200, 46690, -3414));
+        assertTrue(z.contains(149500, 46660, -3414));
+        assertTrue(z.contains(150800, 46690, -3414));
+        // Flank spots
+        assertTrue(z.contains(149500, 47800, -3430));
+        assertTrue(z.contains(149500, 45650, -3430));
+        // Routes past outer doors around the wall toward N/S flanks
+        assertTrue(z.contains(146800, 46721, -3400));
+        assertTrue(z.contains(146800, 47500, -3430));
+        assertTrue(z.contains(146800, 45800, -3430));
+        assertTrue(z.contains(152200, 46721, -3400));
+        assertTrue(z.contains(152200, 47500, -3430));
+        assertTrue(z.contains(152200, 45800, -3430));
+        assertTrue(z.contains(147200, 47800, -3430));
+        assertTrue(z.contains(151800, 47800, -3430));
+        assertTrue(z.contains(147200, 45650, -3430));
+        assertTrue(z.contains(151800, 45650, -3430));
+        // Still rejects far Aden road / Giran lobby
+        assertFalse(z.contains(145000, 46700, -3400));
+        assertFalse(z.contains(83400, 147700, -3404));
     }
 
     @Test
@@ -118,9 +151,25 @@ class DominionRulesTest {
         assertTrue(json.contains("\"DominionCaptureSeconds\""));
         assertTrue(json.contains("\"DominionMiniRbSeconds\""));
         assertTrue(json.contains("\"DominionBaseBlue\""));
+        assertTrue(json.contains("\"DominionDoors\""));
+        assertTrue(json.contains("24190001,24190002,24190003,24190004"));
+        assertTrue(json.contains("\"DominionZone\""));
+        assertTrue(json.contains(ZONE_DEFAULT));
         final String npcs = Files.readString(MOD.resolve("data/npcs/95100-arena.xml"), StandardCharsets.UTF_8);
         assertTrue(npcs.contains("id=\"95101\"") && npcs.contains("id=\"95122\""));
         assertTrue(Files.readString(MOD.resolve("data/spawns/arena.xml"), StandardCharsets.UTF_8).contains("id=\"95101\""));
+    }
+
+    /** Runtime: spawnWorld opens DominionDoors (openMe, not attackable); destroyInstance removes them. */
+    @Test
+    void dominionRuntimeOpensColiseumDoorsInSpawnWorld() throws Exception {
+        final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDominion.java"), StandardCharsets.UTF_8);
+        assertTrue(src.contains("private void openDoors(Instance instance)"), "openDoors helper");
+        assertTrue(src.contains("openDoors(instance);"), "spawnWorld opens doors");
+        assertTrue(src.contains("ctx.config().getList(\"DominionDoors\")"), "DominionDoors config");
+        assertTrue(src.contains("door.openMe();"));
+        assertTrue(src.contains("door.setIsAttackableDoor(false);"));
+        assertTrue(src.contains("instance.spawnDoors();"));
     }
 
     /**
