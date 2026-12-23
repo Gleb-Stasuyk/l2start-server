@@ -68,6 +68,7 @@ final class ArenaFfa {
     ArenaMatches matches;
     ArenaWaves waves;
     ArenaDefense defense;
+    ArenaDominion dominion;
     private final Map<Integer, Long> queue = new LinkedHashMap<>();
     private final List<Game> games = new CopyOnWriteArrayList<>();
     private final Map<Integer, Game> byPlayer = new ConcurrentHashMap<>();
@@ -111,7 +112,8 @@ final class ArenaFfa {
             p.sendMessage(t(p, "arena.ffa.queued", queue.size(), ctx.config().getInt("FfaMin")));
             return;
         }
-        if (inGame(p) || matches.inMatch(p) || matches.queuedAnywhere(p) || waves.active(p) || ((defense != null) && defense.active(p))) {
+        if (inGame(p) || matches.inMatch(p) || matches.queuedAnywhere(p) || waves.active(p) || ((defense != null) && defense.active(p))
+            || ((dominion != null) && (dominion.active(p) || dominion.queued(p)))) {
             p.sendMessage(t(p, "arena.mode.busy"));
             return;
         }

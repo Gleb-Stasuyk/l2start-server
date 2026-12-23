@@ -282,4 +282,44 @@
 		<collision><radius normal="8" /><height normal="23.5" /></collision>
 		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
 	</npc>
+
+	<!-- Dominion lobby herald (Giran). -->
+	<npc id="95101" displayId="31690" type="Folk" name="Herald Dominus" usingServerSideName="true" title="Dominion" usingServerSideTitle="true">
+		<race>HUMAN</race>
+		<sex>MALE</sex>
+		<equipment rhand="79" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2444.46819" hpRegen="7.5" mp="1345.8" mpRegen="2.7" />
+			<attack physical="688.86373" magical="470.40463" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="295.91597" magical="216.53847" />
+			<speed>
+				<walk ground="50" />
+				<run ground="120" />
+			</speed>
+		</stats>
+		<status attackable="false" canMove="false" />
+		<collision>
+			<radius normal="8" />
+			<height normal="24" />
+		</collision>
+	</npc>
+	<!-- Dominion control-point altar (spawned in match instance; title set at runtime). -->
+	<npc id="95122" displayId="32027" type="Folk" name="Control Altar" usingServerSideName="true" title="Neutral" usingServerSideTitle="true">
+		<race>ETC</race>
+		<sex>ETC</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2444.46819" hpRegen="7.5" mp="1345.8" mpRegen="2.7" />
+			<attack physical="1" magical="1" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="295.91597" magical="216.53847" />
+			<speed>
+				<walk ground="50" />
+				<run ground="1" />
+			</speed>
+		</stats>
+		<status attackable="false" canMove="false" />
+		<collision>
+			<radius normal="20" />
+			<height normal="40" />
+		</collision>
+	</npc>
 </list>

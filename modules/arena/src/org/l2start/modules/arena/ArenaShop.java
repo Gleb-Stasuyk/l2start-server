@@ -45,6 +45,7 @@ final class ArenaShop {
     private final ModuleContext ctx;
     private final ArenaMatches matches;
     ArenaDefense defense;
+    ArenaDominion dominion;
     /** Lists of the stock GM shop pages (admin_buy ids found in gmshops.htm and gmstore/**). */
     private final Set<Integer> lists = ConcurrentHashMap.newKeySet();
     /** Strict whitelist of buylists allowed in Defense GM Shop (C/B/A/S SA weapons, C/B/A/S armor, top jewels, spell consumables, scrolls; no D/NG, no non-SA weapons). */
@@ -94,11 +95,11 @@ final class ArenaShop {
     }
 
     private boolean lobby(Player p) {
-        return !p.isDead() && (p.getInstanceId() == 0) && ArenaLoadout.inLobby(p) && !matches.inMatch(p) && ((defense == null) || !defense.active(p));
+        return !p.isDead() && (p.getInstanceId() == 0) && ArenaLoadout.inLobby(p) && !matches.inMatch(p) && ((defense == null) || !defense.active(p)) && ((dominion == null) || !dominion.active(p));
     }
 
     private boolean inDefense(Player p) {
-        return (defense != null) && defense.shopOpen(p);
+        return ((defense != null) && defense.shopOpen(p)) || ((dominion != null) && dominion.shopOpen(p));
     }
 
     /** Hook P15-BUYLIST: the player may buy from a GM shop list this shop opened for him, in the lobby (free) or in his run (paid). */
@@ -181,13 +182,22 @@ final class ArenaShop {
 
     /** Hook P15-BUYLIST, API 1.20: in a run the purchase is priced by the paid copy; in the lobby by the stock (free) list. */
     BuyListHolder list(Player p, int listId) {
-        return inDefense(p) ? paid(listId) : null;
+        return inDefense(p) ? paid(listId, paidRatePercent(p)) : null;
     }
 
     void bought(Player p, Item item) {
-        if (inDefense(p)) {
+        if ((defense != null) && defense.shopOpen(p)) {
             defense.markBought(p, item);
+        } else if ((dominion != null) && dominion.shopOpen(p)) {
+            dominion.markBought(p, item);
         }
+    }
+
+    private int paidRatePercent(Player p) {
+        if ((dominion != null) && dominion.shopOpen(p)) {
+            return Math.max(1, ctx.config().getInt("DominionGmShopRate"));
+        }
+        return Math.max(1, ctx.config().getInt("DefenseGmShopRate"));
     }
 
     /**
@@ -216,12 +226,12 @@ final class ArenaShop {
         java.util.Map.entry(961, 6577), java.util.Map.entry(962, 6578)
     );
 
-    /** Paid copy of a stock GM shop list: reference price x DefenseGmShopRate %, at least 1 adena; no reference price, not sold. */
-    private BuyListHolder paid(int listId) {
-        final int rate = Math.max(1, ctx.config().getInt("DefenseGmShopRate"));
-        if (rate != paidRate) {
+    /** Paid copy of a stock GM shop list: reference price x session GM rate %, at least 1 adena; no reference price, not sold. */
+    private BuyListHolder paid(int listId, int rate) {
+        final int r = Math.max(1, rate);
+        if (r != paidRate) {
             paid.clear();
-            paidRate = rate;
+            paidRate = r;
         }
         return paid.computeIfAbsent(listId, id -> {
             final BuyListHolder stock = BuyListData.getInstance().getBuyList(id);
@@ -235,7 +245,7 @@ final class ArenaShop {
                     if (ref <= 0) {
                         continue;
                     }
-                    copy.addProduct(new Product(id, pr.getItem(), (int) paidPrice(ref, rate), 0, -1));
+                    copy.addProduct(new Product(id, pr.getItem(), (int) paidPrice(ref, r), 0, -1));
                 }
             }
             return copy;
@@ -275,7 +285,7 @@ final class ArenaShop {
     /** defenseshop ...: the paid GM shop of the Defense (run merchant, Alt+B), inside the player's run only. */
     void handleDefense(Player p, String command) {
         if (!inDefense(p)) {
-            p.sendMessage("Магазин Обороны доступен только в забеге.");
+            p.sendMessage("Платный GM-магазин доступен только внутри сессии Обороны или Доминиона.");
             return;
         }
         open(p, command.trim().split("\\s+"), PAID, true);
@@ -338,7 +348,7 @@ final class ArenaShop {
         if (pay ? !DEFENSE_LISTS.contains(id) : !lists.contains(id)) {
             return;
         }
-        final BuyListHolder list = pay ? paid(id) : BuyListData.getInstance().getBuyList(id);
+        final BuyListHolder list = pay ? paid(id, paidRatePercent(p)) : BuyListData.getInstance().getBuyList(id);
         if ((list == null) || list.getProducts().isEmpty()) {
             p.sendPacket(ActionFailed.STATIC_PACKET);
             return;

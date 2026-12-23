@@ -7,7 +7,7 @@
   other start; heading is computed). bounds: a fighter outside the box (or, for the Coliseum, outside
   MatchZone) is put back on the team start. Coordinates come from stock spawn territories / room data,
   so the floor and geodata there are walkable.
-  Geodata regions (data/geodata/X_Y.l2j) the maps need for bot pathing: coliseum 24_19, heretic 18_10,
+  Geodata regions (data/geodata/X_Y.l2j) the maps need for bot pathing: coliseum/Dominion 24_19, heretic 18_10,
   necro_sacrifice 18_24, sepulcher 25_15, rift 16_12.
 -->
 <maps>
