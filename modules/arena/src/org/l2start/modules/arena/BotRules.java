@@ -13,10 +13,25 @@ final class BotRules {
     static final int[] HEALERS = { 97, 98, 112 };
     /** Cardinal (Bishop line: Cleric 15 → Bishop 16 → Cardinal 97). Defense always seats one when any bot fills. */
     static final int CARDINAL = 97;
+    /** Spectral Dancer (BD: Palus Knight 32 → Bladedancer 34 → Spectral Dancer 107). */
+    static final int SPECTRAL_DANCER = 107;
+    /** Sword Muse (SWS: Elven Knight 19 → Swordsinger 21 → Sword Muse 100). */
+    static final int SWORD_MUSE = 100;
+    /** Hierophant (PP: Cleric 15 → Prophet 17 → Hierophant 98). */
+    static final int HIEROPHANT = 98;
+    /**
+     * Defense support lineup in seat priority: Cardinal, BD, SWS, PP. When fewer than 4 bot slots remain,
+     * earlier entries are kept first.
+     */
+    static final int[] DEFENSE_SUPPORTS = { CARDINAL, SPECTRAL_DANCER, SWORD_MUSE, HIEROPHANT };
+    /** Summoner 3rd professions. Defense never seats them; live players may still play them. */
+    static final Set<Integer> SUMMONERS = Set.of(96, 104, 111);
     /** Tanks: Phoenix Knight, Hell Knight, Eva's Templar, Shillien Templar. */
     static final Set<Integer> TANKS = Set.of(90, 91, 99, 106);
     /** Mages and summoners. */
     static final Set<Integer> CASTERS = Set.of(94, 95, 96, 103, 104, 110, 111);
+    /** Mages without summoners — used when Defense fills remaining DPS seats. */
+    static final Set<Integer> DEFENSE_CASTERS = Set.of(94, 95, 103, 110);
 
     private BotRules() {
     }
@@ -44,6 +59,20 @@ final class BotRules {
             }
         }
         out.sort(null);
+        return out;
+    }
+
+    /**
+     * Defense DPS pool: {@link #pool} without summoners (Warlock / Arcana Lord, Elemental Summoner / Master,
+     * Phantom Summoner / Spectral Master). Supports are still seated explicitly by {@link #defenseBots}.
+     */
+    static List<Integer> defensePool(String spec, Set<Integer> arenaClasses) {
+        final List<Integer> out = new ArrayList<>();
+        for (int id : pool(spec, arenaClasses)) {
+            if (!SUMMONERS.contains(id)) {
+                out.add(id);
+            }
+        }
         return out;
     }
 
@@ -91,25 +120,58 @@ final class BotRules {
     }
 
     /**
-     * Defense party fill: whenever at least one bot is spawned, the first bot is always {@link #CARDINAL}
-     * (Bishop line). Then, like {@link #partyBots}, a tank and a caster when the full party is 3+ and slots remain.
+     * Defense party fill: whenever at least one bot is spawned, seats {@link #DEFENSE_SUPPORTS} in priority order
+     * (Cardinal, BD, SWS, PP) up to {@code slots}. Remaining seats: a tank and a non-summoner caster when the full
+     * party is 3+ and slots remain, then random DPS from the (already summoner-free) pool. Guaranteed supports are
+     * not repeated in the random fill.
      */
     static List<Integer> defenseBots(int slots, int partySize, List<Integer> pool, Random rnd) {
         final List<Integer> out = new ArrayList<>();
-        if ((slots < 1) || pool.isEmpty()) {
+        if (slots < 1) {
             return out;
         }
-        out.add(CARDINAL);
+        for (int support : DEFENSE_SUPPORTS) {
+            if (out.size() >= slots) {
+                break;
+            }
+            out.add(support);
+        }
+        if (pool.isEmpty()) {
+            return out;
+        }
         if ((partySize >= 3) && (out.size() < slots)) {
             addOf(out, pool, TANKS, rnd);
         }
         if ((partySize >= 3) && (out.size() < slots)) {
-            addOf(out, pool, CASTERS, rnd);
+            addOf(out, pool, DEFENSE_CASTERS, rnd);
         }
         while (out.size() < slots) {
-            out.add(pool.get(rnd.nextInt(pool.size())));
+            final int pick = pool.get(rnd.nextInt(pool.size()));
+            if (isDefenseSupport(pick) && out.contains(pick)) {
+                // Prefer not to stack a second copy of a guaranteed support when the pool still has DPS.
+                final List<Integer> dps = new ArrayList<>();
+                for (int id : pool) {
+                    if (!isDefenseSupport(id)) {
+                        dps.add(id);
+                    }
+                }
+                if (!dps.isEmpty()) {
+                    out.add(dps.get(rnd.nextInt(dps.size())));
+                    continue;
+                }
+            }
+            out.add(pick);
         }
         return out;
+    }
+
+    static boolean isDefenseSupport(int classId) {
+        for (int id : DEFENSE_SUPPORTS) {
+            if (id == classId) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void addOf(List<Integer> out, List<Integer> pool, Set<Integer> kind, Random rnd) {
