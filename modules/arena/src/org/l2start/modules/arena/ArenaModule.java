@@ -143,7 +143,7 @@ public final class ArenaModule implements GameModule {
             }
         });
         ctx.allowNpcDoorAttack(defense::allowGate);
-        ctx.allowNpcFight(defense::allowFight);
+        ctx.allowNpcFight((target, attacker) -> defense.allowFight(target, attacker) || dominion.allowFight(target, attacker));
         ctx.onBotAttackable(defense::allowRaiderAttack);
         ctx.onDrops((spoil, victim, killer, roll) -> {
             final var d = defense.swallow(victim);
@@ -295,7 +295,7 @@ public final class ArenaModule implements GameModule {
         ctx.log().info("party: sizes " + ctx.config().getInt("PartyMinSize") + ".." + ctx.config().getInt("PartyMaxSize") + (ctx.config().getBoolean("PartySoloTest") ? " + 1 (solo test)" : "") + ", summons 1x1 " + (ctx.config().getBoolean("BlockSummons1x1") ? "blocked" : "allowed") + ", party " + (ctx.config().getBoolean("BlockSummonsParty") ? "blocked" : "allowed"));
         ctx.log().info("1x1: rounds=" + ctx.config().getInt("Rounds") + ", round=" + ctx.config().getInt("RoundSeconds") + "s, countdown=" + ctx.config().getInt("CountdownSeconds") + "s, max matches=" + ctx.config().getInt("MaxMatches"));
         ctx.log().info("defense: " + (ctx.config().getBoolean("DefenseEnabled") ? "on" : "off") + ", players 1.." + ctx.config().getInt("DefenseMaxPlayers") + ", runs " + ctx.config().getInt("DefenseMaxRuns") + ", waves " + ctx.config().getInt("DefenseWaves") + ", from level " + ctx.config().getInt("DefenseStartLevel") + ", exp x" + ctx.config().getInt("DefenseExpRate") + ", shops " + ctx.config().getString("DefenseShop") + ", guards " + ctx.config().getInt("DefenseGuardLimit") + ", party " + ctx.config().getInt("DefensePartySize"));
-        ctx.log().info("dominion: " + (ctx.config().getBoolean("DominionEnabled") ? "on" : "off") + ", team " + ctx.config().getInt("DominionTeamSize") + ", matches " + ctx.config().getInt("DominionMaxMatches") + ", win " + ctx.config().getInt("DominionScoreToWin") + " / " + ctx.config().getInt("DominionMatchSeconds") + "s");
+        ctx.log().info("dominion: " + (ctx.config().getBoolean("DominionEnabled") ? "on" : "off") + ", team " + ctx.config().getInt("DominionTeamSize") + ", matches " + ctx.config().getInt("DominionMaxMatches") + ", lane waves / " + ctx.config().getInt("DominionMatchSeconds") + "s");
     }
 
     @Override

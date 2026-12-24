@@ -146,17 +146,22 @@ class DominionRulesTest {
         final String json = Files.readString(MOD.resolve("module.json"), StandardCharsets.UTF_8);
         assertTrue(json.contains("\"DominionEnabled\""));
         assertTrue(json.contains("\"DominionTeamSize\""));
-        assertTrue(json.contains("\"DominionScoreToWin\""));
         assertTrue(json.contains("\"DominionMatchSeconds\""));
-        assertTrue(json.contains("\"DominionCaptureSeconds\""));
+        assertTrue(json.contains("\"DominionWaveSeconds\""));
+        assertTrue(json.contains("\"DominionAncientHp\""));
+        assertTrue(json.contains("\"DominionCenter\""));
+        assertTrue(json.contains("\"DominionAncientBlue\""));
         assertTrue(json.contains("\"DominionMiniRbSeconds\""));
         assertTrue(json.contains("\"DominionBaseBlue\""));
         assertTrue(json.contains("\"DominionDoors\""));
         assertTrue(json.contains("24190001,24190002,24190003,24190004"));
         assertTrue(json.contains("\"DominionZone\""));
         assertTrue(json.contains(ZONE_DEFAULT));
+        assertFalse(json.contains("\"DominionCaptureSeconds\""));
+        assertFalse(json.contains("\"DominionPointA\""));
         final String npcs = Files.readString(MOD.resolve("data/npcs/95100-arena.xml"), StandardCharsets.UTF_8);
         assertTrue(npcs.contains("id=\"95101\"") && npcs.contains("id=\"95122\""));
+        assertTrue(npcs.contains("id=\"95123\"") && npcs.contains("id=\"95126\""));
         assertTrue(Files.readString(MOD.resolve("data/spawns/arena.xml"), StandardCharsets.UTF_8).contains("id=\"95101\""));
     }
 
@@ -170,6 +175,20 @@ class DominionRulesTest {
         assertTrue(src.contains("door.openMe();"));
         assertTrue(src.contains("door.setIsAttackableDoor(false);"));
         assertTrue(src.contains("instance.spawnDoors();"));
+    }
+
+    /** Runtime: Dota-like lane waves + ancients; no capture points. */
+    @Test
+    void dominionRuntimeUsesLaneWavesAndAncientsNotCapture() throws Exception {
+        final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDominion.java"), StandardCharsets.UTF_8);
+        assertTrue(src.contains("spawnLaneWaves"), "lane waves");
+        assertTrue(src.contains("spawnAncient"), "ancients");
+        assertTrue(src.contains("DominionLane.decide"), "ancient victory");
+        assertFalse(src.contains("DominionCapture"));
+        assertFalse(src.contains("spawnAltar"));
+        assertFalse(src.contains("DominionPointA"));
+        assertTrue(Files.exists(MOD.resolve("src/org/l2start/modules/arena/DominionLane.java")));
+        assertFalse(Files.exists(MOD.resolve("src/org/l2start/modules/arena/DominionCapture.java")));
     }
 
     /**

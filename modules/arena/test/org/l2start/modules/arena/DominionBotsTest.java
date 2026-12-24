@@ -52,25 +52,21 @@ class DominionBotsTest {
     }
 
     @Test
-    void ordersMapToObjectives() {
-        assertEquals(DominionBots.Objective.POINT_B, DominionBots.fromOrder(DominionBots.Order.CENTER, DominionRules.Side.BLUE, false));
-        assertEquals(DominionBots.Objective.POINT_A, DominionBots.fromOrder(DominionBots.Order.HOLD_AB, DominionRules.Side.BLUE, false));
-        assertEquals(DominionBots.Objective.POINT_C, DominionBots.fromOrder(DominionBots.Order.HOLD_AB, DominionRules.Side.RED, false));
-        assertEquals(DominionBots.Objective.POINT_C, DominionBots.fromOrder(DominionBots.Order.PUSH_C, DominionRules.Side.BLUE, false));
+    void ordersMapToLaneObjectives() {
+        assertEquals(DominionBots.Objective.PUSH_LANE, DominionBots.fromOrder(DominionBots.Order.PUSH, DominionRules.Side.BLUE, false));
+        assertEquals(DominionBots.Objective.DEFEND_BASE, DominionBots.fromOrder(DominionBots.Order.DEFEND, DominionRules.Side.RED, false));
+        assertEquals(DominionBots.Objective.FARM_NORTH, DominionBots.fromOrder(DominionBots.Order.FARM, DominionRules.Side.BLUE, false));
         assertEquals(DominionBots.Objective.FOLLOW, DominionBots.fromOrder(DominionBots.Order.FOLLOW, DominionRules.Side.RED, false));
         assertEquals(DominionBots.Objective.MINI_RB, DominionBots.fromOrder(DominionBots.Order.AUTO, DominionRules.Side.BLUE, true));
+        assertEquals(DominionBots.Objective.PUSH_LANE, DominionBots.fromOrder(DominionBots.Order.AUTO, DominionRules.Side.BLUE, false));
     }
 
     @Test
-    void enemyAutoContestsRbThenFarmsWhenBehindThenTakesB() {
-        assertEquals(DominionBots.Objective.MINI_RB, DominionBots.enemyAuto(0, 0, true,
-            DominionCapture.Owner.NEUTRAL, DominionCapture.Owner.NEUTRAL, DominionCapture.Owner.NEUTRAL, DominionRules.Side.BLUE));
-        assertEquals(DominionBots.Objective.FARM_NORTH, DominionBots.enemyAuto(0, 200, false,
-            DominionCapture.Owner.BLUE, DominionCapture.Owner.BLUE, DominionCapture.Owner.BLUE, DominionRules.Side.BLUE));
-        assertEquals(DominionBots.Objective.POINT_B, DominionBots.enemyAuto(100, 100, false,
-            DominionCapture.Owner.NEUTRAL, DominionCapture.Owner.NEUTRAL, DominionCapture.Owner.NEUTRAL, DominionRules.Side.RED));
-        assertEquals(DominionBots.Objective.POINT_A, DominionBots.enemyAuto(100, 100, false,
-            DominionCapture.Owner.NEUTRAL, DominionCapture.Owner.RED, DominionCapture.Owner.RED, DominionRules.Side.RED));
+    void enemyAutoContestsRbThenFarmsWhenBehindThenPushes() {
+        assertEquals(DominionBots.Objective.MINI_RB, DominionBots.enemyAuto(50, 50, true, DominionRules.Side.BLUE));
+        assertEquals(DominionBots.Objective.FARM_NORTH, DominionBots.enemyAuto(20, 80, false, DominionRules.Side.BLUE));
+        assertEquals(DominionBots.Objective.FARM_SOUTH, DominionBots.enemyAuto(10, 90, false, DominionRules.Side.RED));
+        assertEquals(DominionBots.Objective.PUSH_LANE, DominionBots.enemyAuto(70, 70, false, DominionRules.Side.RED));
     }
 
     @Test

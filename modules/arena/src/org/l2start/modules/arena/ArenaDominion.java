@@ -14,11 +14,15 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import java.time.Duration;
 
+import org.l2jmobius.gameserver.ai.Intention;
 import org.l2jmobius.gameserver.data.xml.DoorData;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
 import org.l2jmobius.gameserver.data.xml.HennaData;
 import org.l2jmobius.gameserver.data.xml.SkillData;
+import org.l2jmobius.gameserver.entity.Location;
 import org.l2jmobius.gameserver.entity.World;
+import org.l2jmobius.gameserver.entity.WorldObject;
+import org.l2jmobius.gameserver.entity.actor.Attackable;
 import org.l2jmobius.gameserver.entity.actor.Creature;
 import org.l2jmobius.gameserver.entity.actor.Npc;
 import org.l2jmobius.gameserver.entity.actor.Player;
@@ -29,6 +33,7 @@ import org.l2jmobius.gameserver.entity.actor.holders.npc.DropGroupHolder;
 import org.l2jmobius.gameserver.entity.actor.holders.npc.DropHolder;
 import org.l2jmobius.gameserver.entity.actor.holders.player.Shortcut;
 import org.l2jmobius.gameserver.entity.actor.instance.Door;
+import org.l2jmobius.gameserver.entity.actor.instance.Monster;
 import org.l2jmobius.gameserver.entity.item.Henna;
 import org.l2jmobius.gameserver.entity.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.entity.item.instance.Item;
@@ -43,6 +48,7 @@ import org.l2jmobius.gameserver.mechanics.script.Quest;
 import org.l2jmobius.gameserver.mechanics.skill.Skill;
 import org.l2jmobius.gameserver.mechanics.stats.Stat;
 import org.l2jmobius.gameserver.mechanics.stats.functions.FuncMul;
+import org.l2jmobius.gameserver.mechanics.stats.functions.FuncSet;
 import org.l2jmobius.gameserver.network.serverpackets.EtcStatusUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.ExAutoSoulShot;
 import org.l2jmobius.gameserver.network.serverpackets.ExShowScreenMessage;
@@ -52,13 +58,29 @@ import org.l2jmobius.gameserver.util.StatSet;
 import org.l2start.platform.api.ModuleContext;
 
 /**
- * Dominion: Blue vs Red capture at Aden Coliseum (docs/DOMINION_PLAN.md). Queue on a side in Giran lobby,
- * match in a dynamic instance with isolated run gear (Defense-style stash), bots fill empty seats, three control points,
- * flank farming and periodic Mini-RB. Alt+B HUD for score, orders and paid GM shop.
+ * Dominion: Blue vs Red Dota-like lane at Aden Coliseum (docs/DOMINION_PLAN.md). Queue on a side in Giran lobby,
+ * match in a dynamic instance with isolated run gear (Defense-style stash), bots fill empty seats, repeating lane
+ * waves clash mid and push enemy ancients, flank farming and periodic Mini-RB. Destroy the enemy ancient to win.
+ * Alt+B HUD for ancient HP, orders and paid GM shop.
  */
 final class ArenaDominion {
     static final int HERALD_NPC_ID = 95101;
-    static final int ALTAR_NPC_ID = 95122;
+    static final int ANCIENT_NPC_ID = 95122;
+    static final int BLUE_MELEE_NPC_ID = 95123;
+    static final int BLUE_ARCHER_NPC_ID = 95124;
+    static final int RED_MELEE_NPC_ID = 95125;
+    static final int RED_ARCHER_NPC_ID = 95126;
+
+    /** Central lane anchors Blue→Red (bases → entrances → center). Red uses reverse. */
+    private static final int[][] LANE_BLUE_TO_RED = {
+        { 147400, 46730, -3400 },
+        { 148200, 46690, -3414 },
+        { 149500, 46660, -3414 },
+        { 150800, 46690, -3414 },
+        { 151570, 46730, -3400 }
+    };
+    private static final int LANE_SPREAD = 48;
+    private static final int LANE_REACH = 140;
 
     enum Phase {
         STARTING,
@@ -114,24 +136,21 @@ final class ArenaDominion {
         final int instanceId;
         final long startedAt = System.currentTimeMillis();
         long endsAt;
-        long holdTickAt;
+        long nextWaveAt;
         long nextMiniRbAt;
-        long lastCaptureTick;
         Phase phase = Phase.STARTING;
-        int blueScore;
-        int redScore;
+        int blueHeroKills;
+        int redHeroKills;
         DominionBots.Order blueOrder = DominionBots.Order.AUTO;
         DominionBots.Order redOrder = DominionBots.Order.AUTO;
         final List<Member> members = new ArrayList<>();
-        final DominionCapture.Point pointA = new DominionCapture.Point(DominionCapture.PointId.A);
-        final DominionCapture.Point pointB = new DominionCapture.Point(DominionCapture.PointId.B);
-        final DominionCapture.Point pointC = new DominionCapture.Point(DominionCapture.PointId.C);
-        Npc altarA;
-        Npc altarB;
-        Npc altarC;
+        Npc blueAncient;
+        Npc redAncient;
         final List<Npc> shops = new ArrayList<>();
         final List<Npc> northMobs = new ArrayList<>();
         final List<Npc> southMobs = new ArrayList<>();
+        final List<Npc> blueLane = new ArrayList<>();
+        final List<Npc> redLane = new ArrayList<>();
         Npc miniRb;
         boolean miniRbUp;
         boolean botsFilling;
@@ -140,6 +159,11 @@ final class ArenaDominion {
             this.instanceId = instanceId;
         }
     }
+
+    private final Map<Integer, Integer> laneMarched = new ConcurrentHashMap<>();
+    private final Map<Integer, Integer> laneSpread = new ConcurrentHashMap<>();
+    private final Map<Integer, DominionRules.Side> laneSide = new ConcurrentHashMap<>();
+    private final Set<Integer> ancients = ConcurrentHashMap.newKeySet();
 
     private final ModuleContext ctx;
     private final ArenaModule module;
@@ -208,7 +232,7 @@ final class ArenaDominion {
         final String bp = "bypass -h npc_" + npc.getObjectId() + "_dominion ";
         final StringBuilder sb = new StringBuilder("<html><title>").append(t(p, "arena.dominion.title")).append("</title><body>");
         sb.append("<center><font color=\"LEVEL\">").append(t(p, "arena.dominion.title")).append("</font></center><br>");
-        sb.append(t(p, "arena.dominion.menu", ctx.config().getInt("DominionScoreToWin"), Math.max(1, ctx.config().getInt("DominionMatchSeconds") / 60))).append("<br><br>");
+        sb.append(t(p, "arena.dominion.menu", Math.max(1, ctx.config().getInt("DominionMatchSeconds") / 60))).append("<br><br>");
         if (active(p)) {
             sb.append("<a action=\"").append(bp).append("leave\">").append(t(p, "arena.dominion.leave")).append("</a>");
         } else if (queued(p)) {
@@ -374,9 +398,8 @@ final class ArenaDominion {
         final Match m = new Match(instance.getId());
         final int matchSec = ctx.config().getInt("DominionMatchSeconds");
         m.endsAt = System.currentTimeMillis() + (matchSec * 1000L);
-        m.holdTickAt = System.currentTimeMillis() + (ctx.config().getInt("DominionHoldTickSeconds") * 1000L);
+        m.nextWaveAt = System.currentTimeMillis() + 3000L;
         m.nextMiniRbAt = System.currentTimeMillis() + (ctx.config().getInt("DominionMiniRbSeconds") * 1000L);
-        m.lastCaptureTick = System.currentTimeMillis();
         all.add(m);
         try {
             spawnWorld(m);
@@ -429,12 +452,10 @@ final class ArenaDominion {
             throw new IllegalStateException("dominion instance missing: " + m.instanceId);
         }
         openDoors(instance);
-        final ArenaRules.Point a = ArenaRules.parsePoint(ctx.config().getString("DominionPointA"));
-        final ArenaRules.Point b = ArenaRules.parsePoint(ctx.config().getString("DominionPointB"));
-        final ArenaRules.Point c = ArenaRules.parsePoint(ctx.config().getString("DominionPointC"));
-        m.altarA = spawnAltar(m, a, "A");
-        m.altarB = spawnAltar(m, b, "B");
-        m.altarC = spawnAltar(m, c, "C");
+        final ArenaRules.Point blueAt = ArenaRules.parsePoint(ctx.config().getString("DominionAncientBlue"));
+        final ArenaRules.Point redAt = ArenaRules.parsePoint(ctx.config().getString("DominionAncientRed"));
+        m.blueAncient = spawnAncient(m, blueAt, DominionRules.Side.BLUE);
+        m.redAncient = spawnAncient(m, redAt, DominionRules.Side.RED);
         spawnBaseShops(m, true);
         spawnBaseShops(m, false);
         refreshFlanks(m);
@@ -478,24 +499,30 @@ final class ArenaDominion {
         }
     }
 
-    private Npc spawnAltar(Match m, ArenaRules.Point at, String label) {
+    private Npc spawnAncient(Match m, ArenaRules.Point at, DominionRules.Side side) {
+        final int npcId = ctx.config().has("DominionAncientNpc") ? ctx.config().getInt("DominionAncientNpc") : ANCIENT_NPC_ID;
         final int z = GeoEngine.getInstance().getHeight(at.x(), at.y(), at.z());
-        final Npc n = Quest.addSpawn(ALTAR_NPC_ID, at.x(), at.y(), z, at.heading(), false, 0, false, m.instanceId);
+        final Npc n = Quest.addSpawn(npcId, at.x(), at.y(), z, at.heading(), false, 0, false, m.instanceId);
         if (n == null) {
-            throw new IllegalStateException("altar " + label + " did not spawn");
+            throw new IllegalStateException("ancient " + side + " did not spawn");
         }
+        n.setInvul(false);
+        n.setAutoAttackable(true);
         n.setRandomWalking(false);
-        setAltarTitle(m, n, DominionCapture.Owner.NEUTRAL);
-        return n;
-    }
-
-    private void setAltarTitle(Match match, Npc altar, DominionCapture.Owner owner) {
-        if (altar == null) {
-            return;
+        n.disableCoreAI(true);
+        if (n.isAttackable()) {
+            n.asAttackable().setCanReturnToSpawnPoint(false);
         }
-        final String key = "arena.dominion.point." + DominionCapture.ownerKey(owner);
-        final Player p = firstReal(match);
-        altar.setTitle(p != null ? t(p, key) : ctx.i18n().get("ru", key));
+        n.setTeam(side == DominionRules.Side.BLUE ? Team.BLUE : Team.RED);
+        final String titleKey = side == DominionRules.Side.BLUE ? "arena.dominion.ancient.blue" : "arena.dominion.ancient.red";
+        final Player banner = firstReal(m);
+        n.setTitle(banner != null ? t(banner, titleKey) : ctx.i18n().get("ru", titleKey));
+        final int hp = Math.max(1, ctx.config().getInt("DominionAncientHp"));
+        n.addStatFunc(new FuncSet(Stat.MAX_HP, 0x80, n, hp, null));
+        n.setCurrentHp(n.getMaxHp());
+        ancients.add(n.getObjectId());
+        trackedMobs.add(n.getObjectId());
+        return n;
     }
 
     private void spawnBaseShops(Match m, boolean blue) {
@@ -522,10 +549,11 @@ final class ArenaDominion {
             if (m.phase == Phase.END) {
                 continue;
             }
-            stepCapture(m, now);
-            if (now >= m.holdTickAt) {
-                holdTick(m);
-                m.holdTickAt = now + (ctx.config().getInt("DominionHoldTickSeconds") * 1000L);
+            holdAncient(m.blueAncient);
+            holdAncient(m.redAncient);
+            if (now >= m.nextWaveAt) {
+                spawnLaneWaves(m);
+                m.nextWaveAt = now + (ctx.config().getInt("DominionWaveSeconds") * 1000L);
             }
             if (now >= m.nextMiniRbAt) {
                 spawnMiniRb(m);
@@ -536,6 +564,7 @@ final class ArenaDominion {
                 continue;
             }
             refreshFlanks(m);
+            steerLanes(m);
             for (Member mem : m.members) {
                 final Player p = World.getPlayer(mem.id);
                 if (p != null) {
@@ -545,8 +574,7 @@ final class ArenaDominion {
                     }
                 }
             }
-            final DominionRules.Winner w = DominionRules.winner(m.blueScore, m.redScore, ctx.config().getInt("DominionScoreToWin"), false);
-            if (w != DominionRules.Winner.NONE) {
+            if (ancientFallen(m.blueAncient) || ancientFallen(m.redAncient)) {
                 finish(m, false);
                 continue;
             }
@@ -554,78 +582,257 @@ final class ArenaDominion {
         }
     }
 
-    private void stepCapture(Match m, long now) {
-        final long dt = Math.max(0, now - m.lastCaptureTick);
-        m.lastCaptureTick = now;
-        final int radius = ctx.config().getInt("DominionCaptureRadius");
-        final int capSec = ctx.config().getInt("DominionCaptureSeconds");
-        final ArenaRules.Point pa = ArenaRules.parsePoint(ctx.config().getString("DominionPointA"));
-        final ArenaRules.Point pb = ArenaRules.parsePoint(ctx.config().getString("DominionPointB"));
-        final ArenaRules.Point pc = ArenaRules.parsePoint(ctx.config().getString("DominionPointC"));
-        capturePoint(m, m.pointA, pa, radius, capSec, dt);
-        capturePoint(m, m.pointB, pb, radius, capSec, dt);
-        capturePoint(m, m.pointC, pc, radius, capSec, dt);
-        setAltarTitle(m, m.altarA, m.pointA.owner);
-        setAltarTitle(m, m.altarB, m.pointB.owner);
-        setAltarTitle(m, m.altarC, m.pointC.owner);
+    private static void holdAncient(Npc ancient) {
+        if ((ancient != null) && ancient.isSpawned() && !ancient.isDead() && ancient.hasAI()) {
+            ancient.getAI().setIntentionIdle();
+        }
     }
 
-    private void capturePoint(Match m, DominionCapture.Point pt, ArenaRules.Point at, int radius, int capSec, long dtMs) {
-        int blue = 0;
-        int red = 0;
+    private static boolean ancientFallen(Npc ancient) {
+        return (ancient == null) || !ancient.isSpawned() || ancient.isDead();
+    }
+
+    private void spawnLaneWaves(Match m) {
+        final int melee = Math.max(0, ctx.config().getInt("DominionWaveMelee"));
+        final int ranged = Math.max(0, ctx.config().getInt("DominionWaveRanged"));
+        final int wave = DominionLane.waveSize(melee, ranged);
+        final int maxAlive = ctx.config().getInt("DominionLaneMaxAlive");
+        trimDead(m.blueLane);
+        trimDead(m.redLane);
+        if (DominionLane.canSpawn(m.blueLane.size(), maxAlive, wave)) {
+            spawnLaneSide(m, DominionRules.Side.BLUE, melee, ranged);
+        }
+        if (DominionLane.canSpawn(m.redLane.size(), maxAlive, wave)) {
+            spawnLaneSide(m, DominionRules.Side.RED, melee, ranged);
+        }
+    }
+
+    private void spawnLaneSide(Match m, DominionRules.Side side, int melee, int ranged) {
+        final boolean blue = side == DominionRules.Side.BLUE;
+        final int meleeId = blue
+            ? (ctx.config().has("DominionLaneBlueMelee") ? ctx.config().getInt("DominionLaneBlueMelee") : BLUE_MELEE_NPC_ID)
+            : (ctx.config().has("DominionLaneRedMelee") ? ctx.config().getInt("DominionLaneRedMelee") : RED_MELEE_NPC_ID);
+        final int rangedId = blue
+            ? (ctx.config().has("DominionLaneBlueRanged") ? ctx.config().getInt("DominionLaneBlueRanged") : BLUE_ARCHER_NPC_ID)
+            : (ctx.config().has("DominionLaneRedRanged") ? ctx.config().getInt("DominionLaneRedRanged") : RED_ARCHER_NPC_ID);
+        final ArenaRules.Point base = ArenaRules.parsePoint(ctx.config().getString(blue ? "DominionBaseBlue" : "DominionBaseRed"));
+        final List<Npc> bag = blue ? m.blueLane : m.redLane;
+        final int tier = DominionBots.mobTier(System.currentTimeMillis() - m.startedAt, ctx.config().getInt("DominionMatchSeconds"));
+        final double hpMul = 1.0 + (tier * 0.35);
+        for (int i = 0; i < melee; i++) {
+            final Npc n = spawnLaneCreep(m, side, meleeId, base, hpMul, bag.size());
+            if (n != null) {
+                bag.add(n);
+            }
+        }
+        for (int i = 0; i < ranged; i++) {
+            final Npc n = spawnLaneCreep(m, side, rangedId, base, hpMul, bag.size());
+            if (n != null) {
+                bag.add(n);
+            }
+        }
+    }
+
+    private Npc spawnLaneCreep(Match m, DominionRules.Side side, int npcId, ArenaRules.Point base, double hpMul, int index) {
+        final int spread = ThreadLocalRandom.current().nextInt(-LANE_SPREAD, LANE_SPREAD + 1);
+        final int ox = base.x() + ((side == DominionRules.Side.BLUE ? 40 : -40) * (index % 3));
+        final int oy = base.y() + spread;
+        final int z = GeoEngine.getInstance().getHeight(ox, oy, base.z());
+        final Npc mob = Quest.addSpawn(npcId, ox, oy, z, base.heading(), false, 0, false, m.instanceId);
+        if ((mob == null) || !mob.isAttackable()) {
+            return null;
+        }
+        mob.setRandomWalking(false);
+        mob.asAttackable().setCanReturnToSpawnPoint(false);
+        mob.disableCoreAI(false);
+        mob.setRunning();
+        mob.setTeam(side == DominionRules.Side.BLUE ? Team.BLUE : Team.RED, true);
+        if (Math.abs(hpMul - 1.0) > 0.01) {
+            mob.addStatFunc(new FuncMul(Stat.MAX_HP, 0x50, mob, hpMul, null));
+            mob.setCurrentHp(mob.getMaxHp());
+        }
+        if (mob.getSpawn() != null) {
+            mob.getSpawn().setXYZ(mob.getX(), mob.getY(), mob.getZ());
+        }
+        final int id = mob.getObjectId();
+        trackedMobs.add(id);
+        laneSide.put(id, side);
+        laneSpread.put(id, spread);
+        laneMarched.put(id, 1);
+        final int[][] route = routeFor(side);
+        if (route.length > 1) {
+            mob.getAI().setIntentionMoveTo(laneDest(route, 1, spread, mob.getZ(), m.instanceId));
+        }
+        return mob;
+    }
+
+    private static int[][] routeFor(DominionRules.Side side) {
+        if (side == DominionRules.Side.BLUE) {
+            return LANE_BLUE_TO_RED;
+        }
+        final int[][] rev = new int[LANE_BLUE_TO_RED.length][3];
+        for (int i = 0; i < LANE_BLUE_TO_RED.length; i++) {
+            rev[i] = LANE_BLUE_TO_RED[LANE_BLUE_TO_RED.length - 1 - i];
+        }
+        return rev;
+    }
+
+    private static Location laneDest(int[][] route, int idx, int spread, int refZ, int instanceId) {
+        final int safe = Math.max(0, Math.min(idx, route.length - 1));
+        final int[] a = route[safe];
+        final GeoEngine geo = GeoEngine.getInstance();
+        final int az = geo.getHeight(a[0], a[1], refZ);
+        if (spread == 0) {
+            return new Location(a[0], a[1], az);
+        }
+        final int[] prev = route[Math.max(0, safe - 1)];
+        final int[] next = route[Math.min(route.length - 1, safe + 1)];
+        final double dx = next[0] - prev[0];
+        final double dy = next[1] - prev[1];
+        final double len = Math.hypot(dx, dy);
+        if (len < 1) {
+            return new Location(a[0], a[1], az);
+        }
+        final int ox = a[0] + (int) ((-dy / len) * spread);
+        final int oy = a[1] + (int) ((dx / len) * spread);
+        final int oz = geo.getHeight(ox, oy, az);
+        final Location valid = geo.getValidLocation(a[0], a[1], az, ox, oy, oz, instanceId);
+        if (valid != null) {
+            return valid;
+        }
+        return new Location(a[0], a[1], az);
+    }
+
+    private void steerLanes(Match m) {
+        trimDead(m.blueLane);
+        trimDead(m.redLane);
+        for (Npc n : m.blueLane) {
+            steerLaneCreep(m, n, DominionRules.Side.BLUE);
+        }
+        for (Npc n : m.redLane) {
+            steerLaneCreep(m, n, DominionRules.Side.RED);
+        }
+    }
+
+    private void steerLaneCreep(Match m, Npc n, DominionRules.Side side) {
+        if ((n == null) || n.isDead() || !n.isAttackable()) {
+            return;
+        }
+        if (n.getSpawn() != null) {
+            n.getSpawn().setXYZ(n.getX(), n.getY(), n.getZ());
+        }
+        if (!n.isRunning()) {
+            n.setRunning();
+        }
+        final Attackable atk = n.asAttackable();
+        // Drop hate on allies (same-side heroes and creeps).
+        for (Creature hated : new ArrayList<>(atk.getAggroList().keySet())) {
+            if ((hated != null) && sameSide(m, side, hated)) {
+                atk.stopHating(hated);
+            }
+        }
+        final long leash = ctx.config().getInt("DominionLaneLeash");
+        final long dropLimit = (leash + 300L) * (leash + 300L);
+        if (n.getAI().getIntention() == Intention.ATTACK) {
+            final WorldObject curObj = n.getAI().getAttackTarget();
+            if (curObj instanceof Creature cur) {
+                final boolean valid = !cur.isDead() && cur.isSpawned() && (cur.getInstanceId() == m.instanceId) && !sameSide(m, side, cur);
+                final boolean tooFar = dist2(n, cur) > dropLimit;
+                if (valid && !tooFar) {
+                    return;
+                }
+                atk.stopHating(cur);
+            }
+        }
+        final Creature near = nearestLaneThreat(m, n, side, leash);
+        if (near != null) {
+            engage(atk, near);
+            return;
+        }
+        final Npc enemyAncient = side == DominionRules.Side.BLUE ? m.redAncient : m.blueAncient;
+        if ((enemyAncient != null) && !enemyAncient.isDead() && enemyAncient.isSpawned() && (dist2(n, enemyAncient) <= (leash * leash))) {
+            engage(atk, enemyAncient);
+            return;
+        }
+        marchLane(m, n, side);
+    }
+
+    private void marchLane(Match m, Npc n, DominionRules.Side side) {
+        final int[][] route = routeFor(side);
+        final int id = n.getObjectId();
+        final int prev = laneMarched.getOrDefault(id, 1);
+        final int idx = DominionLane.marchIndex(route, prev, n.getX(), n.getY(), LANE_REACH);
+        laneMarched.put(id, idx);
+        if ((idx != prev) || !n.isMoving() || (n.getAI().getIntention() != Intention.MOVE_TO)) {
+            n.getAI().setIntentionMoveTo(laneDest(route, idx, laneSpread.getOrDefault(id, 0), n.getZ(), m.instanceId));
+        }
+    }
+
+    private Creature nearestLaneThreat(Match m, Npc n, DominionRules.Side side, long leash) {
+        final long limit = leash * leash;
+        Creature best = null;
+        long bestD = limit;
+        final List<Npc> foes = side == DominionRules.Side.BLUE ? m.redLane : m.blueLane;
+        for (Npc foe : foes) {
+            if ((foe == null) || foe.isDead() || !foe.isSpawned()) {
+                continue;
+            }
+            final long d = dist2(n, foe);
+            if (d <= bestD) {
+                bestD = d;
+                best = foe;
+            }
+        }
         for (Member mem : m.members) {
+            if (mem.side == side) {
+                continue;
+            }
             final Player p = World.getPlayer(mem.id);
             if ((p == null) || !p.isOnline() || p.isDead() || (p.getInstanceId() != m.instanceId)) {
                 continue;
             }
-            if (!DominionCapture.inRadius(p.getX(), p.getY(), at.x(), at.y(), radius)) {
-                continue;
-            }
-            if (mem.side == DominionRules.Side.BLUE) {
-                blue++;
-            } else {
-                red++;
+            final long d = dist2(n, p);
+            if (d <= bestD) {
+                bestD = d;
+                best = p;
             }
         }
-        final DominionCapture.Owner adv = DominionCapture.advantage(blue, red);
-        if (DominionCapture.tick(pt, adv, dtMs, capSec)) {
-            say(m, "arena.dominion.capture", DominionCapture.ownerKey(pt.owner), pt.id.name());
-        }
+        return best;
     }
 
-    private void holdTick(Match m) {
-        final int base = ctx.config().getInt("DominionHoldScore");
-        final int mul = ctx.config().getInt("DominionPointBScoreMul");
-        final long adenaBase = ctx.config().getInt("DominionHoldAdena");
-        addHold(m, m.pointA, base, mul, adenaBase);
-        addHold(m, m.pointB, base, mul, adenaBase);
-        addHold(m, m.pointC, base, mul, adenaBase);
+    private boolean sameSide(Match m, DominionRules.Side side, Creature c) {
+        if (c == null) {
+            return false;
+        }
+        if (c.isNpc()) {
+            final DominionRules.Side ls = laneSide.get(c.getObjectId());
+            if (ls != null) {
+                return ls == side;
+            }
+            if ((m.blueAncient != null) && (c.getObjectId() == m.blueAncient.getObjectId())) {
+                return side == DominionRules.Side.BLUE;
+            }
+            if ((m.redAncient != null) && (c.getObjectId() == m.redAncient.getObjectId())) {
+                return side == DominionRules.Side.RED;
+            }
+            return false;
+        }
+        final DominionRules.Side hs = sideOf(c);
+        return hs == side;
     }
 
-    private void addHold(Match m, DominionCapture.Point pt, int baseScore, int centerMul, long baseAdena) {
-        if (pt.owner == DominionCapture.Owner.NEUTRAL) {
-            return;
+    private static void engage(Attackable atk, Creature target) {
+        atk.addDamageHate(target, 0, 500);
+        if (!atk.isRunning()) {
+            atk.setRunning();
         }
-        final int score = DominionCapture.holdScore(pt, baseScore, centerMul);
-        if (score > 0) {
-            if (pt.owner == DominionCapture.Owner.BLUE) {
-                m.blueScore += score;
-            } else {
-                m.redScore += score;
-            }
-        }
-        final long adena = DominionCapture.holdAdena(pt, baseAdena, centerMul);
-        if (adena > 0) {
-            for (Member mem : m.members) {
-                if (((pt.owner == DominionCapture.Owner.BLUE) && (mem.side != DominionRules.Side.BLUE)) || ((pt.owner == DominionCapture.Owner.RED) && (mem.side != DominionRules.Side.RED))) {
-                    continue;
-                }
-                final Player p = World.getPlayer(mem.id);
-                if ((p != null) && !p.isDead() && (p.getInstanceId() == m.instanceId) && !mem.bot) {
-                    p.addAdena(ItemProcessType.REWARD, (int) Math.min(Integer.MAX_VALUE, adena), null, true);
-                }
-            }
-        }
+        atk.getAI().setIntentionAttack(target);
+    }
+
+    private static long dist2(Creature a, Creature b) {
+        final long dx = (long) a.getX() - b.getX();
+        final long dy = (long) a.getY() - b.getY();
+        return (dx * dx) + (dy * dy);
     }
 
     private void refreshFlanks(Match m) {
@@ -690,7 +897,7 @@ final class ArenaDominion {
             return;
         }
         final int npcId = list.get(Math.min(tier, list.size() - 1));
-        final ArenaRules.Point at = ArenaRules.parsePoint(ctx.config().getString("DominionPointB"));
+        final ArenaRules.Point at = ArenaRules.parsePoint(ctx.config().getString("DominionCenter"));
         final Npc rb = Quest.addSpawn(npcId, at.x(), at.y(), at.z(), at.heading(), false, 0, false, m.instanceId);
         if ((rb == null) || !rb.isAttackable()) {
             return;
@@ -745,13 +952,12 @@ final class ArenaDominion {
         if ((km == null) || (km.side == victimSide)) {
             return;
         }
-        final int score = ctx.config().getInt("DominionKillScore");
-        final int adena = ctx.config().getInt("DominionKillAdena");
         if (km.side == DominionRules.Side.BLUE) {
-            m.blueScore += score;
+            m.blueHeroKills++;
         } else {
-            m.redScore += score;
+            m.redHeroKills++;
         }
+        final int adena = ctx.config().getInt("DominionKillAdena");
         if ((adena > 0) && !km.bot) {
             kp.addAdena(ItemProcessType.REWARD, adena, null, true);
         }
@@ -799,19 +1005,50 @@ final class ArenaDominion {
             return;
         }
         final boolean mini = (m.miniRb != null) && (m.miniRb.getObjectId() == oid);
+        final boolean ancient = ancients.contains(oid);
         if (mini) {
             m.miniRbUp = false;
             m.miniRb = null;
         }
-        payMob(m, target.asNpc(), event.getAttacker(), mini);
+        if (ancient) {
+            // Winner resolved in tick via ancientFallen → finish.
+            return;
+        }
+        final DominionRules.Side creepSide = laneSide.remove(oid);
+        laneMarched.remove(oid);
+        laneSpread.remove(oid);
+        if (creepSide != null) {
+            m.blueLane.removeIf(n -> n.getObjectId() == oid);
+            m.redLane.removeIf(n -> n.getObjectId() == oid);
+        }
+        payMob(m, target.asNpc(), event.getAttacker(), mini, creepSide);
     }
 
-    private void payMob(Match m, Npc npc, Creature killer, boolean miniRb) {
+    private void payMob(Match m, Npc npc, Creature killer, boolean miniRb, DominionRules.Side creepSide) {
         DominionRules.Side side = sideOf(killer);
-        if (side == null) {
-            side = DominionRules.Side.BLUE;
+        if ((creepSide != null) && (side == creepSide)) {
+            // Deny / friendly last-hit: no reward.
+            return;
         }
-        final List<Player> recipients = livingOnSide(m, side, false);
+        if (side == null) {
+            // Lane creep kill by another creep: credit the opposing side of the dead creep.
+            if (creepSide == DominionRules.Side.BLUE) {
+                side = DominionRules.Side.RED;
+            } else if (creepSide == DominionRules.Side.RED) {
+                side = DominionRules.Side.BLUE;
+            } else {
+                side = DominionRules.Side.BLUE;
+            }
+        }
+        // Dota-like last hit: the hero who landed the kill gets the bag; otherwise split across the side.
+        final List<Player> recipients;
+        final Player kp = killer == null ? null : killer.asPlayer();
+        final Member km = (kp == null) ? null : member(m, kp.getObjectId());
+        if ((creepSide != null) && (km != null) && !km.bot && (km.side == side) && kp.isOnline() && !kp.isDead()) {
+            recipients = List.of(kp);
+        } else {
+            recipients = livingOnSide(m, side, false);
+        }
         if (recipients.isEmpty()) {
             return;
         }
@@ -832,11 +1069,6 @@ final class ArenaDominion {
             }
         }
         if (miniRb) {
-            if (side == DominionRules.Side.BLUE) {
-                m.blueScore += ctx.config().getInt("DominionMiniRbScore");
-            } else {
-                m.redScore += ctx.config().getInt("DominionMiniRbScore");
-            }
             final long pool = ctx.config().getInt("DominionMiniRbAdena");
             if (pool > 0) {
                 final long share = Math.max(1, pool / recipients.size());
@@ -848,7 +1080,7 @@ final class ArenaDominion {
             final String sideName = side == DominionRules.Side.BLUE
                 ? (banner == null ? "Blue" : t(banner, "arena.dominion.point.blue"))
                 : (banner == null ? "Red" : t(banner, "arena.dominion.point.red"));
-            say(m, "arena.dominion.minirb.kill", sideName, ctx.config().getInt("DominionMiniRbScore"));
+            say(m, "arena.dominion.minirb.kill", sideName);
         }
     }
 
@@ -867,21 +1099,73 @@ final class ArenaDominion {
         return sum;
     }
 
+    /**
+     * Damage veto: same-side heroes, own ancient, and own lane creeps take no damage from allies.
+     * Enemy ancient and enemy creeps remain hittable (Dota last-hits / push).
+     */
     boolean friendly(Creature attacker, Creature target) {
         if ((attacker == null) || (target == null)) {
             return false;
         }
         final Player ap = attacker.isPlayer() ? attacker.asPlayer() : (attacker.isSummon() ? attacker.asSummon().getOwner() : null);
+        if (ap == null) {
+            return false;
+        }
+        final Member ma = member(byPlayer.get(ap.getObjectId()), ap.getObjectId());
+        if (ma == null) {
+            return false;
+        }
+        if (target.isNpc()) {
+            final int oid = target.getObjectId();
+            if (ancients.contains(oid)) {
+                final Match m = byPlayer.get(ap.getObjectId());
+                if (m == null) {
+                    return false;
+                }
+                if ((m.blueAncient != null) && (oid == m.blueAncient.getObjectId())) {
+                    return ma.side == DominionRules.Side.BLUE;
+                }
+                if ((m.redAncient != null) && (oid == m.redAncient.getObjectId())) {
+                    return ma.side == DominionRules.Side.RED;
+                }
+            }
+            final DominionRules.Side creep = laneSide.get(oid);
+            return (creep != null) && (creep == ma.side);
+        }
         Player tp = target.isPlayer() ? target.asPlayer() : null;
         if ((tp == null) && target.isSummon()) {
             tp = target.asSummon().getOwner();
         }
-        if ((ap == null) || (tp == null)) {
+        if (tp == null) {
             return false;
         }
-        final Member ma = member(byPlayer.get(ap.getObjectId()), ap.getObjectId());
         final Member mt = member(byPlayer.get(tp.getObjectId()), tp.getObjectId());
-        return (ma != null) && (mt != null) && (ma.side == mt.side);
+        return (mt != null) && (ma.side == mt.side);
+    }
+
+    /** P17-NPC-FIGHT: opposing lane creeps fight each other and the enemy ancient. */
+    boolean allowFight(Monster target, Creature attacker) {
+        if ((target == null) || (attacker == null) || !attacker.isNpc()) {
+            return false;
+        }
+        final int tid = target.getObjectId();
+        final int aid = attacker.getObjectId();
+        final DominionRules.Side ts = laneSide.get(tid);
+        final DominionRules.Side as = laneSide.get(aid);
+        if ((ts != null) && (as != null) && (ts != as)) {
+            return true;
+        }
+        if ((as != null) && ancients.contains(tid)) {
+            for (Match m : all) {
+                if ((m.blueAncient != null) && (tid == m.blueAncient.getObjectId())) {
+                    return as == DominionRules.Side.RED;
+                }
+                if ((m.redAncient != null) && (tid == m.redAncient.getObjectId())) {
+                    return as == DominionRules.Side.BLUE;
+                }
+            }
+        }
+        return false;
     }
 
     List<org.l2jmobius.gameserver.entity.item.holders.ItemHolder> swallow(Creature victim) {
@@ -958,7 +1242,11 @@ final class ArenaDominion {
             return;
         }
         m.phase = Phase.END;
-        final DominionRules.Winner w = DominionRules.winner(m.blueScore, m.redScore, ctx.config().getInt("DominionScoreToWin"), timeUp);
+        final boolean blueDead = ancientFallen(m.blueAncient);
+        final boolean redDead = ancientFallen(m.redAncient);
+        final int blueHp = (!blueDead && (m.blueAncient != null)) ? (int) m.blueAncient.getCurrentHp() : 0;
+        final int redHp = (!redDead && (m.redAncient != null)) ? (int) m.redAncient.getCurrentHp() : 0;
+        final DominionRules.Winner w = DominionLane.decide(blueDead, redDead, blueHp, redHp, timeUp);
         final String key = switch (w) {
             case BLUE -> "arena.dominion.win.blue";
             case RED -> "arena.dominion.win.red";
@@ -979,9 +1267,16 @@ final class ArenaDominion {
         for (Npc n : m.shops) {
             delete(n);
         }
-        delete(m.altarA);
-        delete(m.altarB);
-        delete(m.altarC);
+        if (m.blueAncient != null) {
+            ancients.remove(m.blueAncient.getObjectId());
+            trackedMobs.remove(m.blueAncient.getObjectId());
+        }
+        if (m.redAncient != null) {
+            ancients.remove(m.redAncient.getObjectId());
+            trackedMobs.remove(m.redAncient.getObjectId());
+        }
+        delete(m.blueAncient);
+        delete(m.redAncient);
         delete(m.miniRb);
         for (Npc n : m.northMobs) {
             trackedMobs.remove(n.getObjectId());
@@ -991,6 +1286,16 @@ final class ArenaDominion {
             trackedMobs.remove(n.getObjectId());
             delete(n);
         }
+        for (Npc n : m.blueLane) {
+            forgetLane(n);
+            delete(n);
+        }
+        for (Npc n : m.redLane) {
+            forgetLane(n);
+            delete(n);
+        }
+        m.blueLane.clear();
+        m.redLane.clear();
         m.phase = Phase.END;
         for (Member mem : new ArrayList<>(m.members)) {
             byPlayer.remove(mem.id, m);
@@ -1019,6 +1324,17 @@ final class ArenaDominion {
         if ((n != null) && n.isSpawned()) {
             n.deleteMe();
         }
+    }
+
+    private void forgetLane(Npc n) {
+        if (n == null) {
+            return;
+        }
+        final int id = n.getObjectId();
+        trackedMobs.remove(id);
+        laneSide.remove(id);
+        laneMarched.remove(id);
+        laneSpread.remove(id);
     }
 
     private static void trimDead(List<Npc> list) {
@@ -1138,6 +1454,8 @@ final class ArenaDominion {
         final Set<Integer> northIds = mobIds(m.northMobs);
         final Set<Integer> southIds = mobIds(m.southMobs);
         final Integer miniId = (m.miniRb != null) && m.miniRb.isSpawned() && !m.miniRb.isDead() ? m.miniRb.getObjectId() : null;
+        final int bluePct = ancientHpPct(m.blueAncient);
+        final int redPct = ancientHpPct(m.redAncient);
         for (Member mem : m.members) {
             if (!mem.bot) {
                 continue;
@@ -1149,25 +1467,33 @@ final class ArenaDominion {
             final DominionBots.Objective obj;
             if (mem.side == DominionRules.Side.BLUE) {
                 obj = m.blueOrder == DominionBots.Order.AUTO
-                    ? DominionBots.enemyAuto(m.blueScore, m.redScore, m.miniRbUp, m.pointA.owner, m.pointB.owner, m.pointC.owner, DominionRules.Side.BLUE)
+                    ? DominionBots.enemyAuto(bluePct, redPct, m.miniRbUp, DominionRules.Side.BLUE)
                     : DominionBots.fromOrder(m.blueOrder, DominionRules.Side.BLUE, m.miniRbUp);
             } else {
                 obj = m.redOrder == DominionBots.Order.AUTO
-                    ? DominionBots.enemyAuto(m.redScore, m.blueScore, m.miniRbUp, m.pointA.owner, m.pointB.owner, m.pointC.owner, DominionRules.Side.RED)
+                    ? DominionBots.enemyAuto(redPct, bluePct, m.miniRbUp, DominionRules.Side.RED)
                     : DominionBots.fromOrder(m.redOrder, DominionRules.Side.RED, m.miniRbUp);
             }
-            steerObjective(m, p, obj);
+            steerObjective(m, p, obj, mem.side);
             if (obj == DominionBots.Objective.FOLLOW) {
                 final Player lead = teamLeader(m, mem.side);
                 if (lead != null) {
                     nudgeNear(p, lead.getX(), lead.getY(), lead.getZ(), m.instanceId, 250);
                 }
             }
-            applyBotMark(supply, m, p, obj, northIds, southIds, miniId, enemyIds(m, mem.side));
+            applyBotMark(supply, m, p, obj, mem.side, northIds, southIds, miniId, enemyIds(m, mem.side));
         }
     }
 
-    private void applyBotMark(BotSupply supply, Match m, Player p, DominionBots.Objective obj, Set<Integer> northIds, Set<Integer> southIds, Integer miniId, Set<Integer> enemies) {
+    private int ancientHpPct(Npc ancient) {
+        if (ancientFallen(ancient)) {
+            return 0;
+        }
+        return DominionLane.hpPercent((int) ancient.getCurrentHp(), (int) ancient.getMaxHp());
+    }
+
+    private void applyBotMark(BotSupply supply, Match m, Player p, DominionBots.Objective obj, DominionRules.Side side,
+            Set<Integer> northIds, Set<Integer> southIds, Integer miniId, Set<Integer> enemies) {
         switch (obj) {
             case FARM_NORTH -> supply.markPve(p, m.instanceId, northIds, true);
             case FARM_SOUTH -> supply.markPve(p, m.instanceId, southIds, true);
@@ -1175,21 +1501,54 @@ final class ArenaDominion {
                 if (miniId != null) {
                     supply.markPve(p, m.instanceId, Set.of(miniId), true);
                 } else {
+                    supply.markPve(p, m.instanceId, laneHuntIds(m, side), true);
+                }
+            }
+            case DEFEND_BASE, PUSH_LANE -> {
+                if (!enemies.isEmpty() && heroesNear(p, enemies, 900)) {
                     supply.mark(p, m.instanceId, enemies, true);
+                } else {
+                    supply.markPve(p, m.instanceId, laneHuntIds(m, side), true);
                 }
             }
             default -> supply.mark(p, m.instanceId, enemies, true);
         }
     }
 
-    private void steerObjective(Match m, Player p, DominionBots.Objective obj) {
+    private Set<Integer> laneHuntIds(Match m, DominionRules.Side side) {
+        final Set<Integer> out = new HashSet<>();
+        final List<Npc> foes = side == DominionRules.Side.BLUE ? m.redLane : m.blueLane;
+        out.addAll(mobIds(foes));
+        final Npc ancient = side == DominionRules.Side.BLUE ? m.redAncient : m.blueAncient;
+        if ((ancient != null) && ancient.isSpawned() && !ancient.isDead()) {
+            out.add(ancient.getObjectId());
+        }
+        return out;
+    }
+
+    private static boolean heroesNear(Player bot, Set<Integer> enemies, int radius) {
+        final long limit = (long) radius * radius;
+        for (int id : enemies) {
+            final Player e = World.getPlayer(id);
+            if ((e == null) || e.isDead()) {
+                continue;
+            }
+            final long dx = (long) bot.getX() - e.getX();
+            final long dy = (long) bot.getY() - e.getY();
+            if ((dx * dx) + (dy * dy) <= limit) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void steerObjective(Match m, Player p, DominionBots.Objective obj, DominionRules.Side side) {
         final ArenaRules.Point at = switch (obj) {
-            case POINT_A -> ArenaRules.parsePoint(ctx.config().getString("DominionPointA"));
-            case POINT_B -> ArenaRules.parsePoint(ctx.config().getString("DominionPointB"));
-            case POINT_C -> ArenaRules.parsePoint(ctx.config().getString("DominionPointC"));
+            case PUSH_LANE -> ArenaRules.parsePoint(ctx.config().getString("DominionCenter"));
+            case DEFEND_BASE -> ArenaRules.parsePoint(ctx.config().getString(side == DominionRules.Side.BLUE ? "DominionAncientBlue" : "DominionAncientRed"));
             case FARM_NORTH -> ArenaRules.parsePoint(ctx.config().getString("DominionFlankNorth"));
             case FARM_SOUTH -> ArenaRules.parsePoint(ctx.config().getString("DominionFlankSouth"));
-            case MINI_RB -> ArenaRules.parsePoint(ctx.config().getString("DominionPointB"));
+            case MINI_RB -> ArenaRules.parsePoint(ctx.config().getString("DominionCenter"));
             default -> null;
         };
         if (at != null) {
@@ -1607,13 +1966,15 @@ final class ArenaDominion {
         final int secLeft = (int) Math.max(0, (m.endsAt - System.currentTimeMillis()) / 1000);
         final String order = (mem != null && mem.side == DominionRules.Side.RED) ? m.redOrder.name() : m.blueOrder.name();
         final StringBuilder sb = new StringBuilder(2048);
+        final int bluePct = ancientHpPct(m.blueAncient);
+        final int redPct = ancientHpPct(m.redAncient);
         sb.append("<html><body><br><center><table width=610 bgcolor=000000 cellpadding=6><tr><td align=center><font color=\"LEVEL\">").append(t(p, "arena.dominion.title")).append("</font></td></tr></table><br>");
         sb.append("<table width=610 bgcolor=000000 cellpadding=4>");
-        sb.append("<tr><td><font color=\"6699FF\">Blue</font></td><td><font color=\"LEVEL\">").append(m.blueScore).append("</font></td>");
-        sb.append("<td><font color=\"FF6666\">Red</font></td><td><font color=\"LEVEL\">").append(m.redScore).append("</font></td></tr>");
-        sb.append("<tr><td>A</td><td>").append(DominionCapture.ownerKey(m.pointA.owner)).append("</td><td>B</td><td>").append(DominionCapture.ownerKey(m.pointB.owner)).append("</td></tr>");
+        sb.append("<tr><td><font color=\"6699FF\">Blue</font></td><td><font color=\"LEVEL\">").append(bluePct).append("%</font></td>");
+        sb.append("<td><font color=\"FF6666\">Red</font></td><td><font color=\"LEVEL\">").append(redPct).append("%</font></td></tr>");
         sb.append("<tr><td colspan=4>").append(t(p, "arena.dominion.bbs.timer", secLeft)).append("</td></tr>");
-        sb.append("<tr><td colspan=4>").append(t(p, "arena.dominion.bbs.points", DominionCapture.ownerKey(m.pointA.owner), DominionCapture.ownerKey(m.pointB.owner), DominionCapture.ownerKey(m.pointC.owner))).append("</td></tr>");
+        sb.append("<tr><td colspan=4>").append(t(p, "arena.dominion.bbs.ancients", bluePct, redPct)).append("</td></tr>");
+        sb.append("<tr><td colspan=4>").append(t(p, "arena.dominion.bbs.kills", m.blueHeroKills, m.redHeroKills)).append("</td></tr>");
         sb.append("<tr><td colspan=4>").append(t(p, "arena.dominion.order.set", order)).append("</td></tr>");
         sb.append("</table><br><table width=610>");
         for (DominionBots.Order o : DominionBots.Order.values()) {
