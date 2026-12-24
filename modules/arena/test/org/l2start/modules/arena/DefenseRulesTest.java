@@ -100,7 +100,8 @@ class DefenseRulesTest {
         assertTrue(srcCommandantOnlyCrystalAndHire(), "Commandant must only offer crystal and hire");
         assertTrue(srcBbsOnlyStatsWaveLeave(), "Alt+B must only offer next wave and leave");
         assertTrue(srcNoSmithSpawn(), "Blacksmith must not spawn in a Defense run");
-        assertTrue(srcRaidersUseWaveSpawnedNotLiving(), "wave-3 raiders must key off cumulative entries, not living mobs");
+        assertTrue(srcRaidersUseWaveSpawnedNotLiving(), "mid-wave raiders must key off cumulative entries, not living mobs");
+        assertTrue(srcRaidersSpawnOnBridgeRoute(), "raiders must spawn at DefenseRaiders.SPAWN / bridge, not DefenseCourt");
         assertTrue(srcAdoptClearsBuffs(), "Defense adopt must clear leftover buffs at match start");
     }
 
@@ -152,12 +153,25 @@ class DefenseRulesTest {
     private static boolean srcRaidersUseWaveSpawnedNotLiving() throws Exception {
         final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDefense.java"), StandardCharsets.UTF_8);
         final int maybe = src.indexOf("private void maybeSpawnRaiders(");
-        final int end = src.indexOf("private int partyMaxLevel(", maybe);
+        final int end = src.indexOf("private void marchRaiders(", maybe);
         if ((maybe < 0) || (end < 0)) {
             return false;
         }
         final String body = src.substring(maybe, end);
         return body.contains("r.waveSpawned") && !body.contains("r.mobs.size()");
+    }
+
+    /** Raiders enter at the wave-mob bridge approach, then marchRaiders drives the route. */
+    private static boolean srcRaidersSpawnOnBridgeRoute() throws Exception {
+        final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDefense.java"), StandardCharsets.UTF_8);
+        final int maybe = src.indexOf("private void maybeSpawnRaiders(");
+        final int end = src.indexOf("private void marchRaiders(", maybe);
+        if ((maybe < 0) || (end < 0) || !src.contains("private void marchRaiders(")) {
+            return false;
+        }
+        final String body = src.substring(maybe, end);
+        return body.contains("DefenseRaiders.SPAWN") && body.contains("offsetAnchor(0")
+                && !body.contains("DefenseCourt") && src.contains("raidersApproaching");
     }
 
     /** adopt() clears effects so the run does not keep lobby buffs. */
