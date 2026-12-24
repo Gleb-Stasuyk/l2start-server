@@ -14,6 +14,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import java.time.Duration;
 
+import org.l2jmobius.gameserver.data.xml.DoorData;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
 import org.l2jmobius.gameserver.data.xml.HennaData;
 import org.l2jmobius.gameserver.data.xml.SkillData;
@@ -27,6 +28,7 @@ import org.l2jmobius.gameserver.entity.actor.enums.player.ShortcutType;
 import org.l2jmobius.gameserver.entity.actor.holders.npc.DropGroupHolder;
 import org.l2jmobius.gameserver.entity.actor.holders.npc.DropHolder;
 import org.l2jmobius.gameserver.entity.actor.holders.player.Shortcut;
+import org.l2jmobius.gameserver.entity.actor.instance.Door;
 import org.l2jmobius.gameserver.entity.item.Henna;
 import org.l2jmobius.gameserver.entity.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.entity.item.instance.Item;
@@ -46,6 +48,7 @@ import org.l2jmobius.gameserver.network.serverpackets.ExAutoSoulShot;
 import org.l2jmobius.gameserver.network.serverpackets.ExShowScreenMessage;
 import org.l2jmobius.gameserver.network.serverpackets.NpcHtmlMessage;
 import org.l2jmobius.gameserver.network.serverpackets.ShortcutInit;
+import org.l2jmobius.gameserver.util.StatSet;
 import org.l2start.platform.api.ModuleContext;
 
 /**
@@ -421,6 +424,11 @@ final class ArenaDominion {
     }
 
     private void spawnWorld(Match m) {
+        final Instance instance = InstanceManager.getInstance().getInstance(m.instanceId);
+        if (instance == null) {
+            throw new IllegalStateException("dominion instance missing: " + m.instanceId);
+        }
+        openDoors(instance);
         final ArenaRules.Point a = ArenaRules.parsePoint(ctx.config().getString("DominionPointA"));
         final ArenaRules.Point b = ArenaRules.parsePoint(ctx.config().getString("DominionPointB"));
         final ArenaRules.Point c = ArenaRules.parsePoint(ctx.config().getString("DominionPointC"));
@@ -430,6 +438,44 @@ final class ArenaDominion {
         spawnBaseShops(m, true);
         spawnBaseShops(m, false);
         refreshFlanks(m);
+    }
+
+    private List<Integer> doorIds() {
+        final List<Integer> ids = new ArrayList<>();
+        for (String raw : ctx.config().getList("DominionDoors")) {
+            if (!raw.isBlank()) {
+                ids.add(Integer.parseInt(raw.trim()));
+            }
+        }
+        if (ids.isEmpty()) {
+            throw new IllegalStateException("DominionDoors is empty");
+        }
+        return ids;
+    }
+
+    /**
+     * Copy Aden Coliseum gates into the dynamic instance and open them. Without DoorInfo /
+     * DoorStatusUpdate(open) the Interlude client draws stock gates closed and blocks movement
+     * from the team bases into the pit and outer flanks. Destroyed with the instance.
+     */
+    private void openDoors(Instance instance) {
+        final List<Integer> ids = doorIds();
+        for (int id : ids) {
+            if (DoorData.getInstance().getDoorTemplate(id) == null) {
+                throw new IllegalStateException("dominion door template missing: " + id);
+            }
+            final StatSet set = new StatSet();
+            set.set("DoorId", id);
+            instance.addDoor(set);
+        }
+        instance.spawnDoors();
+        if (instance.getDoors().size() != ids.size()) {
+            throw new IllegalStateException("spawned " + instance.getDoors().size() + " dominion doors, expected " + ids.size());
+        }
+        for (Door door : instance.getDoors()) {
+            door.openMe();
+            door.setIsAttackableDoor(false);
+        }
     }
 
     private Npc spawnAltar(Match m, ArenaRules.Point at, String label) {
