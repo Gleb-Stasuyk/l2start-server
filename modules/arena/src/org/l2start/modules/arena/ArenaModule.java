@@ -144,6 +144,7 @@ public final class ArenaModule implements GameModule {
         });
         ctx.allowNpcDoorAttack(defense::allowGate);
         ctx.allowNpcFight(defense::allowFight);
+        ctx.onBotAttackable(defense::allowRaiderAttack);
         ctx.onDrops((spoil, victim, killer, roll) -> {
             final var d = defense.swallow(victim);
             if (d != null) {

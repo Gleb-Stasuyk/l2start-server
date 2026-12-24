@@ -109,11 +109,19 @@ final class ArenaDefense {
         ScheduledFuture<?> spawnTask;
         Phase phase = Phase.WAIT;
         int wave;
+        /** Planned mob count of the current wave (roster size); used for mid-wave raider spawn. */
+        int wavePlanned;
         long phaseEnds;
         int lastCountdown = -1;
         boolean outerTold;
         boolean innerTold;
         boolean botsComing;
+        /**
+         * Hostile wave-3 bot pack (not party members). Gear/AI tracked here; never in {@link #members}.
+         */
+        final List<Member> raiders = new ArrayList<>();
+        boolean raidersSpawned;
+        boolean raidersComing;
         final long startedAt = System.currentTimeMillis();
         int kills;
         final Map<Integer, Score> scores = new ConcurrentHashMap<>();
@@ -198,6 +206,8 @@ final class ArenaDefense {
     ArenaWaves waves;
     ArenaFfa ffa;
     private final Map<Integer, Run> runs = new ConcurrentHashMap<>();
+    /** Object id of a wave-3 raider bot → its run (raiders are not in {@link #runs}). */
+    private final Map<Integer, Run> raiderOf = new ConcurrentHashMap<>();
     private final java.util.Set<Run> all = ConcurrentHashMap.newKeySet();
     /** Instance door object ids mobs are allowed to damage. World doors are not in here. */
     private final java.util.Set<Integer> gates = ConcurrentHashMap.newKeySet();
@@ -466,7 +476,7 @@ final class ArenaDefense {
         return false;
     }
 
-    /** Players and summons do not chip the crystal. Mobs do. */
+    /** Players and summons do not chip the crystal. Mobs do. Wave-3 raiders may hit hired guards. */
     boolean protectCrystal(Creature target, Creature attacker) {
         if ((target == null) || (attacker == null) || !attacker.isPlayable()) {
             return false;
@@ -474,7 +484,28 @@ final class ArenaDefense {
         if (crystals.contains(target.getObjectId())) {
             return true;
         }
-        return target.isNpc() && DefenseCommand.guard(target.asNpc().getId());
+        if (target.isNpc() && DefenseCommand.guard(target.asNpc().getId())) {
+            final Player atk = attacker.asPlayer();
+            return (atk == null) || !raiderOf.containsKey(atk.getObjectId());
+        }
+        return false;
+    }
+
+    /**
+     * P7-ATTACKABLE: wave-3 raider bots and defenders of the same run may hit each other
+     * (Defense instance is not a stock PvP arena zone).
+     */
+    boolean allowRaiderAttack(Player target, Creature attacker) {
+        final Player atk = (attacker == null) ? null : attacker.asPlayer();
+        if ((target == null) || (atk == null) || (target == atk)) {
+            return false;
+        }
+        final Run asRaider = raiderOf.get(atk.getObjectId());
+        if ((asRaider != null) && (runs.get(target.getObjectId()) == asRaider)) {
+            return true;
+        }
+        final Run targetRaider = raiderOf.get(target.getObjectId());
+        return (targetRaider != null) && (runs.get(atk.getObjectId()) == targetRaider);
     }
 
     private void enter(Run r, Player p, int slot, boolean revive) {
@@ -756,7 +787,8 @@ final class ArenaDefense {
             say(r, "arena.defense.gate");
         }
         r.mobs.removeIf(n -> (n == null) || n.isDead() || !n.isSpawned());
-        if (r.mobs.isEmpty() && r.coming.isEmpty()) {
+        pruneRaiders(r);
+        if (r.mobs.isEmpty() && r.coming.isEmpty() && !raidersAlive(r) && !r.raidersComing) {
             if (r.wave >= ctx.config().getInt("DefenseWaves")) {
                 end(r, "win");
                 return;
@@ -898,6 +930,186 @@ final class ArenaDefense {
         r.mobIds.add(id);
         tracked.add(id);
         mob.getAI().setIntentionMoveTo(offsetAnchor(1, spread, mob.getZ(), r.instanceId));
+        maybeSpawnRaiders(r);
+    }
+
+    /** Mid wave 3: hostile bot pack (2 archers, tank, dwarf) that hunts defenders, not allied party seats. */
+    private void maybeSpawnRaiders(Run r) {
+        if (!DefenseRaiders.shouldSpawn(r.wave, r.mobs.size(), r.wavePlanned, r.raidersSpawned || r.raidersComing)) {
+            return;
+        }
+        final BotSupply supply = matches.bots;
+        if ((supply == null) || !ctx.config().getBoolean("BotsEnabled")) {
+            r.raidersSpawned = true;
+            ctx.log().info("defense: wave 3 raiders skipped (no bots)");
+            return;
+        }
+        final int room = ctx.config().getInt("BotMaxInWorld") - supply.inWorld();
+        if (room < DefenseRaiders.CLASSES.size()) {
+            r.raidersSpawned = true;
+            ctx.log().warn("defense: wave 3 raiders skipped (BotMaxInWorld)");
+            return;
+        }
+        r.raidersComing = true;
+        r.raidersSpawned = true;
+        final int level = DefenseRaiders.level(partyMaxLevel(r));
+        final ArenaRules.Point court = ArenaRules.parsePoint(ctx.config().getString("DefenseCourt"));
+        final int ox = court.x() + 180;
+        final int oy = court.y() - 120;
+        supply.spawn(DefenseRaiders.CLASSES, ox, oy, court.z(), Math.max(level, 76), bot -> {
+        }, list -> {
+            synchronized (this) {
+                r.raidersComing = false;
+                if (!all.contains(r) || (r.phase == Phase.END) || (r.wave != DefenseRaiders.WAVE)) {
+                    for (Player b : list) {
+                        supply.despawn(b);
+                    }
+                    return;
+                }
+                int slot = 200;
+                for (Player b : list) {
+                    final Member m = new Member(b, slot++, true);
+                    m.goal = b.getPlayerClass().getId();
+                    prepareRaider(m, b, level);
+                    raiderOf.put(b.getObjectId(), r);
+                    r.raiders.add(m);
+                    b.teleToLocation(ox + ((slot - 201) * 40), oy, court.z(), court.heading(), r.instanceId);
+                    if (b.isTeleporting()) {
+                        b.onTeleported();
+                    }
+                }
+                markRaiders(r);
+                ctx.log().info("defense: wave 3 raiders " + r.raiders.size() + " at lv " + level + " vs " + r.name
+                    + " classes " + DefenseRaiders.CLASSES);
+                say(r, "arena.defense.raiders");
+                screen(r, "Вражеский отряд!", ExShowScreenMessage.MIDDLE_CENTER, 3000);
+            }
+        });
+    }
+
+    private int partyMaxLevel(Run r) {
+        int max = ctx.config().getInt("DefenseStartLevel");
+        for (Member m : r.members) {
+            final Player p = World.getPlayer(m.id);
+            if ((p != null) && p.isOnline() && (p.getInstanceId() == r.instanceId)) {
+                max = Math.max(max, p.getLevel());
+            }
+        }
+        return max;
+    }
+
+    /** Drop raiders to the party level and kit them like Defense bots; keep 3rd class. */
+    private void prepareRaider(Member m, Player p, int level) {
+        if (p.hasSummon()) {
+            p.getSummon().unSummon(p);
+        }
+        for (int slot = Inventory.PAPERDOLL_TOTALSLOTS - 1; slot >= 0; slot--) {
+            if (p.getInventory().getPaperdollItem(slot) != null) {
+                p.getInventory().unEquipItemInSlot(slot);
+            }
+        }
+        for (Item it : new ArrayList<>(p.getInventory().getItems())) {
+            if ((it != null) && it.isEquipable()) {
+                p.destroyItem(ItemProcessType.DESTROY, it, null, false);
+            }
+        }
+        final int safe = DefenseRaiders.level(level);
+        p.getStat().setLevel((byte) safe);
+        p.getStat().setExp(ExperienceData.getInstance().getExpForLevel(safe));
+        p.getStat().setSp(0);
+        final DefenseProgress.Snap snap = new DefenseProgress.Snap(safe, p.getPlayerClass().getId(), p.getBaseClass(), p.getExp(), p.getSp(), 0, 0);
+        m.saved = new Saved(snap, new int[] { 0, 0, 0 });
+        m.botGrade = -1;
+        p.removeStatsOwner(BOT_WEIGHT_OWNER);
+        p.addStatFunc(new FuncMul(Stat.WEIGHT_LIMIT, 0x50, BOT_WEIGHT_OWNER, 10.0, null));
+        p.refreshOverloaded();
+        upgradeBotGear(m, p);
+        maintainBotConsumables(m, p);
+        p.setCurrentHpMp(p.getMaxHp(), p.getMaxMp());
+        p.setCurrentCp(p.getMaxCp());
+        ArenaLoadout.restore(p);
+        p.refreshExpertisePenalty();
+        p.refreshOverloaded();
+        p.sendSkillList();
+        p.broadcastUserInfo();
+    }
+
+    private static boolean raidersAlive(Run r) {
+        for (Member m : r.raiders) {
+            final Player p = World.getPlayer(m.id);
+            if ((p != null) && p.isOnline() && !p.isDead() && (p.getInstanceId() == r.instanceId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Drop offline/dead raiders out of the pack (despawn) so wave clear can proceed. */
+    private void pruneRaiders(Run r) {
+        final BotSupply supply = matches.bots;
+        for (Member m : new ArrayList<>(r.raiders)) {
+            final Player p = World.getPlayer(m.id);
+            final boolean living = (p != null) && p.isOnline() && (p.getInstanceId() == r.instanceId) && !p.isDead();
+            if (living) {
+                continue;
+            }
+            raiderOf.remove(m.id);
+            r.raiders.remove(m);
+            if (supply == null) {
+                continue;
+            }
+            if (p != null) {
+                supply.unmark(p.getObjectId());
+                if (p.isDead()) {
+                    p.doRevive();
+                }
+                supply.despawn(p);
+            } else {
+                supply.unmark(m.id);
+            }
+        }
+    }
+
+    private void markRaiders(Run r) {
+        final BotSupply supply = matches.bots;
+        if (supply == null) {
+            return;
+        }
+        final Set<Integer> defenders = new HashSet<>();
+        for (Member m : r.members) {
+            final Player p = World.getPlayer(m.id);
+            if ((p != null) && p.isOnline() && !p.isDead() && (p.getInstanceId() == r.instanceId)) {
+                defenders.add(p.getObjectId());
+            }
+        }
+        final boolean go = (r.phase == Phase.FIGHT) && !defenders.isEmpty();
+        for (Member m : r.raiders) {
+            final Player p = World.getPlayer(m.id);
+            if ((p != null) && p.isOnline() && (p.getInstanceId() == r.instanceId) && !p.isDead()) {
+                supply.mark(p, r.instanceId, defenders, go);
+            }
+        }
+    }
+
+    private void releaseRaiders(Run r) {
+        final BotSupply supply = matches.bots;
+        for (Member m : new ArrayList<>(r.raiders)) {
+            raiderOf.remove(m.id);
+            final Player p = World.getPlayer(m.id);
+            if (supply != null) {
+                if (p != null) {
+                    supply.unmark(p.getObjectId());
+                    if (p.isDead()) {
+                        p.doRevive();
+                    }
+                    supply.despawn(p);
+                } else {
+                    supply.unmark(m.id);
+                }
+            }
+        }
+        r.raiders.clear();
+        r.raidersComing = false;
     }
 
     private synchronized void spawnNext(Run r) {
@@ -935,6 +1147,10 @@ final class ArenaDefense {
     private void spawnWave(Run r, long now) {
         r.wave++;
         r.runners.clear();
+        r.wavePlanned = 0;
+        r.raidersSpawned = false;
+        r.raidersComing = false;
+        releaseRaiders(r);
         cancelSpawnTask(r);
         restoreTeamVitals(r);
         final int players = Math.max(1, r.members.size());
@@ -957,6 +1173,7 @@ final class ArenaDefense {
             r.coming.add(new Pending(npcId, i, mul, slot == DefenseRules.Slot.RUNNER));
             i++;
         }
+        r.wavePlanned = roster.size();
         r.phase = Phase.FIGHT;
         spawnOne(r);
         if (!r.coming.isEmpty()) {
@@ -1097,6 +1314,12 @@ final class ArenaDefense {
             n.setRunning();
         }
         final Attackable atk = n.asAttackable();
+        // Wave mobs must not aggro the hostile bot pack.
+        for (Creature hated : new ArrayList<>(atk.getAggroList().keySet())) {
+            if ((hated != null) && hated.isPlayer() && raiderOf.containsKey(hated.getObjectId())) {
+                atk.stopHating(hated);
+            }
+        }
         final Npc goal = goal(r);
         final long leash = ctx.config().getInt("DefenseLeash");
         final long dropLimit = (leash + 300L) * (leash + 300L);
@@ -1104,7 +1327,8 @@ final class ArenaDefense {
             final WorldObject curObj = n.getAI().getAttackTarget();
             if (curObj instanceof Creature cur) {
                 final boolean doorOpen = cur.isDoor() && cur.asDoor().isOpen();
-                final boolean valid = !cur.isDead() && cur.isSpawned() && (cur.getInstanceId() == r.instanceId) && !doorOpen;
+                final boolean raider = cur.isPlayer() && raiderOf.containsKey(cur.getObjectId());
+                final boolean valid = !raider && !cur.isDead() && cur.isSpawned() && (cur.getInstanceId() == r.instanceId) && !doorOpen;
                 final boolean tooFar = (cur != goal) && !cur.isDoor() && (dist2(n, cur) > dropLimit);
                 if (valid && !tooFar) {
                     return;
@@ -2174,9 +2398,18 @@ final class ArenaDefense {
                         }
                         continue;
                     }
+                    if ((curObj instanceof Player curRaider) && raiderOf.containsKey(curRaider.getObjectId()) && !curRaider.isDead()
+                        && (curRaider.getInstanceId() == r.instanceId) && (dist2(n, curRaider) <= (1400L * 1400L))) {
+                        continue;
+                    }
                     if (curObj instanceof Creature cur) {
                         atk.stopHating(cur);
                     }
+                }
+                final Player raider = nearestRaider(r, n);
+                if ((raider != null) && (dist2(n, raider) <= (1400L * 1400L))) {
+                    engage(atk, raider);
+                    continue;
                 }
                 final Npc mob = nearestMob(r, n);
                 if ((mob != null) && !mob.isDead() && (dist2(n, mob) <= (1400L * 1400L))) {
@@ -2231,6 +2464,23 @@ final class ArenaDefense {
             if (d < bestD) {
                 bestD = d;
                 best = mob;
+            }
+        }
+        return best;
+    }
+
+    private Player nearestRaider(Run r, Npc from) {
+        Player best = null;
+        long bestD = Long.MAX_VALUE;
+        for (Member m : r.raiders) {
+            final Player p = World.getPlayer(m.id);
+            if ((p == null) || !p.isOnline() || p.isDead() || (p.getInstanceId() != r.instanceId)) {
+                continue;
+            }
+            final long d = dist2(from, p);
+            if (d < bestD) {
+                bestD = d;
+                best = p;
             }
         }
         return best;
@@ -2539,19 +2789,28 @@ final class ArenaDefense {
         }
     }
 
-    /** Bots hunt the living mobs of the wave, and stand still before it and on the break. */
+    /** Allied bots hunt wave mobs; when only raiders remain they switch to PvP marks against them. */
     private void markBots(Run r) {
         final BotSupply supply = matches.bots;
         if (supply == null) {
             return;
         }
+        markRaiders(r);
         final Set<Integer> mobs = new HashSet<>();
         for (Npc n : r.mobs) {
             if ((n != null) && n.isSpawned() && !n.isDead()) {
                 mobs.add(n.getObjectId());
             }
         }
-        final boolean go = (r.phase == Phase.FIGHT) && !mobs.isEmpty();
+        final Set<Integer> raiderIds = new HashSet<>();
+        for (Member m : r.raiders) {
+            final Player p = World.getPlayer(m.id);
+            if ((p != null) && p.isOnline() && !p.isDead() && (p.getInstanceId() == r.instanceId)) {
+                raiderIds.add(p.getObjectId());
+            }
+        }
+        final boolean fightWave = (r.phase == Phase.FIGHT) && !mobs.isEmpty();
+        final boolean fightRaiders = (r.phase == Phase.FIGHT) && mobs.isEmpty() && !raiderIds.isEmpty();
         for (Member m : r.members) {
             if (!m.bot) {
                 continue;
@@ -2565,7 +2824,11 @@ final class ArenaDefense {
                     upgradeBotGear(m, p);
                     maintainBotConsumables(m, p);
                 }
-                supply.markPve(p, r.instanceId, mobs, go && !p.isDead());
+                if (fightRaiders && !p.isDead()) {
+                    supply.mark(p, r.instanceId, raiderIds, true);
+                } else {
+                    supply.markPve(p, r.instanceId, mobs, fightWave && !p.isDead());
+                }
             }
         }
     }
@@ -2974,6 +3237,7 @@ final class ArenaDefense {
         }
         r.phase = Phase.END;
         cancelSpawnTask(r);
+        releaseRaiders(r);
         for (Npc n : r.mobs) {
             if ((n != null) && n.isSpawned()) {
                 n.deleteMe();
