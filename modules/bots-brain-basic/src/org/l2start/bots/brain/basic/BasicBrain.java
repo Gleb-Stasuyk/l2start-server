@@ -68,6 +68,8 @@ public final class BasicBrain implements Brain {
     private boolean waveHunt;
     /** Defense / Waves hold: BD/SWS announce once per hold before the first party song/dance. */
     private boolean waveBuffAnnounced;
+    /** Pause after «Сейчас буду бафать» before the first song/dance (Defense / Waves hold only). */
+    static final long WAVE_BUFF_WARN_MS = 3000;
     private String fightName = "";
     private long fightSince;
     private double fightHp = 101;
@@ -2824,11 +2826,14 @@ public final class BasicBrain implements Brain {
                 if (!usable(me, s, w) || (partyBuffed.getOrDefault(key, 0L) > now)) {
                     continue;
                 }
-                // Defense / Waves hold only: one party line before the first song/dance, not per buff.
+                // Defense / Waves hold only: one party line, then wait before the first song/dance (not per buff).
                 if (waveHunt && !w.arenaGo() && !waveBuffAnnounced
                         && (PartyBuffs.isBladedancer(me.classId()) || PartyBuffs.isSwordsinger(me.classId()))) {
                     ctx.act().sayParty("Сейчас буду бафать");
                     waveBuffAnnounced = true;
+                    partyTried = now + WAVE_BUFF_WARN_MS;
+                    detail = "buff warn";
+                    return WAVE_BUFF_WARN_MS;
                 }
                 final ActionResult r = ctx.act().cast(id, m.objectId());
                 partyBuffed.put(key, now + (r.ok() ? 18 * 60_000L : 60_000L));
