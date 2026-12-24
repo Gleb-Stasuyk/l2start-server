@@ -281,7 +281,10 @@ final class MobiusWorldView implements WorldView {
 
     @Override
     public Geo geo() {
-        return MobiusGeo.INSTANCE;
+        // Use the bot's instance so door checks see open instance gates (Dominion/Defense/arena),
+        // not closed world copies of the same door id (MobiusGeo.INSTANCE is world/0 only).
+        final int iid = p.getInstanceId();
+        return iid > 0 ? new MobiusGeo(iid) : MobiusGeo.INSTANCE;
     }
 
     @Override

@@ -167,16 +167,31 @@ class DominionRulesTest {
         assertTrue(Files.readString(MOD.resolve("data/spawns/arena.xml"), StandardCharsets.UTF_8).contains("id=\"95101\""));
     }
 
-    /** Runtime: spawnWorld opens DominionDoors (openMe, not attackable); destroyInstance removes them. */
+    /**
+     * Runtime: spawnWorld opens DominionDoors. Stock Coliseum doors default to open, so openMe alone
+     * is a no-op — force close→open + broadcast so the Interlude client gets an open transition.
+     */
     @Test
     void dominionRuntimeOpensColiseumDoorsInSpawnWorld() throws Exception {
         final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDominion.java"), StandardCharsets.UTF_8);
         assertTrue(src.contains("private void openDoors(Instance instance)"), "openDoors helper");
         assertTrue(src.contains("openDoors(instance);"), "spawnWorld opens doors");
         assertTrue(src.contains("ctx.config().getList(\"DominionDoors\")"), "DominionDoors config");
+        assertTrue(src.contains("door.closeMe();"), "force close before open (default_status=open no-op)");
         assertTrue(src.contains("door.openMe();"));
+        assertTrue(src.contains("door.broadcastStatusUpdate();"), "client open transition");
         assertTrue(src.contains("door.setIsAttackableDoor(false);"));
         assertTrue(src.contains("instance.spawnDoors();"));
+    }
+
+    /** Lane creeps spawn on the pit side of the inner gate (route[1]), not deep in the peace pen. */
+    @Test
+    void dominionRuntimeSpawnsLaneCreepsPastInnerGates() throws Exception {
+        final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDominion.java"), StandardCharsets.UTF_8);
+        assertTrue(src.contains("laneGateSpawn"), "pit-side lane spawn helper");
+        assertTrue(src.contains("spawnLaneCreep(m, side, meleeId, gate,"), "melee uses gate spawn");
+        assertTrue(src.contains("spawnLaneCreep(m, side, rangedId, gate,"), "ranged uses gate spawn");
+        assertFalse(src.contains("spawnLaneCreep(m, side, meleeId, base,"), "must not spawn creeps at hero base behind gates");
     }
 
     /** Runtime: Dota-like lane waves + ancients; no capture points. */

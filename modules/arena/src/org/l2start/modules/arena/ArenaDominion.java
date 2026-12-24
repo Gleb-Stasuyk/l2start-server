@@ -484,6 +484,10 @@ final class ArenaDominion {
      * Copy Aden Coliseum gates into the dynamic instance and open them. Without DoorInfo /
      * DoorStatusUpdate(open) the Interlude client draws stock gates closed and blocks movement
      * from the team bases into the pit and outer flanks. Destroyed with the instance.
+     * <p>
+     * Stock templates use {@code default_status=open}, so a bare {@code openMe()} is a no-op and
+     * never broadcasts — the Interlude client keeps the mesh closed. Force close→open so the
+     * client receives an open transition; server collision then skips the doors as open.
      */
     private void openDoors(Instance instance) {
         final List<Integer> ids = doorIds();
@@ -500,8 +504,12 @@ final class ArenaDominion {
             throw new IllegalStateException("spawned " + instance.getDoors().size() + " dominion doors, expected " + ids.size());
         }
         for (Door door : instance.getDoors()) {
+            if (door.isOpen()) {
+                door.closeMe();
+            }
             door.openMe();
             door.setIsAttackableDoor(false);
+            door.broadcastStatusUpdate();
         }
     }
 
@@ -622,29 +630,39 @@ final class ArenaDominion {
         final int rangedId = blue
             ? (ctx.config().has("DominionLaneBlueRanged") ? ctx.config().getInt("DominionLaneBlueRanged") : BLUE_ARCHER_NPC_ID)
             : (ctx.config().has("DominionLaneRedRanged") ? ctx.config().getInt("DominionLaneRedRanged") : RED_ARCHER_NPC_ID);
-        final ArenaRules.Point base = ArenaRules.parsePoint(ctx.config().getString(blue ? "DominionBaseBlue" : "DominionBaseRed"));
+        // Spawn on the pit side of the inner gate (route[1] = own Ancient / bowl entrance), not deep in the
+        // peace pen behind doors 24190002/24190003 — otherwise creeps (and bots hunting them) pile up in the gates.
+        final ArenaRules.Point gate = laneGateSpawn(side);
         final List<Npc> bag = blue ? m.blueLane : m.redLane;
         final int level = matchCreepLevel(m);
         for (int i = 0; i < melee; i++) {
-            final Npc n = spawnLaneCreep(m, side, meleeId, base, level, false, bag.size());
+            final Npc n = spawnLaneCreep(m, side, meleeId, gate, level, false, bag.size());
             if (n != null) {
                 bag.add(n);
             }
         }
         for (int i = 0; i < ranged; i++) {
-            final Npc n = spawnLaneCreep(m, side, rangedId, base, level, true, bag.size());
+            final Npc n = spawnLaneCreep(m, side, rangedId, gate, level, true, bag.size());
             if (n != null) {
                 bag.add(n);
             }
         }
     }
 
-    private Npc spawnLaneCreep(Match m, DominionRules.Side side, int npcId, ArenaRules.Point base, int level, boolean ranged, int index) {
+    /** Pit-side lane spawn: LANE_BLUE_TO_RED[1] for Blue, reverse[1] for Red (own Ancient / bowl entrance). */
+    private static ArenaRules.Point laneGateSpawn(DominionRules.Side side) {
+        final int[][] route = routeFor(side);
+        final int[] at = route[Math.min(1, route.length - 1)];
+        final int heading = side == DominionRules.Side.BLUE ? 0 : 32768;
+        return new ArenaRules.Point(at[0], at[1], at[2], heading);
+    }
+
+    private Npc spawnLaneCreep(Match m, DominionRules.Side side, int npcId, ArenaRules.Point gate, int level, boolean ranged, int index) {
         final int spread = ThreadLocalRandom.current().nextInt(-LANE_SPREAD, LANE_SPREAD + 1);
-        final int ox = base.x() + ((side == DominionRules.Side.BLUE ? 40 : -40) * (index % 3));
-        final int oy = base.y() + spread;
-        final int z = GeoEngine.getInstance().getHeight(ox, oy, base.z());
-        final Npc mob = Quest.addSpawn(npcId, ox, oy, z, base.heading(), false, 0, false, m.instanceId);
+        final int ox = gate.x() + ((side == DominionRules.Side.BLUE ? 40 : -40) * (index % 3));
+        final int oy = gate.y() + spread;
+        final int z = GeoEngine.getInstance().getHeight(ox, oy, gate.z());
+        final Npc mob = Quest.addSpawn(npcId, ox, oy, z, gate.heading(), false, 0, false, m.instanceId);
         if ((mob == null) || !mob.isAttackable()) {
             return null;
         }
@@ -661,10 +679,12 @@ final class ArenaDominion {
         trackedMobs.add(id);
         laneSide.put(id, side);
         laneSpread.put(id, spread);
-        laneMarched.put(id, 1);
+        // Already past the inner gate (route[1]); march toward mid / enemy (route[2]+).
         final int[][] route = routeFor(side);
-        if (route.length > 1) {
-            mob.getAI().setIntentionMoveTo(laneDest(route, 1, spread, mob.getZ(), m.instanceId));
+        final int next = Math.min(2, route.length - 1);
+        laneMarched.put(id, next);
+        if (route.length > 2) {
+            mob.getAI().setIntentionMoveTo(laneDest(route, next, spread, mob.getZ(), m.instanceId));
         }
         return mob;
     }
