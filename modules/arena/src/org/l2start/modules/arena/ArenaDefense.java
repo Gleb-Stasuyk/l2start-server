@@ -126,7 +126,10 @@ final class ArenaDefense {
          */
         final List<Member> raiders = new ArrayList<>();
         boolean raidersSpawned;
+        /** Async BotSupply.spawn still in flight. */
         boolean raidersComing;
+        /** Pack is running the bridge route and must not fight yet. */
+        boolean raidersApproaching;
         final long startedAt = System.currentTimeMillis();
         int kills;
         final Map<Integer, Score> scores = new ConcurrentHashMap<>();
@@ -211,7 +214,7 @@ final class ArenaDefense {
     ArenaWaves waves;
     ArenaFfa ffa;
     private final Map<Integer, Run> runs = new ConcurrentHashMap<>();
-    /** Object id of a wave-3 raider bot → its run (raiders are not in {@link #runs}). */
+    /** Object id of a mid-wave raider bot → its run (raiders are not in {@link #runs}). */
     private final Map<Integer, Run> raiderOf = new ConcurrentHashMap<>();
     private final java.util.Set<Run> all = ConcurrentHashMap.newKeySet();
     /** Instance door object ids mobs are allowed to damage. World doors are not in here. */
@@ -481,7 +484,7 @@ final class ArenaDefense {
         return false;
     }
 
-    /** Players and summons do not chip the crystal. Mobs do. Wave-3 raiders may hit hired guards. */
+    /** Players and summons do not chip the crystal. Mobs do. Mid-wave raiders may hit hired guards. */
     boolean protectCrystal(Creature target, Creature attacker) {
         if ((target == null) || (attacker == null) || !attacker.isPlayable()) {
             return false;
@@ -497,7 +500,7 @@ final class ArenaDefense {
     }
 
     /**
-     * P7-ATTACKABLE: wave-3 raider bots and defenders of the same run may hit each other
+     * P7-ATTACKABLE: mid-wave raider bots and defenders of the same run may hit each other
      * (Defense instance is not a stock PvP arena zone).
      */
     boolean allowRaiderAttack(Player target, Creature attacker) {
@@ -793,7 +796,7 @@ final class ArenaDefense {
         }
         r.mobs.removeIf(n -> (n == null) || n.isDead() || !n.isSpawned());
         pruneRaiders(r);
-        if (r.mobs.isEmpty() && r.coming.isEmpty() && !raidersAlive(r) && !r.raidersComing) {
+        if (r.mobs.isEmpty() && r.coming.isEmpty() && !raidersAlive(r) && !r.raidersComing && !r.raidersApproaching) {
             if (r.wave >= ctx.config().getInt("DefenseWaves")) {
                 end(r, "win");
                 return;
@@ -819,6 +822,7 @@ final class ArenaDefense {
         for (Npc n : r.mobs) {
             steer(r, n);
         }
+        marchRaiders(r);
     }
 
     /** A free point 90..220 around the crystal, clipped by geodata, so revived bodies do not stack on one spot. */
@@ -939,58 +943,121 @@ final class ArenaDefense {
         maybeSpawnRaiders(r);
     }
 
-    /** Mid wave 3: hostile bot pack (2 archers, tank, dwarf) that hunts defenders, not allied party seats. */
+    /**
+     * Mid-wave hostile bot pack (waves 3/8/12/18). Spawns at the wave-mob bridge approach
+     * ({@link DefenseRaiders#SPAWN}), runs the bridge route, then hunts defenders.
+     */
     private void maybeSpawnRaiders(Run r) {
-        if (!DefenseRaiders.shouldSpawn(r.wave, r.waveSpawned, r.wavePlanned, r.raidersSpawned || r.raidersComing)) {
+        if (!DefenseRaiders.shouldSpawn(r.wave, r.waveSpawned, r.wavePlanned, r.raidersSpawned || r.raidersComing || r.raidersApproaching)) {
             return;
         }
+        final List<Integer> classes = DefenseRaiders.classes(r.wave);
         final BotSupply supply = matches.bots;
         if ((supply == null) || !ctx.config().getBoolean("BotsEnabled")) {
             r.raidersSpawned = true;
-            ctx.log().info("defense: wave 3 raiders skipped (no bots)");
+            ctx.log().info("defense: wave " + r.wave + " raiders skipped (no bots)");
             return;
         }
         final int room = ctx.config().getInt("BotMaxInWorld") - supply.inWorld();
-        if (room < DefenseRaiders.CLASSES.size()) {
+        if (room < classes.size()) {
             r.raidersSpawned = true;
-            ctx.log().warn("defense: wave 3 raiders skipped (BotMaxInWorld)");
+            ctx.log().warn("defense: wave " + r.wave + " raiders skipped (BotMaxInWorld)");
             return;
         }
         r.raidersComing = true;
         r.raidersSpawned = true;
+        final int wave = r.wave;
         final int level = DefenseRaiders.level(partyMaxLevel(r));
-        final ArenaRules.Point court = ArenaRules.parsePoint(ctx.config().getString("DefenseCourt"));
-        final int ox = court.x() + 180;
-        final int oy = court.y() - 120;
-        supply.spawn(DefenseRaiders.CLASSES, ox, oy, court.z(), Math.max(level, 76), bot -> {
+        final int sx = DefenseRaiders.SPAWN[0];
+        final int sy = DefenseRaiders.SPAWN[1];
+        final int sz = DefenseRaiders.SPAWN[2];
+        supply.spawn(classes, sx, sy, sz, Math.max(level, 76), bot -> {
         }, list -> {
             synchronized (this) {
                 r.raidersComing = false;
-                if (!all.contains(r) || (r.phase == Phase.END) || (r.wave != DefenseRaiders.WAVE)) {
+                if (!all.contains(r) || (r.phase == Phase.END) || (r.wave != wave) || !DefenseRaiders.hasPack(r.wave)) {
                     for (Player b : list) {
                         supply.despawn(b);
                     }
                     return;
                 }
+                if (list.isEmpty()) {
+                    return;
+                }
                 int slot = 200;
+                int i = 0;
                 for (Player b : list) {
                     final Member m = new Member(b, slot++, true);
                     m.goal = b.getPlayerClass().getId();
                     prepareRaider(m, b, level);
                     raiderOf.put(b.getObjectId(), r);
                     r.raiders.add(m);
-                    b.teleToLocation(ox + ((slot - 201) * 40), oy, court.z(), court.heading(), r.instanceId);
+                    final int spread = ((i % 2 == 0) ? 1 : -1) * Math.min(72, (i / 2 + 1) * 36);
+                    final Location at = offsetAnchor(0, spread, sz, r.instanceId);
+                    lateralSpread.put(b.getObjectId(), spread);
+                    marched.put(b.getObjectId(), 1);
+                    b.teleToLocation(at.getX(), at.getY(), at.getZ(), 0, r.instanceId);
                     if (b.isTeleporting()) {
                         b.onTeleported();
                     }
+                    if (!b.isRunning()) {
+                        b.setRunning();
+                    }
+                    b.getAI().setIntentionMoveTo(offsetAnchor(1, spread, b.getZ(), r.instanceId));
+                    i++;
                 }
+                r.raidersApproaching = true;
                 markRaiders(r);
-                ctx.log().info("defense: wave 3 raiders " + r.raiders.size() + " at lv " + level + " vs " + r.name
-                    + " classes " + DefenseRaiders.CLASSES);
+                ctx.log().info("defense: wave " + wave + " raiders " + r.raiders.size() + " at lv " + level + " vs " + r.name
+                    + " classes " + classes + " via bridge");
                 say(r, "arena.defense.raiders");
                 screen(r, "Вражеский отряд!", ExShowScreenMessage.MIDDLE_CENTER, 3000);
             }
         });
+    }
+
+    /**
+     * Drive approaching raiders along the same bridge anchors as wave mobs. While {@link Run#raidersApproaching}
+     * they hold ArenaFight with no rivals so the olympiad brain does not cancel MOVE_TO; once past the
+     * outer gate they unlock and hunt defenders.
+     */
+    private void marchRaiders(Run r) {
+        if (!r.raidersApproaching) {
+            return;
+        }
+        if (r.raiders.isEmpty()) {
+            r.raidersApproaching = false;
+            return;
+        }
+        boolean anyOnApproach = false;
+        for (Member m : r.raiders) {
+            final Player p = World.getPlayer(m.id);
+            if ((p == null) || !p.isOnline() || p.isDead() || (p.getInstanceId() != r.instanceId)) {
+                continue;
+            }
+            final int id = p.getObjectId();
+            // Defender side of the outer-gate line: approach is done (even if still far from the last anchor).
+            if (!DefenseRaiders.onBridge(p.getX(), p.getY())) {
+                marched.put(id, DefenseRaiders.BRIDGE.length);
+                continue;
+            }
+            final int prev = marched.getOrDefault(id, 1);
+            final int idx = DefenseRaiders.nextBridgeAnchor(p.getX(), p.getY(), prev);
+            marched.put(id, idx);
+            anyOnApproach = true;
+            if (!p.isRunning()) {
+                p.setRunning();
+            }
+            final int destIdx = Math.min(idx, DefenseRaiders.BRIDGE_LAST);
+            if ((idx != prev) || !p.isMoving() || (p.getAI().getIntention() != Intention.MOVE_TO)) {
+                final Location dest = offsetAnchor(destIdx, lateralSpread.getOrDefault(id, 0), p.getZ(), r.instanceId);
+                p.getAI().setIntentionMoveTo(dest);
+            }
+        }
+        if (!anyOnApproach) {
+            r.raidersApproaching = false;
+            markRaiders(r);
+        }
     }
 
     private int partyMaxLevel(Run r) {
@@ -1088,11 +1155,14 @@ final class ArenaDefense {
                 defenders.add(p.getObjectId());
             }
         }
-        final boolean go = (r.phase == Phase.FIGHT) && !defenders.isEmpty();
+        // Approaching: started with no rivals so BasicBrain olympiad wait does not stop MOVE_TO.
+        final boolean approach = r.raidersApproaching;
+        final boolean go = !approach && (r.phase == Phase.FIGHT) && !defenders.isEmpty();
+        final Set<Integer> marks = approach ? Set.of() : defenders;
         for (Member m : r.raiders) {
             final Player p = World.getPlayer(m.id);
             if ((p != null) && p.isOnline() && (p.getInstanceId() == r.instanceId) && !p.isDead()) {
-                supply.mark(p, r.instanceId, defenders, go);
+                supply.mark(p, r.instanceId, marks, approach || go);
             }
         }
     }
@@ -1116,6 +1186,7 @@ final class ArenaDefense {
         }
         r.raiders.clear();
         r.raidersComing = false;
+        r.raidersApproaching = false;
     }
 
     private synchronized void spawnNext(Run r) {
@@ -1157,6 +1228,7 @@ final class ArenaDefense {
         r.waveSpawned = 0;
         r.raidersSpawned = false;
         r.raidersComing = false;
+        r.raidersApproaching = false;
         releaseRaiders(r);
         cancelSpawnTask(r);
         restoreTeamVitals(r);
