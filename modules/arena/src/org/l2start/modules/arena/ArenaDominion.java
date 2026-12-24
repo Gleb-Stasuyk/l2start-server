@@ -1,5 +1,8 @@
 package org.l2start.modules.arena;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -34,6 +37,7 @@ import org.l2jmobius.gameserver.entity.actor.holders.npc.DropHolder;
 import org.l2jmobius.gameserver.entity.actor.holders.player.Shortcut;
 import org.l2jmobius.gameserver.entity.actor.instance.Door;
 import org.l2jmobius.gameserver.entity.actor.instance.Monster;
+import org.l2jmobius.gameserver.entity.actor.templates.NpcTemplate;
 import org.l2jmobius.gameserver.entity.item.Henna;
 import org.l2jmobius.gameserver.entity.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.entity.item.instance.Item;
@@ -70,6 +74,8 @@ final class ArenaDominion {
     static final int BLUE_ARCHER_NPC_ID = 95124;
     static final int RED_MELEE_NPC_ID = 95125;
     static final int RED_ARCHER_NPC_ID = 95126;
+    /** Dominion-only free buffer at each base (Priest look). Not used in Defense. */
+    static final int BUFFER_NPC_ID = 95127;
 
     /** Central lane anchors Blue→Red (bases → entrances → center). Red uses reverse. */
     private static final int[][] LANE_BLUE_TO_RED = {
@@ -528,7 +534,8 @@ final class ArenaDominion {
     private void spawnBaseShops(Match m, boolean blue) {
         final ArenaRules.Point base = ArenaRules.parsePoint(ctx.config().getString(blue ? "DominionBaseBlue" : "DominionBaseRed"));
         final int step = 60;
-        final int[] ids = { ArenaDefense.MERCHANT_NPC_ID, ArenaDefense.MASTER_NPC_ID };
+        // Merchant + Dominion buffer (Master stays Defense-only for class change; no Defense buff restore).
+        final int[] ids = { ArenaDefense.MERCHANT_NPC_ID, BUFFER_NPC_ID };
         for (int i = 0; i < ids.length; i++) {
             final Npc n = Quest.addSpawn(ids[i], base.x() + (i * step), base.y(), base.z(), base.heading(), false, 0, false, m.instanceId);
             if (n != null) {
@@ -617,23 +624,22 @@ final class ArenaDominion {
             : (ctx.config().has("DominionLaneRedRanged") ? ctx.config().getInt("DominionLaneRedRanged") : RED_ARCHER_NPC_ID);
         final ArenaRules.Point base = ArenaRules.parsePoint(ctx.config().getString(blue ? "DominionBaseBlue" : "DominionBaseRed"));
         final List<Npc> bag = blue ? m.blueLane : m.redLane;
-        final int tier = DominionBots.mobTier(System.currentTimeMillis() - m.startedAt, ctx.config().getInt("DominionMatchSeconds"));
-        final double hpMul = 1.0 + (tier * 0.35);
+        final int level = matchCreepLevel(m);
         for (int i = 0; i < melee; i++) {
-            final Npc n = spawnLaneCreep(m, side, meleeId, base, hpMul, bag.size());
+            final Npc n = spawnLaneCreep(m, side, meleeId, base, level, false, bag.size());
             if (n != null) {
                 bag.add(n);
             }
         }
         for (int i = 0; i < ranged; i++) {
-            final Npc n = spawnLaneCreep(m, side, rangedId, base, hpMul, bag.size());
+            final Npc n = spawnLaneCreep(m, side, rangedId, base, level, true, bag.size());
             if (n != null) {
                 bag.add(n);
             }
         }
     }
 
-    private Npc spawnLaneCreep(Match m, DominionRules.Side side, int npcId, ArenaRules.Point base, double hpMul, int index) {
+    private Npc spawnLaneCreep(Match m, DominionRules.Side side, int npcId, ArenaRules.Point base, int level, boolean ranged, int index) {
         final int spread = ThreadLocalRandom.current().nextInt(-LANE_SPREAD, LANE_SPREAD + 1);
         final int ox = base.x() + ((side == DominionRules.Side.BLUE ? 40 : -40) * (index % 3));
         final int oy = base.y() + spread;
@@ -647,10 +653,7 @@ final class ArenaDominion {
         mob.disableCoreAI(false);
         mob.setRunning();
         mob.setTeam(side == DominionRules.Side.BLUE ? Team.BLUE : Team.RED, true);
-        if (Math.abs(hpMul - 1.0) > 0.01) {
-            mob.addStatFunc(new FuncMul(Stat.MAX_HP, 0x50, mob, hpMul, null));
-            mob.setCurrentHp(mob.getMaxHp());
-        }
+        scaleLaneCreep(mob, level, ranged);
         if (mob.getSpawn() != null) {
             mob.getSpawn().setXYZ(mob.getX(), mob.getY(), mob.getZ());
         }
@@ -664,6 +667,84 @@ final class ArenaDominion {
             mob.getAI().setIntentionMoveTo(laneDest(route, 1, spread, mob.getZ(), m.instanceId));
         }
         return mob;
+    }
+
+    /**
+     * Level + HP/ATK/DEF for a fresh lane creep. Displayed level uses a per-instance template copy
+     * so concurrent matches do not share a mutated stock template.
+     */
+    private void scaleLaneCreep(Npc mob, int level, boolean ranged) {
+        final int lv = DominionMobs.creepLevel(level);
+        setNpcLevel(mob, lv);
+        mob.addStatFunc(new FuncSet(Stat.MAX_HP, 0x80, mob, DominionMobs.scaledHp(ranged, lv), null));
+        mob.addStatFunc(new FuncSet(Stat.POWER_ATTACK, 0x80, mob, DominionMobs.scaledPAtk(ranged, lv), null));
+        mob.addStatFunc(new FuncSet(Stat.POWER_DEFENCE, 0x80, mob, DominionMobs.scaledPDef(ranged, lv), null));
+        mob.addStatFunc(new FuncSet(Stat.MAGIC_DEFENCE, 0x80, mob, Math.max(1, DominionMobs.scaledPDef(ranged, lv) * 4 / 5), null));
+        mob.setCurrentHp(mob.getMaxHp());
+    }
+
+    /** Average living hero level in the match (players + bots), else DominionStartLevel. */
+    private int matchCreepLevel(Match m) {
+        final int start = ctx.config().getInt("DominionStartLevel");
+        final List<Integer> levels = new ArrayList<>();
+        for (Member mem : m.members) {
+            final Player p = World.getPlayer(mem.id);
+            if ((p != null) && !p.isDead() && (p.getInstanceId() == m.instanceId)) {
+                levels.add(p.getLevel());
+            }
+        }
+        return DominionMobs.heroLevel(levels, start);
+    }
+
+    /**
+     * Replace the shared NpcTemplate with a shallow copy whose {@code _level} matches {@code level}.
+     * Failures leave the stock template level (stats still scaled).
+     */
+    private static void setNpcLevel(Npc npc, int level) {
+        if (npc == null) {
+            return;
+        }
+        try {
+            final NpcTemplate copy = copyTemplate(npc.getTemplate());
+            final Field levelField = NpcTemplate.class.getDeclaredField("_level");
+            levelField.setAccessible(true);
+            levelField.setByte(copy, (byte) DominionMobs.clampLevel(level));
+            final Field templateField = Creature.class.getDeclaredField("_template");
+            templateField.setAccessible(true);
+            templateField.set(npc, copy);
+        } catch (ReflectiveOperationException ignored) {
+            // Displayed level stays at the XML base; combat stats were still set.
+        }
+    }
+
+    private static NpcTemplate copyTemplate(NpcTemplate src) throws ReflectiveOperationException {
+        final Constructor<NpcTemplate> ctor = NpcTemplate.class.getDeclaredConstructor(StatSet.class);
+        ctor.setAccessible(true);
+        final NpcTemplate copy = ctor.newInstance(new StatSet());
+        for (Class<?> cls = NpcTemplate.class; cls != null; cls = cls.getSuperclass()) {
+            for (Field f : cls.getDeclaredFields()) {
+                final int mod = f.getModifiers();
+                if (Modifier.isStatic(mod)) {
+                    continue;
+                }
+                f.setAccessible(true);
+                final Object from = f.get(src);
+                if (Modifier.isFinal(mod)) {
+                    // Keep the copy's final container; fill it from the stock template.
+                    if ((from instanceof double[] srcArr) && (f.get(copy) instanceof double[] dstArr) && (srcArr.length == dstArr.length)) {
+                        System.arraycopy(srcArr, 0, dstArr, 0, srcArr.length);
+                    } else if ((from instanceof List<?> srcList) && (f.get(copy) instanceof List<?> dstList)) {
+                        @SuppressWarnings("unchecked")
+                        final List<Object> dst = (List<Object>) dstList;
+                        dst.clear();
+                        dst.addAll(srcList);
+                    }
+                    continue;
+                }
+                f.set(copy, from);
+            }
+        }
+        return copy;
     }
 
     private static int[][] routeFor(DominionRules.Side side) {
@@ -837,7 +918,7 @@ final class ArenaDominion {
 
     private void refreshFlanks(Match m) {
         final int want = ctx.config().getInt("DominionFlankCount");
-        final int tier = DominionBots.mobTier(System.currentTimeMillis() - m.startedAt, ctx.config().getInt("DominionMatchSeconds"));
+        final int tier = DominionMobs.flankTier(matchCreepLevel(m));
         final List<Integer> pack = flankPack(tier);
         if (pack.isEmpty()) {
             return;
@@ -891,7 +972,7 @@ final class ArenaDominion {
         if ((m.miniRb != null) && m.miniRb.isSpawned() && !m.miniRb.isDead()) {
             return;
         }
-        final int tier = DominionBots.mobTier(System.currentTimeMillis() - m.startedAt, ctx.config().getInt("DominionMatchSeconds"));
+        final int tier = DominionMobs.flankTier(matchCreepLevel(m));
         final List<Integer> list = miniRbList();
         if (list.isEmpty()) {
             return;
@@ -1040,39 +1121,71 @@ final class ArenaDominion {
                 side = DominionRules.Side.BLUE;
             }
         }
-        // Dota-like last hit: the hero who landed the kill gets the bag; otherwise split across the side.
-        final List<Player> recipients;
-        final Player kp = killer == null ? null : killer.asPlayer();
+        final Player kp = killer == null ? null : (killer.isPlayer() ? killer.asPlayer()
+            : (killer.isSummon() ? killer.asSummon().getOwner() : null));
         final Member km = (kp == null) ? null : member(m, kp.getObjectId());
-        if ((creepSide != null) && (km != null) && !km.bot && (km.side == side) && kp.isOnline() && !kp.isDead()) {
-            recipients = List.of(kp);
+        final boolean lane = creepSide != null;
+        // Lane EXP: always split across the opposing side's living heroes (players + bots).
+        // Lane adena: unchanged — real-hero last-hit keeps the bag; otherwise split living humans only.
+        // Flank / Mini-RB: previous single-recipient list for both EXP and adena.
+        final List<Player> expRecipients;
+        final List<Player> adenaRecipients;
+        if (lane) {
+            expRecipients = livingOnSide(m, side, true);
+            if ((km != null) && !km.bot && (km.side == side) && kp.isOnline() && !kp.isDead()) {
+                adenaRecipients = List.of(kp);
+            } else {
+                adenaRecipients = livingOnSide(m, side, false);
+            }
+        } else if ((km != null) && !km.bot && (km.side == side) && kp.isOnline() && !kp.isDead()) {
+            expRecipients = List.of(kp);
+            adenaRecipients = expRecipients;
         } else {
-            recipients = livingOnSide(m, side, false);
+            expRecipients = livingOnSide(m, side, false);
+            adenaRecipients = expRecipients;
         }
-        if (recipients.isEmpty()) {
+        if (expRecipients.isEmpty() && adenaRecipients.isEmpty()) {
             return;
         }
         final int expRate = ctx.config().getInt("DominionExpRate");
         final int adenaRate = ctx.config().getInt("DominionAdenaRate");
-        final long exp = miniRb ? DefenseProgress.reward(ctx.config().getInt("DominionMiniRbExp"), 100, recipients.size())
-            : DefenseProgress.reward(Math.round(npc.getTemplate().getExp()), expRate, recipients.size());
-        final long sp = miniRb ? 0 : DefenseProgress.reward(Math.round(npc.getTemplate().getSP()), expRate, recipients.size());
-        for (Player p : recipients) {
-            if ((exp > 0) || (sp > 0)) {
-                p.addExpAndSp(exp, sp, false);
+        if (!expRecipients.isEmpty()) {
+            final long templateExp;
+            final long templateSp;
+            if (miniRb) {
+                templateExp = ctx.config().getInt("DominionMiniRbExp");
+                templateSp = 0;
+            } else if (lane) {
+                templateExp = DominionMobs.laneCreepExp(npc.getLevel());
+                templateSp = DominionMobs.laneCreepSp(npc.getLevel());
+            } else {
+                templateExp = Math.round(npc.getTemplate().getExp());
+                templateSp = Math.round(npc.getTemplate().getSP());
             }
-            if (!miniRb) {
-                final long adena = DefenseProgress.reward(templateAdena(npc), adenaRate, recipients.size());
-                if (adena > 0) {
+            final long exp = miniRb
+                ? DefenseProgress.reward(templateExp, 100, expRecipients.size())
+                : DefenseProgress.reward(templateExp, expRate, expRecipients.size());
+            final long sp = miniRb ? 0 : DefenseProgress.reward(templateSp, expRate, expRecipients.size());
+            for (Player p : expRecipients) {
+                if ((exp > 0) || (sp > 0)) {
+                    p.addExpAndSp(exp, sp, false);
+                }
+            }
+        }
+        if (!miniRb && !adenaRecipients.isEmpty()) {
+            // Lane creeps have no adena drop in XML — templateAdena stays 0 (unchanged).
+            final long adena = DefenseProgress.reward(templateAdena(npc), adenaRate, adenaRecipients.size());
+            if (adena > 0) {
+                for (Player p : adenaRecipients) {
                     p.addAdena(ItemProcessType.REWARD, (int) Math.min(Integer.MAX_VALUE, adena), npc, true);
                 }
             }
         }
-        if (miniRb) {
+        if (miniRb && !adenaRecipients.isEmpty()) {
             final long pool = ctx.config().getInt("DominionMiniRbAdena");
             if (pool > 0) {
-                final long share = Math.max(1, pool / recipients.size());
-                for (Player p : recipients) {
+                final long share = Math.max(1, pool / adenaRecipients.size());
+                for (Player p : adenaRecipients) {
                     p.addAdena(ItemProcessType.REWARD, (int) Math.min(Integer.MAX_VALUE, share), npc, true);
                 }
             }
@@ -1887,15 +2000,18 @@ final class ArenaDominion {
             }
             return;
         }
-        if ((npc.getId() == ArenaDefense.MASTER_NPC_ID) && what.startsWith("buff")) {
-            buffMaster(npc, p, a.length > 2 ? a[2] : "WARRIOR");
-        } else if (npc.getId() == ArenaDefense.MASTER_NPC_ID) {
-            masterPage(npc, p);
+        if (npc.getId() == BUFFER_NPC_ID) {
+            if (what.startsWith("buff")) {
+                buffBuffer(npc, p, a.length > 2 ? a[2] : "WARRIOR");
+            } else {
+                bufferPage(npc, p);
+            }
         }
     }
 
-    private void masterPage(Npc npc, Player p) {
-        final StringBuilder sb = new StringBuilder("<html><body><center><font color=\"LEVEL\">").append(t(p, "arena.defense.master")).append("</font></center><br>");
+    private void bufferPage(Npc npc, Player p) {
+        final StringBuilder sb = new StringBuilder("<html><body><center><font color=\"LEVEL\">").append(t(p, "arena.dominion.buff")).append("</font></center><br>");
+        sb.append(t(p, "arena.dominion.buff.help")).append("<br><br>");
         final String bp = "bypass -h npc_" + npc.getObjectId() + "_dominion buff ";
         sb.append("<a action=\"").append(bp).append("WARRIOR\">").append(t(p, "arena.defense.shop.warrior")).append("</a><br>");
         sb.append("<a action=\"").append(bp).append("DAGGER_ARCHER\">").append(t(p, "arena.defense.shop.archer")).append("</a><br>");
@@ -1906,14 +2022,14 @@ final class ArenaDominion {
         p.sendPacket(msg);
     }
 
-    private void buffMaster(Npc npc, Player p, String profileName) {
+    private void buffBuffer(Npc npc, Player p, String profileName) {
         final Loadouts.Profile pr;
         try {
             pr = Loadouts.Profile.valueOf(profileName);
         } catch (IllegalArgumentException e) {
             return;
         }
-        final int seconds = ArenaBuffs.seconds(ctx.config().has("DominionBuffSeconds") ? ctx.config().getInt("DominionBuffSeconds") : ctx.config().getInt("DefenseBuffSeconds"));
+        final int seconds = ArenaBuffs.seconds(ctx.config().has("DominionBuffSeconds") ? ctx.config().getInt("DominionBuffSeconds") : ArenaBuffs.DEFAULT_SECONDS);
         for (int[] b : Loadouts.buffs(pr)) {
             final Skill s = SkillData.getInstance().getSkill(b[0], b[1]);
             if (s != null) {

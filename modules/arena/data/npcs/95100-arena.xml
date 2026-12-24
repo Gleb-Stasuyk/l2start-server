@@ -323,53 +323,76 @@
 			<height normal="98" />
 		</collision>
 	</npc>
-	<!-- Dominion lane creeps: Ol Mahum (Blue) vs Timak Orc (Red); Team color set at runtime. -->
-	<npc id="95123" level="40" displayId="20436" type="Monster" name="Blue Soldier" usingServerSideName="true" title="Lane" usingServerSideTitle="true">
+	<!-- Dominion lane creeps: Ol Mahum (Blue) vs Timak Orc (Red); Team color set at runtime.
+	     Base stats for level 20 (DominionStartLevel). ArenaDominion scales HP/ATK/DEF and displayed
+	     level to the match's average living hero level so waves stay appropriate and creep-vs-creep
+	     trades stay short (low HP / ATK ratio, not the old 8k HP tanks). -->
+	<npc id="95123" level="20" displayId="20436" type="Monster" name="Blue Soldier" usingServerSideName="true" title="Lane" usingServerSideTitle="true">
 		<race>HUMANOID</race><sex>MALE</sex>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
-			<vitals hp="8000" hpRegen="10" mp="500" mpRegen="3" />
-			<attack physical="280" magical="40" random="30" critical="4" accuracy="5" attackSpeed="280" type="SWORD" range="40" distance="80" width="120" />
-			<defence physical="220" magical="160" />
+			<vitals hp="1400" hpRegen="8" mp="500" mpRegen="3" />
+			<attack physical="220" magical="40" random="30" critical="4" accuracy="5" attackSpeed="280" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="110" magical="90" />
 			<speed><walk ground="50" /><run ground="140" /></speed>
 		</stats>
 		<status attackable="true" canMove="true" />
 		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
 		<collision><radius normal="12" /><height normal="25" /></collision>
 	</npc>
-	<npc id="95124" level="40" displayId="20164" type="Monster" name="Blue Archer" usingServerSideName="true" title="Lane" usingServerSideTitle="true">
+	<npc id="95124" level="20" displayId="20164" type="Monster" name="Blue Archer" usingServerSideName="true" title="Lane" usingServerSideTitle="true">
 		<race>HUMANOID</race><sex>MALE</sex>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
-			<vitals hp="5500" hpRegen="8" mp="500" mpRegen="3" />
-			<attack physical="320" magical="40" random="10" critical="8" accuracy="5" attackSpeed="280" type="BOW" range="700" distance="10" width="0" />
-			<defence physical="180" magical="140" />
+			<vitals hp="1000" hpRegen="6" mp="500" mpRegen="3" />
+			<attack physical="260" magical="40" random="10" critical="8" accuracy="5" attackSpeed="280" type="BOW" range="700" distance="10" width="0" />
+			<defence physical="90" magical="80" />
 			<speed><walk ground="50" /><run ground="145" /></speed>
 		</stats>
 		<status attackable="true" canMove="true" />
 		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
 		<collision><radius normal="12" /><height normal="25" /></collision>
 	</npc>
-	<npc id="95125" level="40" displayId="20583" type="Monster" name="Red Soldier" usingServerSideName="true" title="Lane" usingServerSideTitle="true">
+	<npc id="95125" level="20" displayId="20583" type="Monster" name="Red Soldier" usingServerSideName="true" title="Lane" usingServerSideTitle="true">
 		<race>HUMANOID</race><sex>MALE</sex>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
-			<vitals hp="8000" hpRegen="10" mp="500" mpRegen="3" />
-			<attack physical="280" magical="40" random="30" critical="4" accuracy="5" attackSpeed="280" type="SWORD" range="40" distance="80" width="120" />
-			<defence physical="220" magical="160" />
+			<vitals hp="1400" hpRegen="8" mp="500" mpRegen="3" />
+			<attack physical="220" magical="40" random="30" critical="4" accuracy="5" attackSpeed="280" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="110" magical="90" />
 			<speed><walk ground="50" /><run ground="140" /></speed>
 		</stats>
 		<status attackable="true" canMove="true" />
 		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
 		<collision><radius normal="12" /><height normal="28" /></collision>
 	</npc>
-	<npc id="95126" level="40" displayId="20584" type="Monster" name="Red Archer" usingServerSideName="true" title="Lane" usingServerSideTitle="true">
+	<npc id="95126" level="20" displayId="20584" type="Monster" name="Red Archer" usingServerSideName="true" title="Lane" usingServerSideTitle="true">
 		<race>HUMANOID</race><sex>MALE</sex>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
-			<vitals hp="5500" hpRegen="8" mp="500" mpRegen="3" />
-			<attack physical="320" magical="40" random="10" critical="8" accuracy="5" attackSpeed="280" type="BOW" range="700" distance="10" width="0" />
-			<defence physical="180" magical="140" />
+			<vitals hp="1000" hpRegen="6" mp="500" mpRegen="3" />
+			<attack physical="260" magical="40" random="10" critical="8" accuracy="5" attackSpeed="280" type="BOW" range="700" distance="10" width="0" />
+			<defence physical="90" magical="80" />
 			<speed><walk ground="50" /><run ground="145" /></speed>
 		</stats>
 		<status attackable="true" canMove="true" />
 		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
 		<collision><radius normal="12" /><height normal="28" /></collision>
+	</npc>
+	<!-- Dominion base buffer only (not Defense). Stock Priest Yohanes look; free Loadouts packs for 1 hour. -->
+	<npc id="95127" displayId="30032" type="Folk" name="Buffer" usingServerSideName="true" title="Support Magic" usingServerSideTitle="true">
+		<race>HUMAN</race>
+		<sex>MALE</sex>
+		<equipment rhand="178" />
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2444.46819" hpRegen="7.5" mp="1345.8" mpRegen="2.7" />
+			<attack physical="688.86373" magical="470.40463" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="295.91597" magical="216.53847" />
+			<speed>
+				<walk ground="50" />
+				<run ground="120" />
+			</speed>
+		</stats>
+		<status attackable="false" canMove="false" />
+		<collision>
+			<radius normal="8" />
+			<height normal="23" />
+		</collision>
 	</npc>
 </list>

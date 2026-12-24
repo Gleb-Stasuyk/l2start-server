@@ -236,8 +236,12 @@ NPC, мультиселлы, байлисты 95100–95199 (`docs/ID_RANGES.md`
 Arena Manager / `.dominion`), пустые места до `DominionTeamSize` (5–9) заполняют боты — support core Cardinal→BD→SWS→PP,
 без саммонеров. Изолированная сессия как в Обороне (уровень 20, D-кит, `dominion_stash`). Dota-like лейн: волны крипов
 с баз, стычка в центре, пуш к Ancient противника; фланги N/S и Mini-RB сохранены. Точки A/B/C убраны.
+Уровень новых крипов = среднее живых героев матча (clamp 20–80), статы × `(1+0.07×(lv−20))`; база шаблонов L20
+(HP 1400/1000, не 8k) — creep-vs-creep короткий. EXP чужого крипа — всей живой вражеской стороне (игроки+боты);
+адена — last-hit / split как раньше. На каждой базе: торговец 95105 и бафер 95127 (Priest, бесплатные Loadouts, 1 ч).
 Alt+B (`_bbsdominion`): HP Ancient, таймер, приказы PUSH/DEFEND/FARM/FOLLOW, GM Shop.
-Победа: разрушить Ancient врага; по таймеру — больший % HP своего Ancient. Юнит: `DominionRulesTest`, `DominionLaneTest`, `DominionBotsTest`.
+Победа: разрушить Ancient врага; по таймеру — больший % HP своего Ancient.
+Юнит: `DominionRulesTest`, `DominionLaneTest`, `DominionBotsTest`, `DominionMobsTest`.
 
 ## Оборона, ход и подъём (0.19.1)
 

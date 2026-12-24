@@ -162,6 +162,8 @@ class DominionRulesTest {
         final String npcs = Files.readString(MOD.resolve("data/npcs/95100-arena.xml"), StandardCharsets.UTF_8);
         assertTrue(npcs.contains("id=\"95101\"") && npcs.contains("id=\"95122\""));
         assertTrue(npcs.contains("id=\"95123\"") && npcs.contains("id=\"95126\""));
+        assertTrue(npcs.contains("id=\"95127\""), "Dominion buffer");
+        assertTrue(json.contains("\"DominionBuffSeconds\""));
         assertTrue(Files.readString(MOD.resolve("data/spawns/arena.xml"), StandardCharsets.UTF_8).contains("id=\"95101\""));
     }
 

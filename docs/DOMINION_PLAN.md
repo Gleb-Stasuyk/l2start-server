@@ -39,17 +39,19 @@ Ancient стоят у входов в чашу (не в peace-зоне базы)
 |---|---|
 | 95101 | Herald Dominus (лобби Гирана) |
 | 95122 | Ancient (кристалл Орена; title Blue/Red в рантайме) |
-| 95123 / 95124 | Blue melee / archer lane creeps (Ol Mahum mesh) |
-| 95125 / 95126 | Red melee / archer lane creeps (Timak Orc mesh) |
-| 95105 / 95106 | Merchant / Master на обеих базах |
+| 95123 / 95124 | Blue melee / archer lane creeps (Ol Mahum mesh), base L20, scale to hero avg |
+| 95125 / 95126 | Red melee / archer lane creeps (Timak Orc mesh), base L20, scale to hero avg |
+| 95105 / 95127 | Merchant / Buffer на обеих базах (бафы Loadouts, 1 час, бесплатно) |
 
 ## Волны
 
 - Каждые `DominionWaveSeconds` (30): с каждой базы `DominionWaveMelee` (3) + `DominionWaveRanged` (1).
+- Уровень новых крипов = среднее уровня живых героев матча (игроки+боты), clamp `[DominionStartLevel, 80]`; HP/ATK/DEF × `(1 + 0.07×(lv−20))`.
 - Марш по якорям база → Ancient свой → центр → Ancient врага → база врага (как Defense `MOVE_TO`).
 - Бьют чужих крипов и героев в `DominionLaneLeash`; своих не трогают. После зачистки — дальше к Ancient.
 - Лимит `DominionLaneMaxAlive` на сторону — без бесконечного накопления.
-- Last-hit чужого крипа: exp/adena стороне убийцы (как в Доте). Свой крип — без награды.
+- Смерть чужого крипа: **EXP** всей живой стороне противника (игроки+боты); **адена** — как раньше (last-hit герою или split людям). Свой крип — без награды.
+- Фланги / Mini-RB тир 0..4 от уровня героев (не от таймера матча).
 
 ## Боты (Alt+B)
 
@@ -60,3 +62,4 @@ AUTO: Mini-RB если жив; иначе фарм фланга при силь�
 
 - Каркас + двери Колизея (PR #62–#64).
 - Dota-like лейн: волны, Ancient, убраны точки захвата; юниты `DominionLaneTest`, `DominionBotsTest`, `DominionRulesTest`.
+- Тюнинг: уровни крипов/флангов от среднего уровня героев, короткий creep-vs-creep, бафер 95127 на базах (1 ч), EXP крипа всей вражеской стороне.

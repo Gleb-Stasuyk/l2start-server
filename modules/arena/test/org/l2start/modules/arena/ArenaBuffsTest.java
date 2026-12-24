@@ -34,5 +34,7 @@ class ArenaBuffsTest {
                 "DefenseBuffSeconds default must be 3600 (1 hour)");
         assertTrue(json.contains("\"DefenseBuffSeconds\": { \"type\": \"int\", \"default\": 3600, \"min\": 0, \"max\": 86400, \"reloadable\": true,"),
                 "DefenseBuffSeconds must stay reloadable with min 0 / max 86400");
+        assertTrue(json.contains("\"DominionBuffSeconds\": { \"type\": \"int\", \"default\": 3600, \"min\": 0, \"max\": 86400, \"reloadable\": true,"),
+                "DominionBuffSeconds default must be 3600 (1 hour)");
     }
 }
