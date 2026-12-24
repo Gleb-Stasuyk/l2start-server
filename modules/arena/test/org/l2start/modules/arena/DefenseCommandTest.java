@@ -39,4 +39,21 @@ class DefenseCommandTest {
         assertEquals(DefenseCommand.ARCHER, DefenseCommand.roleOf(95115));
         assertEquals(1, DefenseCommand.tierOf(95115));
     }
+
+    @Test
+    void yardReinforcementsAreAllRolesAtTierOneAndOutsideTheLimit() {
+        final int[] roles = DefenseCommand.reinforcementRoles();
+        assertEquals(4, roles.length);
+        assertEquals(DefenseCommand.TANK, roles[0]);
+        assertEquals(DefenseCommand.ARCHER, roles[1]);
+        assertEquals(DefenseCommand.MAGE, roles[2]);
+        assertEquals(DefenseCommand.HEALER, roles[3]);
+        assertEquals(0, DefenseCommand.reinforcementTier());
+        assertEquals(95110, DefenseCommand.guardId(DefenseCommand.reinforcementTier(), DefenseCommand.TANK));
+        assertEquals(95113, DefenseCommand.guardId(DefenseCommand.reinforcementTier(), DefenseCommand.HEALER));
+        assertTrue(DefenseCommand.countsTowardLimit(false), "hired count toward the limit");
+        assertFalse(DefenseCommand.countsTowardLimit(true), "free reinforcements are outside the limit");
+        // livingGuards excludes free ids, so after 4 free spawns livingGuards stays 0 and all hire slots remain
+        assertTrue(DefenseCommand.canHire(0, 4), "four free reinforcements still leave four hire slots");
+    }
 }

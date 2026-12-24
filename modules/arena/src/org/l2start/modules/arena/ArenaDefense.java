@@ -95,11 +95,15 @@ final class ArenaDefense {
         final java.util.Set<Integer> runners = new java.util.HashSet<>();
         final List<Npc> shops = new ArrayList<>();
         final List<Npc> guards = new ArrayList<>();
+        /** Object ids of free reinforcements (yard crystal fall); excluded from DefenseGuardLimit. */
+        final java.util.Set<Integer> freeGuards = ConcurrentHashMap.newKeySet();
         final Map<Integer, Long> healAt = new java.util.HashMap<>();
         int outerLevel;
         int innerLevel;
         Npc crystal;
         Npc yard;
+        /** Yard crystal already dropped reinforcements this run. */
+        boolean yardReinforced;
         final List<Pending> coming = new ArrayList<>();
         ScheduledFuture<?> spawnTask;
         Phase phase = Phase.WAIT;
@@ -609,6 +613,7 @@ final class ArenaDefense {
             for (Run r : new ArrayList<>(all)) {
                 if ((r.yard != null) && (r.yard.getObjectId() == target.getObjectId())) {
                     say(r, "arena.defense.yard.down");
+                    spawnYardReinforcements(r);
                 } else if ((r.crystal != null) && (r.crystal.getObjectId() == target.getObjectId())) {
                     end(r, "crystal");
                 }
@@ -1954,7 +1959,6 @@ final class ArenaDefense {
                         classPage(npc, p);
                     }
                 }
-                case "buff" -> buff(npc, p, a[2]);
                 default -> page(npc, p, a);
             }
         } catch (RuntimeException e) {
@@ -1979,7 +1983,7 @@ final class ArenaDefense {
             smithMain(npc, p);
             return;
         }
-        if ((id == MASTER_NPC_ID) && !"class".equals(what) && !"buff".equals(what)) {
+        if ((id == MASTER_NPC_ID) && !"class".equals(what)) {
             classPage(npc, p);
             return;
         }
@@ -2043,10 +2047,6 @@ final class ArenaDefense {
                 link(sb, bp, "class " + id, DefenseShop.className(id));
             }
         }
-        sb.append("<br>").append(t(p, "arena.defense.shop.buffs")).append("<br>");
-        link(sb, bp, "buff WARRIOR", t(p, "arena.defense.shop.warrior"));
-        link(sb, bp, "buff DAGGER_ARCHER", t(p, "arena.defense.shop.archer"));
-        link(sb, bp, "buff MAGE", t(p, "arena.defense.shop.mage"));
         send(npc, p, sb);
     }
 
@@ -2129,21 +2129,6 @@ final class ArenaDefense {
         classPage(npc, p);
     }
 
-    private void buff(Npc npc, Player p, String profile) {
-        if (npc.getId() != MASTER_NPC_ID) {
-            return;
-        }
-        final Loadouts.Profile pr;
-        try {
-            pr = Loadouts.Profile.valueOf(profile);
-        } catch (IllegalArgumentException e) {
-            return;
-        }
-        applyBuff(npc, p, Loadouts.buffs(pr), ArenaBuffs.seconds(ctx.config().getInt("DefenseBuffSeconds")));
-        p.sendMessage(t(p, "arena.defense.shop.buff"));
-        classPage(npc, p);
-    }
-
     private static boolean sells(int npcId, DefenseShop.Offer o) {
         if (npcId == SMITH_NPC_ID) {
             return o.kind() == DefenseShop.Kind.SCROLL;
@@ -2220,8 +2205,12 @@ final class ArenaDefense {
     private void orderGuards(Run r, long now) {
         r.guards.removeIf(n -> {
             if ((n == null) || n.isDead() || !n.isSpawned()) {
-                if ((n != null) && n.isSpawned()) {
-                    n.deleteMe();
+                if (n != null) {
+                    r.freeGuards.remove(n.getObjectId());
+                    guardPost.remove(n.getObjectId());
+                    if (n.isSpawned()) {
+                        n.deleteMe();
+                    }
                 }
                 return true;
             }
@@ -2370,7 +2359,7 @@ final class ArenaDefense {
         return best;
     }
 
-    /** Commandant: gates, crystal, a short buff, guards. Open for the whole run. */
+    /** Commandant: crystal repair and hired guards only. Open for the whole run. */
     synchronized void command(Npc npc, Player p, String command) {
         final Run r = runs.get(p.getObjectId());
         if ((r == null) || (p.getInstanceId() != r.instanceId) || (npc == null) || (npc.getId() != DefenseCommand.COMMANDANT)) {
@@ -2384,11 +2373,7 @@ final class ArenaDefense {
         final String what = a.length > 1 ? a[1] : "main";
         try {
             switch (what) {
-                case "repair" -> repairLine(npc, p, r, "outer".equals(a[2]));
-                case "rebuild" -> rebuildLine(npc, p, r, "outer".equals(a[2]));
-                case "upgrade" -> upgradeLine(npc, p, r, "outer".equals(a[2]));
                 case "crystal" -> repairCrystal(npc, p, r);
-                case "buff" -> buffDefenders(npc, p, r);
                 case "hire" -> {
                     if (a.length >= 4) {
                         hire(npc, p, r, Integer.parseInt(a[2]), Integer.parseInt(a[3]));
@@ -2407,113 +2392,9 @@ final class ArenaDefense {
         final StringBuilder sb = html(t(p, "arena.defense.commandant"));
         sb.append(t(p, "arena.defense.yard.greet")).append("<br><br>");
         final String bp = bp(npc);
-        link(sb, bp, "repair outer", t(p, "arena.defense.yard.repair", t(p, "arena.defense.yard.outer"), money(ctx.config().getInt("DefenseGateRepair"))));
-        link(sb, bp, "repair inner", t(p, "arena.defense.yard.repair", t(p, "arena.defense.yard.inner"), money(ctx.config().getInt("DefenseGateRepair"))));
-        link(sb, bp, "rebuild outer", t(p, "arena.defense.yard.rebuild", t(p, "arena.defense.yard.outer"), money(ctx.config().getInt("DefenseGateRebuild"))));
-        link(sb, bp, "rebuild inner", t(p, "arena.defense.yard.rebuild", t(p, "arena.defense.yard.inner"), money(ctx.config().getInt("DefenseGateRebuild"))));
-        upgradeLink(sb, bp, p, r, true);
-        upgradeLink(sb, bp, p, r, false);
         link(sb, bp, "crystal", t(p, "arena.defense.yard.crystal", money(ctx.config().getInt("DefenseCrystalRepair"))));
-        link(sb, bp, "buff", t(p, "arena.defense.yard.buff", ctx.config().getInt("DefenseBuffSeconds"), money(ctx.config().getInt("DefenseBuffPrice"))));
         link(sb, bp, "hire", t(p, "arena.defense.yard.hire", livingGuards(r), ctx.config().getInt("DefenseGuardLimit")));
-        sb.append("<br>").append(t(p, "arena.defense.yard.level", r.outerLevel, r.innerLevel));
         send(npc, p, sb);
-    }
-
-    private void upgradeLink(StringBuilder sb, String bp, Player p, Run r, boolean outer) {
-        final int level = outer ? r.outerLevel : r.innerLevel;
-        final int next = DefenseCommand.nextLevel(level);
-        if (next < 0) {
-            return;
-        }
-        final int[] price = ints("DefenseGateUpgrade", DefenseCommand.MAX_LEVEL);
-        final int cost = next - 1 < price.length ? price[next - 1] : 0;
-        final String line = t(p, outer ? "arena.defense.yard.outer" : "arena.defense.yard.inner");
-        link(sb, bp, "upgrade " + (outer ? "outer" : "inner"), t(p, "arena.defense.yard.upgrade", line, next, money(cost)));
-    }
-
-    private void repairLine(Npc npc, Player p, Run r, boolean outer) {
-        final List<Door> hurt = new ArrayList<>();
-        boolean dead = false;
-        for (Door door : lineDoors(r, outer)) {
-            if (door.isDead()) {
-                dead = true;
-            } else if (door.getCurrentHp() < (door.getMaxHp() - 1)) {
-                hurt.add(door);
-            }
-        }
-        if (hurt.isEmpty()) {
-            p.sendMessage(t(p, dead ? "arena.defense.yard.down" : "arena.defense.yard.full"));
-            commandMain(npc, p, r);
-            return;
-        }
-        if (!charge(p, ctx.config().getInt("DefenseGateRepair"))) {
-            return;
-        }
-        for (Door door : hurt) {
-            door.setCurrentHp(door.getMaxHp());
-            door.broadcastStatusUpdate();
-        }
-        p.sendMessage(t(p, "arena.defense.yard.done"));
-        commandMain(npc, p, r);
-    }
-
-    private void rebuildLine(Npc npc, Player p, Run r, boolean outer) {
-        final List<Door> dead = new ArrayList<>();
-        for (Door door : lineDoors(r, outer)) {
-            if (door.isDead()) {
-                dead.add(door);
-            }
-        }
-        if (dead.isEmpty()) {
-            p.sendMessage(t(p, "arena.defense.yard.full"));
-            commandMain(npc, p, r);
-            return;
-        }
-        if (!charge(p, ctx.config().getInt("DefenseGateRebuild"))) {
-            return;
-        }
-        final int level = outer ? r.outerLevel : r.innerLevel;
-        for (Door door : dead) {
-            door.doRevive();
-            door.setIsAttackableDoor(false);
-            door.setTargetable(true);
-            door.setInvul(false);
-            applyGate(door, level);
-            door.openMe();
-            door.broadcastStatusUpdate();
-            gates.add(door.getObjectId());
-        }
-        p.sendMessage(t(p, "arena.defense.yard.done"));
-        commandMain(npc, p, r);
-    }
-
-    private void upgradeLine(Npc npc, Player p, Run r, boolean outer) {
-        final int level = outer ? r.outerLevel : r.innerLevel;
-        final int next = DefenseCommand.nextLevel(level);
-        if (next < 0) {
-            p.sendMessage(t(p, "arena.defense.yard.max"));
-            commandMain(npc, p, r);
-            return;
-        }
-        final int[] price = ints("DefenseGateUpgrade", DefenseCommand.MAX_LEVEL);
-        final int cost = next - 1 < price.length ? price[next - 1] : 0;
-        if (!charge(p, cost)) {
-            return;
-        }
-        if (outer) {
-            r.outerLevel = next;
-        } else {
-            r.innerLevel = next;
-        }
-        for (Door door : lineDoors(r, outer)) {
-            if (!door.isDead()) {
-                applyGate(door, next);
-                door.broadcastStatusUpdate();
-            }
-        }
-        p.sendMessage(t(p, "arena.defense.yard.done"));
-        commandMain(npc, p, r);
     }
 
     private void repairCrystal(Npc npc, Player p, Run r) {
@@ -2530,37 +2411,6 @@ final class ArenaDefense {
         crystal.broadcastStatusUpdate();
         p.sendMessage(t(p, "arena.defense.yard.done"));
         commandMain(npc, p, r);
-    }
-
-    private void buffDefenders(Npc npc, Player p, Run r) {
-        if (!charge(p, ctx.config().getInt("DefenseBuffPrice"))) {
-            return;
-        }
-        final int seconds = ArenaBuffs.seconds(ctx.config().getInt("DefenseBuffSeconds"));
-        final int[][] pack = { { 1204, 2 }, { 1040, 3 }, { 1036, 2 }, { 1068, 3 }, { 1045, 6 }, { 1086, 2 }, { 1062, 2 } };
-        for (Member m : r.members) {
-            final Player o = World.getPlayer(m.id);
-            if ((o != null) && o.isOnline() && !o.isDead() && (o.getInstanceId() == r.instanceId)) {
-                applyBuff(npc, o, pack, seconds);
-            }
-        }
-        for (Npc g : r.guards) {
-            if ((g != null) && !g.isDead() && g.isSpawned()) {
-                applyBuff(npc, g, pack, seconds);
-            }
-        }
-        p.sendMessage(t(p, "arena.defense.yard.done"));
-        commandMain(npc, p, r);
-    }
-
-    /** Loadouts / commandant pack via Mobius {@code applyEffects(..., abnormalTime)}. */
-    private static void applyBuff(Creature caster, Creature target, int[][] pack, int seconds) {
-        for (int[] b : pack) {
-            final Skill s = SkillData.getInstance().getSkill(b[0], b[1]);
-            if (s != null) {
-                s.applyEffects(caster, target, false, seconds);
-            }
-        }
     }
 
     private void hirePage(Npc npc, Player p, Run r) {
@@ -2594,13 +2444,45 @@ final class ArenaDefense {
             return;
         }
         final ArenaRules.Point at = ArenaRules.parsePoint(ctx.config().getString("DefenseShop"));
-        final int slot = r.guards.size();
-        final Npc hired = Quest.addSpawn(DefenseCommand.guardId(tier, role), at.x() + 40 + (slot * 30), at.y() + 40, at.z(), at.heading(), false, 0, false, r.instanceId);
-        if ((hired == null) || !hired.isAttackable()) {
+        final int slot = livingGuards(r);
+        final Npc hired = spawnGuard(r, DefenseCommand.guardId(tier, role), at.x() + 40 + (slot * 30), at.y() + 40, at.z(), at.heading(), tier, false);
+        if (hired == null) {
             p.addAdena(ItemProcessType.REWARD, cost, npc, false);
-            ctx.log().warn("defense guard did not spawn: " + DefenseCommand.guardId(tier, role));
             p.sendMessage(t(p, "arena.defense.fail"));
             return;
+        }
+        p.sendMessage(t(p, "arena.defense.yard.done"));
+        hirePage(npc, p, r);
+    }
+
+    /**
+     * Once per run, when the yard crystal falls: one Shieldbearer/Archer/Mage/Healer of tier I near the hall crystal.
+     * Free of the hire limit; {@link #orderGuards} still drives them.
+     */
+    private void spawnYardReinforcements(Run r) {
+        if ((r == null) || r.yardReinforced || (r.phase == Phase.END)) {
+            return;
+        }
+        r.yardReinforced = true;
+        final ArenaRules.Point hall = ArenaRules.parsePoint(ctx.config().getString("DefenseCrystal"));
+        final int tier = DefenseCommand.reinforcementTier();
+        int i = 0;
+        for (int role : DefenseCommand.reinforcementRoles()) {
+            final int ox = hall.x() + 60 + (i * 40);
+            final int oy = hall.y() + 60;
+            spawnGuard(r, DefenseCommand.guardId(tier, role), ox, oy, hall.z(), hall.heading(), tier, true);
+            i++;
+        }
+        ctx.log().info("defense: " + r.name + " yard down — spawned " + DefenseCommand.reinforcementRoles().length + " free tier-" + (tier + 1) + " guards at hall crystal");
+        say(r, "arena.defense.yard.reinforce");
+    }
+
+    /** Spawns one guard, applies tier mul, registers post + list. {@code free} = outside DefenseGuardLimit. */
+    private Npc spawnGuard(Run r, int npcId, int x, int y, int z, int heading, int tier, boolean free) {
+        final Npc hired = Quest.addSpawn(npcId, x, y, z, heading, false, 0, false, r.instanceId);
+        if ((hired == null) || !hired.isAttackable()) {
+            ctx.log().warn("defense guard did not spawn: " + npcId);
+            return null;
         }
         final int[] hpMul = ints("DefenseGuardHpMul", 3);
         final int[] atkMul = ints("DefenseGuardAtkMul", 3);
@@ -2619,8 +2501,10 @@ final class ArenaDefense {
         prepareMob(hired);
         guardPost.put(hired.getObjectId(), new Location(hired.getX(), hired.getY(), hired.getZ()));
         r.guards.add(hired);
-        p.sendMessage(t(p, "arena.defense.yard.done"));
-        hirePage(npc, p, r);
+        if (free) {
+            r.freeGuards.add(hired.getObjectId());
+        }
+        return hired;
     }
 
     private List<Door> lineDoors(Run r, boolean outer) {
@@ -2638,10 +2522,11 @@ final class ArenaDefense {
         return out;
     }
 
+    /** Living hired guards only (free yard reinforcements excluded from DefenseGuardLimit). */
     private static int livingGuards(Run r) {
         int n = 0;
         for (Npc g : r.guards) {
-            if ((g != null) && !g.isDead() && g.isSpawned()) {
+            if ((g != null) && !g.isDead() && g.isSpawned() && DefenseCommand.countsTowardLimit(r.freeGuards.contains(g.getObjectId()))) {
                 n++;
             }
         }
@@ -3165,10 +3050,10 @@ final class ArenaDefense {
         }
         sb.append("<tr>");
         sb.append("<td align=center><button value=\"Магазин / Экипировка\" action=\"bypass _bbsdefense npc merchant\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("<td align=center><button value=\"Профессия и Баф\" action=\"bypass _bbsdefense npc master\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
+        sb.append("<td align=center><button value=\"Профессия\" action=\"bypass _bbsdefense npc master\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
         sb.append("</tr><tr>");
         sb.append("<td align=center><button value=\"Кузнец (Заточка)\" action=\"bypass _bbsdefense npc smith\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("<td align=center><button value=\"Комендант (Гварды / Ворота)\" action=\"bypass _bbsdefense npc commandant\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
+        sb.append("<td align=center><button value=\"Комендант (Гварды / Кристалл)\" action=\"bypass _bbsdefense npc commandant\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
         sb.append("</tr><tr>");
         sb.append("<td align=center><button value=\"Закрыть ворота\" action=\"bypass _bbsdefense gates close\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
         sb.append("<td align=center><button value=\"Открыть ворота\" action=\"bypass _bbsdefense gates open\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
@@ -3290,12 +3175,14 @@ final class ArenaDefense {
         for (Npc n : r.guards) {
             if (n != null) {
                 guardPost.remove(n.getObjectId());
+                r.freeGuards.remove(n.getObjectId());
                 if (n.isSpawned()) {
                     n.deleteMe();
                 }
             }
         }
         r.guards.clear();
+        r.freeGuards.clear();
         if (r.crystal != null) {
             crystals.remove(r.crystal.getObjectId());
         }

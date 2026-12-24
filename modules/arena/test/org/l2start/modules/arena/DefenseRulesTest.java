@@ -90,12 +90,32 @@ class DefenseRulesTest {
         assertTrue(Files.readString(MOD.resolve("data/spawns/arena.xml"), StandardCharsets.UTF_8).contains("id=\"95109\""));
         for (String lang : List.of("ru", "en")) {
             final String text = Files.readString(MOD.resolve("i18n/messages_" + lang + ".properties"), StandardCharsets.UTF_8);
-            for (String k : List.of("arena.defense.title", "arena.defense.menu", "arena.defense.go", "arena.defense.goBots", "arena.defense.goSolo", "arena.defense.start", "arena.defense.back", "arena.defense.end", "arena.defense.busy", "arena.defense.notLobby", "arena.defense.wave", "arena.defense.crystal", "arena.defense.win", "arena.defense.dead", "arena.defense.subclass", "arena.defense.level", "arena.defense.noElixir", "arena.defense.shop.broke", "arena.defense.merchant", "arena.defense.commandant", "arena.defense.yard.limit", "arena.defense.noBots", "arena.defense.shop.greet", "arena.defense.yard.greet", "arena.defense.yard.down")) {
+            for (String k : List.of("arena.defense.title", "arena.defense.menu", "arena.defense.go", "arena.defense.goBots", "arena.defense.goSolo", "arena.defense.start", "arena.defense.back", "arena.defense.end", "arena.defense.busy", "arena.defense.notLobby", "arena.defense.wave", "arena.defense.crystal", "arena.defense.win", "arena.defense.dead", "arena.defense.subclass", "arena.defense.level", "arena.defense.noElixir", "arena.defense.shop.broke", "arena.defense.merchant", "arena.defense.commandant", "arena.defense.yard.limit", "arena.defense.noBots", "arena.defense.shop.greet", "arena.defense.yard.greet", "arena.defense.yard.down", "arena.defense.yard.reinforce", "arena.defense.yard.crystal", "arena.defense.yard.hire")) {
                 assertTrue(text.contains(k + "="), lang + " " + k);
             }
             assertTrue(text.contains("arena.defense.goBots="));
             assertTrue(text.contains("arena.defense.goSolo="));
         }
+        assertTrue(srcNoBuffMenu(), "Defense Master must not offer buff links");
+        assertTrue(srcCommandantOnlyCrystalAndHire(), "Commandant must only offer crystal and hire");
+    }
+
+    private static boolean srcNoBuffMenu() throws Exception {
+        final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDefense.java"), StandardCharsets.UTF_8);
+        return !src.contains("buff WARRIOR") && !src.contains("case \"buff\" -> buff(") && !src.contains("buffDefenders");
+    }
+
+    private static boolean srcCommandantOnlyCrystalAndHire() throws Exception {
+        final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDefense.java"), StandardCharsets.UTF_8);
+        final int main = src.indexOf("private void commandMain(");
+        final int end = src.indexOf("private void repairCrystal(", main);
+        if ((main < 0) || (end < 0)) {
+            return false;
+        }
+        final String body = src.substring(main, end);
+        return body.contains("\"crystal\"") && body.contains("\"hire\"")
+                && !body.contains("repair outer") && !body.contains("rebuild outer") && !body.contains("\"buff\"")
+                && !body.contains("upgrade ");
     }
 
     @Test
