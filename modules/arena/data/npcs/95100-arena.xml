@@ -98,7 +98,7 @@
 			<height normal="23.5" />
 		</collision>
 	</npc>
-	<!-- Defense blacksmith, spawned only inside a run. Scrolls use the stock enchant window. -->
+	<!-- Defense blacksmith template kept for ID reserve; not spawned (enchant scrolls are in the GM Shop). -->
 	<npc id="95107" displayId="30300" type="Folk" name="Blacksmith" usingServerSideName="true" title="Enchant" usingServerSideTitle="true">
 		<race>HUMAN</race>
 		<sex>MALE</sex>

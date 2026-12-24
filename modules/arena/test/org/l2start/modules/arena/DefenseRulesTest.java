@@ -98,6 +98,8 @@ class DefenseRulesTest {
         }
         assertTrue(srcNoBuffMenu(), "Defense Master must not offer buff links");
         assertTrue(srcCommandantOnlyCrystalAndHire(), "Commandant must only offer crystal and hire");
+        assertTrue(srcBbsOnlyStatsWaveLeave(), "Alt+B must only offer next wave and leave");
+        assertTrue(srcNoSmithSpawn(), "Blacksmith must not spawn in a Defense run");
     }
 
     private static boolean srcNoBuffMenu() throws Exception {
@@ -116,6 +118,32 @@ class DefenseRulesTest {
         return body.contains("\"crystal\"") && body.contains("\"hire\"")
                 && !body.contains("repair outer") && !body.contains("rebuild outer") && !body.contains("\"buff\"")
                 && !body.contains("upgrade ");
+    }
+
+    private static boolean srcBbsOnlyStatsWaveLeave() throws Exception {
+        final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDefense.java"), StandardCharsets.UTF_8);
+        final int main = src.indexOf("private void showBbs(");
+        final int end = src.indexOf("private String gateStatus(", main);
+        if ((main < 0) || (end < 0)) {
+            return false;
+        }
+        final String body = src.substring(main, end);
+        return body.contains("Следующая волна") && body.contains("Выйти")
+                && body.contains("СТАТИСТИКА ЗАБЕГА")
+                && !body.contains("npc merchant") && !body.contains("npc smith")
+                && !body.contains("Магазин") && !body.contains("gates close");
+    }
+
+    private static boolean srcNoSmithSpawn() throws Exception {
+        final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDefense.java"), StandardCharsets.UTF_8);
+        final int spawn = src.indexOf("private void spawnShops(");
+        final int end = src.indexOf("synchronized void shop(", spawn);
+        if ((spawn < 0) || (end < 0)) {
+            return false;
+        }
+        final String body = src.substring(spawn, end);
+        return body.contains("MERCHANT_NPC_ID") && body.contains("MASTER_NPC_ID")
+                && body.contains("COMMANDANT") && !body.contains("SMITH_NPC_ID");
     }
 
     @Test

@@ -28,7 +28,7 @@ import org.l2start.platform.api.ModuleContext;
  * RequestBuyItem purchase, allowed without a merchant by the platform hook P15-BUYLIST (ctx.allowBuyList, API 1.17) for the
  * lists this shop opened for the player. The GM-only "Create Item" row of the main page is left out.
  * Bypass: arenashop | arenashop html <gmstore/page.htm> | arenashop buy <listId>.
- * Defense: the same pages and lists under the bypass "defenseshop", opened by the run merchant and Alt+B, only inside a run.
+ * Defense: the same pages and lists under the bypass "defenseshop", opened by the run merchant NPC only inside a run (not Alt+B).
  * There the lists are paid copies (same list id): every product at its Interlude reference price (ItemTemplate price) times
  * DefenseGmShopRate percent, paid with run adena; items without a reference price are not sold. The purchase is checked
  * against the paid copy (BuyListFilter.list, API 1.20), so a free list opened in the lobby cannot be used in a run, and the
@@ -282,7 +282,7 @@ final class ArenaShop {
         open(p, a, "arenashop", false);
     }
 
-    /** defenseshop ...: the paid GM shop of the Defense (run merchant, Alt+B), inside the player's run only. */
+    /** defenseshop ...: the paid GM shop of the Defense (run merchant NPC), inside the player's run only. */
     void handleDefense(Player p, String command) {
         if (!inDefense(p)) {
             p.sendMessage("Платный GM-магазин доступен только внутри сессии Обороны или Доминиона.");

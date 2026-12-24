@@ -66,14 +66,15 @@ import org.l2start.platform.api.ModuleContext;
  * waves from outside the gates. Mobs break the outer line, then the inner line, then the crystal. Early mobs turn on a
  * player who stands close; from DefenseRunnerFrom a share ignores players. A dead player stands up at the crystal
  * after DefenseReviveSeconds. Crystal at 0 HP is a loss. Clearing the last wave is a win. Stage 4: during a pause,
- * a merchant, a class master and a blacksmith stand by the crystal. What they sell is marked as a run item.
+ * a merchant and a class master stand by the crystal. What they sell is marked as a run item.
  */
 final class ArenaDefense {
     static final int CRYSTAL_NPC_ID = 95104;
     static final int MERCHANT_NPC_ID = 95105;
     static final int MASTER_NPC_ID = 95106;
+    /** Reserved NPC id (blacksmith); not spawned — enchant scrolls are sold in the GM Shop. */
     static final int SMITH_NPC_ID = 95107;
-    /** The standard Mobius GM shop, paid with run adena inside a run (the merchant and Alt+B open it). */
+    /** The standard Mobius GM shop, paid with run adena inside a run (merchant NPC only; not Alt+B). */
     ArenaShop gmShop;
 
     enum Phase {
@@ -1925,7 +1926,7 @@ final class ArenaDefense {
     private void spawnShops(Run r) {
         final ArenaRules.Point at = ArenaRules.parsePoint(ctx.config().getString("DefenseShop"));
         final int step = ctx.config().getInt("DefenseShopStep");
-        final int[] ids = { MERCHANT_NPC_ID, MASTER_NPC_ID, SMITH_NPC_ID, DefenseCommand.COMMANDANT };
+        final int[] ids = { MERCHANT_NPC_ID, MASTER_NPC_ID, DefenseCommand.COMMANDANT };
         for (int i = 0; i < ids.length; i++) {
             final Npc n = Quest.addSpawn(ids[i], at.x() + (i * step), at.y(), at.z(), at.heading(), false, 0, false, r.instanceId);
             if (n == null) {
@@ -1937,7 +1938,7 @@ final class ArenaDefense {
         }
     }
 
-    /** Merchant, master and blacksmith. Open for the whole run, including a wave. */
+    /** Merchant (GM Shop) and class master. Open for the whole run, including a wave. */
     synchronized void shop(Npc npc, Player p, String command) {
         final Run r = runs.get(p.getObjectId());
         if ((r == null) || (p.getInstanceId() != r.instanceId) || (npc == null)) {
@@ -1951,7 +1952,6 @@ final class ArenaDefense {
         final String what = a.length > 1 ? a[1] : "main";
         try {
             switch (what) {
-                case "buy" -> buy(npc, p, Integer.parseInt(a[2]), Integer.parseInt(a[3]));
                 case "class" -> {
                     if (a.length >= 3) {
                         changeRunClass(npc, p, Integer.parseInt(a[2]));
@@ -1967,31 +1967,11 @@ final class ArenaDefense {
     }
 
     private void page(Npc npc, Player p, String[] a) {
-        final String what = a.length > 1 ? a[1] : "main";
-        final int id = npc.getId();
-        if ("main".equals(what)) {
-            if (id == MASTER_NPC_ID) {
-                classPage(npc, p);
-            } else if (id == SMITH_NPC_ID) {
-                smithMain(npc, p);
-            } else {
-                merchantMain(npc, p);
-            }
-            return;
-        }
-        if ((id == SMITH_NPC_ID) && !"scroll".equals(what) && !"blessed".equals(what)) {
-            smithMain(npc, p);
-            return;
-        }
-        if ((id == MASTER_NPC_ID) && !"class".equals(what)) {
+        if (npc.getId() == MASTER_NPC_ID) {
             classPage(npc, p);
             return;
         }
-        switch (what) {
-            case "scroll" -> offerPage(npc, p, t(p, "arena.defense.shop.scroll"), DefenseShop.scrolls(false), "main");
-            case "blessed" -> offerPage(npc, p, t(p, "arena.defense.shop.blessed"), DefenseShop.scrolls(true), "main");
-            default -> merchantMain(npc, p);
-        }
+        merchantMain(npc, p);
     }
 
     /** The merchant is the standard Mobius GM shop, paid with run adena (ArenaShop.handleDefense). */
@@ -2025,15 +2005,6 @@ final class ArenaDefense {
         lockedItems.add(it.getObjectId());
     }
 
-    private void smithMain(Npc npc, Player p) {
-        final StringBuilder sb = html(t(p, "arena.defense.smith"));
-        sb.append(t(p, "arena.defense.shop.break")).append("<br><br>");
-        final String bp = bp(npc);
-        link(sb, bp, "scroll", t(p, "arena.defense.shop.scroll"));
-        link(sb, bp, "blessed", t(p, "arena.defense.shop.blessed"));
-        send(npc, p, sb);
-    }
-
     private void classPage(Npc npc, Player p) {
         final StringBuilder sb = html(t(p, "arena.defense.master"));
         sb.append(t(p, "arena.defense.shop.now", DefenseShop.className(p.getPlayerClass().getId()), p.getLevel())).append("<br><br>");
@@ -2048,61 +2019,6 @@ final class ArenaDefense {
             }
         }
         send(npc, p, sb);
-    }
-
-    private void offerPage(Npc npc, Player p, String title, List<DefenseShop.Offer> offers, String back) {
-        final StringBuilder sb = html(title);
-        final DefenseShop.Prices prices = prices();
-        final int shotPack = ctx.config().getInt("DefenseShotPack");
-        final int potionPack = ctx.config().getInt("DefensePotionPack");
-        final String bp = bp(npc);
-        for (DefenseShop.Offer o : offers) {
-            final long one = DefenseShop.price(o.itemId(), prices);
-            if (one <= 0) {
-                continue;
-            }
-            final String name = itemName(o.itemId());
-            for (int count : DefenseShop.counts(o, shotPack, potionPack)) {
-                sb.append("<a action=\"").append(bp).append("buy ").append(o.itemId()).append(' ').append(count).append("\">");
-                sb.append(name);
-                if (count > 1) {
-                    sb.append(" x").append(count);
-                }
-                sb.append("</a> - ").append(money(one * count)).append("<br>");
-            }
-        }
-        sb.append("<br>");
-        link(sb, bp, back, t(p, "arena.defense.shop.back"));
-        send(npc, p, sb);
-    }
-
-    private void buy(Npc npc, Player p, int itemId, int count) {
-        final Member m = member(p);
-        final DefenseShop.Offer o = DefenseShop.offer(itemId);
-        if ((m == null) || (m.saved == null) || (o == null) || !sells(npc.getId(), o)) {
-            return;
-        }
-        boolean allowed = false;
-        for (int c : DefenseShop.counts(o, ctx.config().getInt("DefenseShotPack"), ctx.config().getInt("DefensePotionPack"))) {
-            if (c == count) {
-                allowed = true;
-            }
-        }
-        final long unit = DefenseShop.price(itemId, prices());
-        final long cost = unit * count;
-        if (!allowed || (count < 1) || (unit <= 0) || (cost > p.getAdena()) || (cost > Integer.MAX_VALUE)) {
-            p.sendMessage(t(p, "arena.defense.shop.broke"));
-            return;
-        }
-        p.reduceAdena(ItemProcessType.FEE, (int) cost, npc, false);
-        give(p, m.saved, itemId, count, false);
-        if (DefenseShop.soulOrSpirit(o) && !p.getAutoSoulShot().contains(itemId)) {
-            p.addAutoSoulShot(itemId);
-            p.sendPacket(new ExAutoSoulShot(itemId, 1));
-            p.rechargeShots(true, true);
-        }
-        p.sendItemList(false);
-        p.sendMessage(t(p, "arena.defense.shop.bought", itemName(itemId)));
     }
 
     private void changeRunClass(Npc npc, Player p, int classId) {
@@ -2129,13 +2045,6 @@ final class ArenaDefense {
         classPage(npc, p);
     }
 
-    private static boolean sells(int npcId, DefenseShop.Offer o) {
-        if (npcId == SMITH_NPC_ID) {
-            return o.kind() == DefenseShop.Kind.SCROLL;
-        }
-        return false;
-    }
-
     private Member member(Player p) {
         final Run r = runs.get(p.getObjectId());
         if (r == null) {
@@ -2147,10 +2056,6 @@ final class ArenaDefense {
             }
         }
         return null;
-    }
-
-    private DefenseShop.Prices prices() {
-        return new DefenseShop.Prices(ints("DefensePriceArmor", 5), ints("DefensePriceWeapon", 5), ints("DefensePriceJewel", 5), ints("DefensePriceShot", 5), ints("DefensePricePotion", 7), ints("DefensePriceScroll", 5), ints("DefensePriceScrollArmor", 5), ctx.config().getInt("DefensePriceBlessed"));
     }
 
     private int[] ints(String key, int n) {
@@ -2897,6 +2802,7 @@ final class ArenaDefense {
 
     // ==================== Alt+B Community Board (Оборона) ====================
 
+    /** NPC HTML bypasses (master / merchant / commandant) from inside the run — not Alt+B. */
     synchronized void remote(Player p, int npcId, String subCommand) {
         if ((p == null) || !p.isOnline()) {
             return;
@@ -2916,6 +2822,18 @@ final class ArenaDefense {
         }
     }
 
+    private static Npc findShop(Run r, int npcId) {
+        if (npcId <= 0) {
+            return null;
+        }
+        for (Npc n : r.shops) {
+            if ((n != null) && (n.getId() == npcId)) {
+                return n;
+            }
+        }
+        return null;
+    }
+
     synchronized void bbs(Player p, String command) {
         if ((p == null) || !p.isOnline()) {
             return;
@@ -2932,56 +2850,11 @@ final class ArenaDefense {
             return;
         }
         switch (act) {
-            case "stats" -> showStats(p, r);
             case "startwave" -> {
                 if (((r.phase == Phase.WAIT) || (r.phase == Phase.BREAK)) && !r.botsComing) {
                     final long now = System.currentTimeMillis();
                     r.phaseEnds = now;
                     spawnWave(r, now);
-                }
-                showBbs(p, r);
-            }
-            case "gates" -> {
-                final boolean close = (a.length > 2) && "close".equalsIgnoreCase(a[2]);
-                int changed = 0;
-                for (Door d : lineDoors(r, true)) {
-                    if ((d != null) && !d.isDead()) {
-                        if (close && d.isOpen()) {
-                            d.closeMe();
-                            changed++;
-                        } else if (!close && !d.isOpen()) {
-                            d.openMe();
-                            changed++;
-                        }
-                    }
-                }
-                for (Door d : lineDoors(r, false)) {
-                    if ((d != null) && !d.isDead()) {
-                        if (close && d.isOpen()) {
-                            d.closeMe();
-                            changed++;
-                        } else if (!close && !d.isOpen()) {
-                            d.openMe();
-                            changed++;
-                        }
-                    }
-                }
-                if (changed > 0) {
-                    p.sendMessage(close ? "Ворота крепости закрыты." : "Ворота крепости открыты.");
-                }
-                showBbs(p, r);
-            }
-            case "npc" -> {
-                final String which = a.length > 2 ? a[2] : "";
-                final int npcId = switch (which) {
-                    case "merchant" -> MERCHANT_NPC_ID;
-                    case "master" -> MASTER_NPC_ID;
-                    case "smith" -> SMITH_NPC_ID;
-                    case "commandant" -> DefenseCommand.COMMANDANT;
-                    default -> 0;
-                };
-                if (npcId > 0) {
-                    remote(p, npcId, "defense main");
                 }
                 showBbs(p, r);
             }
@@ -2993,78 +2866,27 @@ final class ArenaDefense {
         }
     }
 
-    private static Npc findShop(Run r, int npcId) {
-        if (npcId <= 0) {
-            return null;
-        }
-        for (Npc n : r.shops) {
-            if ((n != null) && (n.getId() == npcId)) {
-                return n;
-            }
-        }
-        return null;
-    }
-
+    /** Alt+B during a run: statistics, next wave, leave. Shop/NPC shortcuts are not on this panel. */
     private void showBbs(Player p, Run r) {
-        final int maxWaves = ctx.config().getInt("DefenseWaves");
-        final long now = System.currentTimeMillis();
-        final String phaseText;
         final boolean canStartNow = ((r.phase == Phase.WAIT) || (r.phase == Phase.BREAK)) && !r.botsComing;
-        if (r.phase == Phase.FIGHT) {
-            final int left = r.mobs.size() + r.coming.size();
-            phaseText = "<font color=\"FF6666\">Бой</font> <font color=\"CCCCCC\">(осталось мобов: </font><font color=\"LEVEL\">" + left + "</font><font color=\"CCCCCC\">)</font>";
-        } else if (r.botsComing) {
-            phaseText = "<font color=\"CCCCCC\">Сбор отряда...</font>";
-        } else {
-            final int sec = Math.max(0, (int) Math.ceil((r.phaseEnds - now) / 1000.0));
-            final String label = (r.phase == Phase.WAIT) ? "Подготовка" : "Перерыв";
-            phaseText = "<font color=\"99CCFF\">" + label + "</font> <font color=\"CCCCCC\">(волна " + (r.wave + 1) + " через </font><font color=\"LEVEL\">" + sec + " сек.</font><font color=\"CCCCCC\">)</font>";
-        }
-        final String outerHp = gateStatus(r, true);
-        final String innerHp = gateStatus(r, false);
-        final String yardHp = npcHp(r.yard);
-        final String hallHp = npcHp(r.crystal);
-        final int guardLimit = ctx.config().getInt("DefenseGuardLimit");
-        final String clsName = DefenseShop.className(p.getPlayerClass().getId());
-
-        final StringBuilder sb = new StringBuilder(2560);
+        final StringBuilder sb = new StringBuilder(4096);
         sb.append("<html><body><br><center>");
-        sb.append("<table width=610 border=0 cellspacing=0 cellpadding=6 bgcolor=\"000000\">");
-        sb.append("<tr><td align=center><font color=\"LEVEL\">ОБОРОНА КРЕПОСТИ - ПАНЕЛЬ УПРАВЛЕНИЯ</font></td></tr>");
-        sb.append("</table>");
+        sb.append("<table width=610 border=0 cellspacing=0 cellpadding=6 bgcolor=\"000000\"><tr><td align=center><font color=\"LEVEL\">ОБОРОНА КРЕПОСТИ - СТАТИСТИКА ЗАБЕГА</font></td></tr></table>");
         sb.append("<img src=\"L2UI.SquareGray\" width=610 height=1><br>");
-
-        sb.append("<table width=610 border=0 cellspacing=2 cellpadding=5 bgcolor=\"000000\">");
-        sb.append("<tr><td width=175><font color=\"B09979\">Волна:</font></td><td width=435><font color=\"LEVEL\">").append(r.wave).append(" / ").append(maxWaves).append("</font> <font color=\"999999\">-</font> ").append(phaseText).append("</td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Внешние ворота:</font></td><td>").append(outerHp).append("</td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Внутренние ворота:</font></td><td>").append(innerHp).append("</td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Кристалл двора:</font></td><td>").append(yardHp).append("</td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Главный кристалл:</font></td><td>").append(hallHp).append("</td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Ваш персонаж:</font></td><td><font color=\"FFFFFF\">Ур. </font><font color=\"LEVEL\">").append(p.getLevel()).append("</font> <font color=\"CCCCCC\">(").append(clsName).append(")</font> <font color=\"999999\">|</font> <font color=\"FFFFFF\">Адена: </font><font color=\"LEVEL\">").append(money(p.getAdena())).append("</font> <font color=\"999999\">|</font> <font color=\"FFFFFF\">Гварды: </font><font color=\"LEVEL\">").append(livingGuards(r)).append("/").append(guardLimit).append("</font></td></tr>");
-        sb.append("</table>");
-        sb.append("<img src=\"L2UI.SquareGray\" width=610 height=1><br>");
-
-        sb.append("<table width=610 border=0 cellspacing=6 cellpadding=2 bgcolor=\"000000\">");
+        sb.append("<table width=610 border=0 cellspacing=2 cellpadding=4 bgcolor=\"000000\">");
+        sb.append("<tr><td width=175><font color=\"B09979\">Волна:</font></td><td><font color=\"LEVEL\">").append(r.wave).append(" / ").append(ctx.config().getInt("DefenseWaves")).append("</font></td></tr>");
+        sb.append("<tr><td><font color=\"B09979\">Время в забеге:</font></td><td><font color=\"FFFFFF\">").append(duration(System.currentTimeMillis() - r.startedAt)).append("</font></td></tr>");
+        sb.append("<tr><td><font color=\"B09979\">Всего убито мобов:</font></td><td><font color=\"FFFFFF\">").append(r.kills).append("</font></td></tr>");
+        sb.append("<tr><td><font color=\"B09979\">Ворота:</font></td><td>").append(gateStatus(r, true)).append(" <font color=\"999999\">|</font> ").append(gateStatus(r, false)).append("</td></tr>");
+        sb.append("<tr><td><font color=\"B09979\">Кристаллы:</font></td><td>").append(npcHp(r.yard)).append(" <font color=\"999999\">|</font> ").append(npcHp(r.crystal)).append("</td></tr>");
+        sb.append("</table><img src=\"L2UI.SquareGray\" width=610 height=1><br>");
+        scoreTable(sb, ranked(r), 610);
+        sb.append("<br><table width=610 border=0 cellspacing=6 cellpadding=2 bgcolor=\"000000\">");
         if (canStartNow) {
-            sb.append("<tr><td align=center colspan=2><button value=\"Запустить волну сейчас\" action=\"bypass _bbsdefense startwave\" width=240 height=25 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td></tr>");
+            sb.append("<tr><td align=center><button value=\"Следующая волна\" action=\"bypass _bbsdefense startwave\" width=240 height=25 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td></tr>");
         }
-        sb.append("<tr>");
-        sb.append("<td align=center><button value=\"Магазин / Экипировка\" action=\"bypass _bbsdefense npc merchant\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("<td align=center><button value=\"Профессия\" action=\"bypass _bbsdefense npc master\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("</tr><tr>");
-        sb.append("<td align=center><button value=\"Кузнец (Заточка)\" action=\"bypass _bbsdefense npc smith\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("<td align=center><button value=\"Комендант (Гварды / Кристалл)\" action=\"bypass _bbsdefense npc commandant\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("</tr><tr>");
-        sb.append("<td align=center><button value=\"Закрыть ворота\" action=\"bypass _bbsdefense gates close\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("<td align=center><button value=\"Открыть ворота\" action=\"bypass _bbsdefense gates open\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("</tr><tr>");
-        sb.append("<td align=center><button value=\"Статистика\" action=\"bypass _bbsdefense stats\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("<td align=center><button value=\"Рекорды\" action=\"bypass _bbsdefense top\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("</tr><tr>");
-        sb.append("<td align=center><button value=\"Обновить\" action=\"bypass _bbsdefense main\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("<td align=center><button value=\"Покинуть Оборону\" action=\"bypass _bbsdefense leave\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("</tr></table>");
-        sb.append("</center></body></html>");
+        sb.append("<tr><td align=center><button value=\"Выйти\" action=\"bypass _bbsdefense leave\" width=240 height=25 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td></tr>");
+        sb.append("</table></center></body></html>");
         CommunityBoardHandler.separateAndSend(sb.toString(), p);
     }
 
@@ -3325,27 +3147,6 @@ final class ArenaDefense {
             sb.append("<td><font color=\"").append(c).append("\">").append(money(s.adena.get())).append("</font></td></tr>");
         }
         sb.append("</table>");
-    }
-
-    private void showStats(Player p, Run r) {
-        final StringBuilder sb = new StringBuilder(4096);
-        sb.append("<html><body><br><center>");
-        sb.append("<table width=610 border=0 cellspacing=0 cellpadding=6 bgcolor=\"000000\"><tr><td align=center><font color=\"LEVEL\">ОБОРОНА КРЕПОСТИ - СТАТИСТИКА ЗАБЕГА</font></td></tr></table>");
-        sb.append("<img src=\"L2UI.SquareGray\" width=610 height=1><br>");
-        sb.append("<table width=610 border=0 cellspacing=2 cellpadding=4 bgcolor=\"000000\">");
-        sb.append("<tr><td width=175><font color=\"B09979\">Волна:</font></td><td><font color=\"LEVEL\">").append(r.wave).append(" / ").append(ctx.config().getInt("DefenseWaves")).append("</font></td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Время в забеге:</font></td><td><font color=\"FFFFFF\">").append(duration(System.currentTimeMillis() - r.startedAt)).append("</font></td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Всего убито мобов:</font></td><td><font color=\"FFFFFF\">").append(r.kills).append("</font></td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Ворота:</font></td><td>").append(gateStatus(r, true)).append(" <font color=\"999999\">|</font> ").append(gateStatus(r, false)).append("</td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Кристаллы:</font></td><td>").append(npcHp(r.yard)).append(" <font color=\"999999\">|</font> ").append(npcHp(r.crystal)).append("</td></tr>");
-        sb.append("</table><img src=\"L2UI.SquareGray\" width=610 height=1><br>");
-        scoreTable(sb, ranked(r), 610);
-        sb.append("<br><table width=610 border=0 cellspacing=4 cellpadding=2 bgcolor=\"000000\"><tr>");
-        sb.append("<td align=center><button value=\"Обновить\" action=\"bypass _bbsdefense stats\" width=180 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("<td align=center><button value=\"Рекорды\" action=\"bypass _bbsdefense top\" width=180 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("<td align=center><button value=\"Назад\" action=\"bypass _bbsdefense main\" width=180 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("</tr></table></center></body></html>");
-        CommunityBoardHandler.separateAndSend(sb.toString(), p);
     }
 
     private record TopRow(String name, int runs, int wins, int best, long kills, long damage, long deaths) {
