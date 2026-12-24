@@ -14,7 +14,7 @@
 | тестовые модули (`platform/test/fixtures`, только smoke) | 95000–95009 | 95000–95009 | 95010–95019 | — | — |
 | `return-skill` | — | — | — | — | — (переопределяет стоковый 2099) |
 | `stock-npcs` | — (спавнит стоковые 50008 и 50010, своих id нет) | — | — | — | — |
-| `arena` | 95100–95199 (95100 Arena Manager, 95101 Herald Dominus (dominion), 95104 Crystal, 95105–95108 defense shops, 95109 Torvald, 95110–95121 guards, 95122 Ancient (dominion), 95123–95126 lane creeps) | 95100–95199 | 95100–95199 | — | — |
+| `arena` | 95100–95199 (95100 Arena Manager, 95101 Herald Dominus (dominion), 95104 Crystal, 95105–95108 defense shops, 95109 Torvald, 95110–95121 guards, 95122 Ancient (dominion), 95123–95126 lane creeps, 95127 Dominion buffer) | 95100–95199 | 95100–95199 | — | — |
 | свободно для модулей | 95200–99999 (блоками по 100) | 95200–99999 | 95200–99999 | позже | позже |
 
 Новый модуль: возьми следующий свободный блок по 100 id и допиши строку в эту таблицу в том же PR.
