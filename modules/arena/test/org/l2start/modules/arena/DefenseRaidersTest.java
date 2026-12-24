@@ -40,6 +40,16 @@ class DefenseRaidersTest {
     }
 
     @Test
+    void midWaveUsesEnteredCountNotLiving() {
+        // Full party scales wave 3 toward the cap (40): mid at 20 entered.
+        // Living mobs can stay far below that when the party kills faster than the spawn delay;
+        // shouldSpawn must key off cumulative entries, not the living list size.
+        assertEquals(20, DefenseRaiders.midCount(40));
+        assertFalse(DefenseRaiders.shouldSpawn(3, 19, 40, false));
+        assertTrue(DefenseRaiders.shouldSpawn(3, 20, 40, false));
+    }
+
+    @Test
     void levelClampedToDefenseBand() {
         assertEquals(20, DefenseRaiders.level(10));
         assertEquals(38, DefenseRaiders.level(38));

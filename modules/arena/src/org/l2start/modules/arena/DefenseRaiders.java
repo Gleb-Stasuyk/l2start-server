@@ -14,7 +14,10 @@ final class DefenseRaiders {
     private DefenseRaiders() {
     }
 
-    /** Mid-wave: at least half of the planned mobs have already entered the field. */
+    /**
+     * Mid-wave threshold: at least half of the planned mobs have already entered the field
+     * (spawned count, including those already dead — not the current living mob list).
+     */
     static int midCount(int planned) {
         if (planned <= 0) {
             return 1;
@@ -23,7 +26,8 @@ final class DefenseRaiders {
     }
 
     /**
-     * True once on wave {@link #WAVE} when enough mobs have spawned and the pack was not started yet.
+     * True once on wave {@link #WAVE} when enough mobs have entered ({@code spawned} = cumulative
+     * entries this wave, not {@code living}) and the pack was not started yet.
      */
     static boolean shouldSpawn(int wave, int spawned, int planned, boolean already) {
         return !already && (wave == WAVE) && (planned > 0) && (spawned >= midCount(planned));

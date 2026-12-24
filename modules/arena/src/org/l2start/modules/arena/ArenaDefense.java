@@ -111,6 +111,11 @@ final class ArenaDefense {
         int wave;
         /** Planned mob count of the current wave (roster size); used for mid-wave raider spawn. */
         int wavePlanned;
+        /**
+         * How many mobs of the current wave have entered the field (dead or alive).
+         * Mid-wave raiders key off this, not {@link #mobs}.size() (living only).
+         */
+        int waveSpawned;
         long phaseEnds;
         int lastCountdown = -1;
         boolean outerTold;
@@ -929,13 +934,14 @@ final class ArenaDefense {
         r.mobs.add(mob);
         r.mobIds.add(id);
         tracked.add(id);
+        r.waveSpawned++;
         mob.getAI().setIntentionMoveTo(offsetAnchor(1, spread, mob.getZ(), r.instanceId));
         maybeSpawnRaiders(r);
     }
 
     /** Mid wave 3: hostile bot pack (2 archers, tank, dwarf) that hunts defenders, not allied party seats. */
     private void maybeSpawnRaiders(Run r) {
-        if (!DefenseRaiders.shouldSpawn(r.wave, r.mobs.size(), r.wavePlanned, r.raidersSpawned || r.raidersComing)) {
+        if (!DefenseRaiders.shouldSpawn(r.wave, r.waveSpawned, r.wavePlanned, r.raidersSpawned || r.raidersComing)) {
             return;
         }
         final BotSupply supply = matches.bots;
@@ -1148,6 +1154,7 @@ final class ArenaDefense {
         r.wave++;
         r.runners.clear();
         r.wavePlanned = 0;
+        r.waveSpawned = 0;
         r.raidersSpawned = false;
         r.raidersComing = false;
         releaseRaiders(r);
@@ -1591,6 +1598,8 @@ final class ArenaDefense {
         if (p.hasSummon()) {
             p.getSummon().unSummon(p);
         }
+        // Start the run without leftover lobby / previous-match buffs (BD/SWS/PP rebuff on hold).
+        p.stopAllEffects();
         final int[] hennas = new int[3];
         for (int slot = 1; slot <= 3; slot++) {
             final Henna h = p.getHenna(slot);
