@@ -16,6 +16,12 @@ import org.l2start.bots.testkit.FakeWorld;
  * (no wave fight), without requiring a separate party-hunt assignment.
  */
 class WaveHuntCareTest {
+    /**
+     * Hold spot away from the fake town centre so {@link FakeWorld#runUntil} does not flip peaceZone
+     * back on (Defense / Waves holds are not peace zones).
+     */
+    private static final Pos HOLD = new Pos(BasicBrainTest.TOWN.x() + 8_000, BasicBrainTest.TOWN.y(), 0);
+
     @Test
     void bladedancerDancesOnHold() {
         final FakeWorld w = holdWorld(107);
@@ -23,8 +29,11 @@ class WaveHuntCareTest {
         final BrainHarness h = harness(w, 61);
         w.setParty(mate(beside(w, 100), 2)); // melee mate
         w.setMp(w.maxMp());
-        h.run(8_000);
-        assertTrue(w.partyCasts.stream().anyMatch(c -> c.startsWith("271>")), "BD dance on hold: " + w.partyCasts + " " + h.notes());
+        h.run(BasicBrain.WAVE_BUFF_WARN_MS - 200);
+        assertEquals(1, w.chat.stream().filter(c -> c.equals("party:Сейчас буду бафать")).count(), "BD announces once: " + w.chat);
+        assertTrue(w.partyCasts.isEmpty(), "no cast during the warning delay: " + w.partyCasts);
+        h.run(6_000);
+        assertTrue(w.partyCasts.stream().anyMatch(c -> c.startsWith("271>")), "BD dance after delay: " + w.partyCasts + " " + h.notes());
         assertEquals(1, w.chat.stream().filter(c -> c.equals("party:Сейчас буду бафать")).count(), "BD announces once: " + w.chat);
     }
 
@@ -35,8 +44,11 @@ class WaveHuntCareTest {
         final BrainHarness h = harness(w, 62);
         w.setParty(mate(beside(w, 100), 2));
         w.setMp(w.maxMp());
-        h.run(8_000);
-        assertTrue(w.partyCasts.stream().anyMatch(c -> c.startsWith("269>")), "SWS song on hold: " + w.partyCasts + " " + h.notes());
+        h.run(BasicBrain.WAVE_BUFF_WARN_MS - 200);
+        assertEquals(1, w.chat.stream().filter(c -> c.equals("party:Сейчас буду бафать")).count(), "SWS announces once: " + w.chat);
+        assertTrue(w.partyCasts.isEmpty(), "no cast during the warning delay: " + w.partyCasts);
+        h.run(6_000);
+        assertTrue(w.partyCasts.stream().anyMatch(c -> c.startsWith("269>")), "SWS song after delay: " + w.partyCasts + " " + h.notes());
         assertEquals(1, w.chat.stream().filter(c -> c.equals("party:Сейчас буду бафать")).count(), "SWS announces once: " + w.chat);
     }
 
@@ -54,6 +66,7 @@ class WaveHuntCareTest {
 
     private static FakeWorld holdWorld(int classId) {
         final FakeWorld w = new FakeWorld(classId, BasicBrainTest.TOWN, false);
+        w.teleport(HOLD);
         w.classId = classId;
         w.arenaPve = true;
         w.arenaGo = false; // hold between waves

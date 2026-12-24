@@ -100,6 +100,8 @@ class DefenseRulesTest {
         assertTrue(srcCommandantOnlyCrystalAndHire(), "Commandant must only offer crystal and hire");
         assertTrue(srcBbsOnlyStatsWaveLeave(), "Alt+B must only offer next wave and leave");
         assertTrue(srcNoSmithSpawn(), "Blacksmith must not spawn in a Defense run");
+        assertTrue(srcRaidersUseWaveSpawnedNotLiving(), "wave-3 raiders must key off cumulative entries, not living mobs");
+        assertTrue(srcAdoptClearsBuffs(), "Defense adopt must clear leftover buffs at match start");
     }
 
     private static boolean srcNoBuffMenu() throws Exception {
@@ -144,6 +146,29 @@ class DefenseRulesTest {
         final String body = src.substring(spawn, end);
         return body.contains("MERCHANT_NPC_ID") && body.contains("MASTER_NPC_ID")
                 && body.contains("COMMANDANT") && !body.contains("SMITH_NPC_ID");
+    }
+
+    /** Mid-wave raiders must use waveSpawned (entered), not r.mobs.size() (living). */
+    private static boolean srcRaidersUseWaveSpawnedNotLiving() throws Exception {
+        final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDefense.java"), StandardCharsets.UTF_8);
+        final int maybe = src.indexOf("private void maybeSpawnRaiders(");
+        final int end = src.indexOf("private int partyMaxLevel(", maybe);
+        if ((maybe < 0) || (end < 0)) {
+            return false;
+        }
+        final String body = src.substring(maybe, end);
+        return body.contains("r.waveSpawned") && !body.contains("r.mobs.size()");
+    }
+
+    /** adopt() clears effects so the run does not keep lobby buffs. */
+    private static boolean srcAdoptClearsBuffs() throws Exception {
+        final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDefense.java"), StandardCharsets.UTF_8);
+        final int adopt = src.indexOf("private void adopt(Member m, Player p)");
+        final int end = src.indexOf("private void stashToDb(", adopt);
+        if ((adopt < 0) || (end < 0)) {
+            return false;
+        }
+        return src.substring(adopt, end).contains("stopAllEffects()");
     }
 
     @Test
