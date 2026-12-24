@@ -78,9 +78,11 @@ class DefenseRulesTest {
         assertTrue(json.contains("\"default\": \"4,8,12,16,19\""));
         assertTrue(json.contains("\"DefenseCrystalNpc\": { \"type\": \"int\", \"default\": 95104,"));
         assertTrue(json.contains("22170001,22170002,22170003,22170004"));
-        // Wave 4 +1 level (39-42); mini/boss spaced for 20 waves; final boss Ketra Prophet 80.
-        assertTrue(json.contains("\"default\": \"20778,20582,20583,20601,20602,20565\""));
-        assertTrue(json.contains("\"default\": \"20587\"") && json.contains("Timak Orc Shaman"));
+        // Waves 1-5 raised +1..2; wave 4 mini Timak Orc Overlord 45; final boss Ketra Prophet 80.
+        assertTrue(json.contains("\"DefenseCrystalHp\": { \"type\": \"int\", \"default\": 10000,"));
+        assertTrue(json.contains("\"default\": \"20500,20164,20438,20499,20068,20519\""));
+        assertTrue(json.contains("\"default\": \"20584,20601,20794,20557,20602,20566\""));
+        assertTrue(json.contains("\"default\": \"20588\"") && json.contains("Timak Orc Overlord"));
         assertTrue(json.contains("\"default\": \"21528\"") && json.contains("Anger of Splendor"));
         assertTrue(json.contains("\"default\": \"21347\"") && json.contains("Ketra Prophet"));
         final String npcs = Files.readString(MOD.resolve("data/npcs/95100-arena.xml"), StandardCharsets.UTF_8);
