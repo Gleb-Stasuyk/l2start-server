@@ -230,13 +230,14 @@ NPC, мультиселлы, байлисты 95100–95199 (`docs/ID_RANGES.md`
 пути `xsi:noNamespaceSchemaLocation` всех модулей находят xsd в развёрнутом сервере). Хук: `platform/src/test/.../hooks/SpawnHooksTest`
 (в т.ч. allowlist стоковых путей).
 
-## Доминион (0.20.3)
+## Доминион (0.21.0)
 
 План: `docs/DOMINION_PLAN.md`. Blue vs Red у Колизея Адена (геодата **24_19**): очередь на сторону в лобби (Herald Dominus /
 Arena Manager / `.dominion`), пустые места до `DominionTeamSize` (5–9) заполняют боты — support core Cardinal→BD→SWS→PP,
-без саммонеров. Изолированная сессия как в Обороне (уровень 20, D-кит, `dominion_stash`). Три алтаря A/B/C (B ×2),
-фланги N/S с тирами мобов, Mini-RB по таймеру. Alt+B (`_bbsdominion`): счёт, точки, таймеры, приказы ботам, GM Shop.
-Победа: `DominionScoreToWin` или таймер `DominionMatchSeconds`. Юнит: `DominionRulesTest`, `DominionCaptureTest`, `DominionBotsTest`.
+без саммонеров. Изолированная сессия как в Обороне (уровень 20, D-кит, `dominion_stash`). Dota-like лейн: волны крипов
+с баз, стычка в центре, пуш к Ancient противника; фланги N/S и Mini-RB сохранены. Точки A/B/C убраны.
+Alt+B (`_bbsdominion`): HP Ancient, таймер, приказы PUSH/DEFEND/FARM/FOLLOW, GM Shop.
+Победа: разрушить Ancient врага; по таймеру — больший % HP своего Ancient. Юнит: `DominionRulesTest`, `DominionLaneTest`, `DominionBotsTest`.
 
 ## Оборона, ход и подъём (0.19.1)
 

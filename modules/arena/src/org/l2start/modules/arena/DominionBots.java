@@ -6,7 +6,8 @@ import java.util.Random;
 import java.util.Set;
 
 /**
- * Dominion bot roster and objective selection (pure). Support core first, then non-summoner DPS.
+ * Dominion bot roster and lane objectives (pure). Support core first, then non-summoner DPS.
+ * Orders steer the lane like Dota: push mid, defend the ancient, farm flanks, or follow.
  */
 final class DominionBots {
     /** Cardinal (Bishop), Spectral Dancer (BD), Sword Muse (SWS), Hierophant (PP) — fill order. */
@@ -15,18 +16,16 @@ final class DominionBots {
     static final Set<Integer> SUMMONERS = Set.of(96, 104, 111);
 
     enum Order {
-        CENTER,
-        HOLD_AB,
-        PUSH_C,
+        PUSH,
+        DEFEND,
         FARM,
         FOLLOW,
         AUTO
     }
 
     enum Objective {
-        POINT_A,
-        POINT_B,
-        POINT_C,
+        PUSH_LANE,
+        DEFEND_BASE,
         FARM_NORTH,
         FARM_SOUTH,
         MINI_RB,
@@ -92,37 +91,17 @@ final class DominionBots {
     }
 
     /**
-     * Enemy-team auto objective: contest Mini-RB when up; if behind on score farm; else contest the highest-value
-     * point not owned (B first, then the point nearer the enemy base when tied).
+     * Enemy-team auto objective: contest Mini-RB when up; if own ancient is much lower HP farm flanks to catch up
+     * on levels/adena; otherwise push the central lane.
      */
-    static Objective enemyAuto(int ownScore, int theirScore, boolean miniRbUp, DominionCapture.Owner a, DominionCapture.Owner b,
-            DominionCapture.Owner c, DominionRules.Side side) {
+    static Objective enemyAuto(int ownAncientHpPct, int theirAncientHpPct, boolean miniRbUp, DominionRules.Side side) {
         if (miniRbUp) {
             return Objective.MINI_RB;
         }
-        if (ownScore + 50 < theirScore) {
+        if (ownAncientHpPct + 25 < theirAncientHpPct) {
             return ThreadLocalRandomGate.farm(side);
         }
-        final DominionCapture.Owner mine = side == DominionRules.Side.BLUE ? DominionCapture.Owner.BLUE : DominionCapture.Owner.RED;
-        if (b != mine) {
-            return Objective.POINT_B;
-        }
-        if (side == DominionRules.Side.BLUE) {
-            if (c != mine) {
-                return Objective.POINT_C;
-            }
-            if (a != mine) {
-                return Objective.POINT_A;
-            }
-        } else {
-            if (a != mine) {
-                return Objective.POINT_A;
-            }
-            if (c != mine) {
-                return Objective.POINT_C;
-            }
-        }
-        return ThreadLocalRandomGate.farm(side);
+        return Objective.PUSH_LANE;
     }
 
     /** Player order → objective for allied bots. */
@@ -131,12 +110,11 @@ final class DominionBots {
             return Objective.MINI_RB;
         }
         return switch (order) {
-            case CENTER -> Objective.POINT_B;
-            case HOLD_AB -> side == DominionRules.Side.BLUE ? Objective.POINT_A : Objective.POINT_C;
-            case PUSH_C -> side == DominionRules.Side.BLUE ? Objective.POINT_C : Objective.POINT_A;
+            case PUSH -> Objective.PUSH_LANE;
+            case DEFEND -> Objective.DEFEND_BASE;
             case FARM -> ThreadLocalRandomGate.farm(side);
             case FOLLOW -> Objective.FOLLOW;
-            case AUTO -> Objective.POINT_B;
+            case AUTO -> Objective.PUSH_LANE;
         };
     }
 

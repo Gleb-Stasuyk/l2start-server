@@ -303,23 +303,73 @@
 			<height normal="24" />
 		</collision>
 	</npc>
-	<!-- Dominion control-point altar (spawned in match instance; title set at runtime). -->
-	<npc id="95122" displayId="32027" type="Folk" name="Control Altar" usingServerSideName="true" title="Neutral" usingServerSideTitle="true">
+	<!-- Dominion ancient (spawned twice per match; title/team set at runtime). Oren holy-artifact mesh. -->
+	<npc id="95122" displayId="35189" type="Monster" name="Ancient" usingServerSideName="true" title="Dominion" usingServerSideTitle="true">
 		<race>ETC</race>
 		<sex>ETC</sex>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
-			<vitals hp="2444.46819" hpRegen="7.5" mp="1345.8" mpRegen="2.7" />
+			<vitals hp="2444.46819" hpRegen="0" mp="1345.8" mpRegen="2.7" />
 			<attack physical="1" magical="1" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
-			<defence physical="295.91597" magical="216.53847" />
+			<defence physical="400" magical="300" />
 			<speed>
 				<walk ground="50" />
 				<run ground="1" />
 			</speed>
 		</stats>
-		<status attackable="false" canMove="false" />
+		<status attackable="true" canMove="false" />
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
 		<collision>
-			<radius normal="20" />
-			<height normal="40" />
+			<radius normal="25" />
+			<height normal="98" />
 		</collision>
+	</npc>
+	<!-- Dominion lane creeps: Ol Mahum (Blue) vs Timak Orc (Red); Team color set at runtime. -->
+	<npc id="95123" level="40" displayId="20436" type="Monster" name="Blue Soldier" usingServerSideName="true" title="Lane" usingServerSideTitle="true">
+		<race>HUMANOID</race><sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="8000" hpRegen="10" mp="500" mpRegen="3" />
+			<attack physical="280" magical="40" random="30" critical="4" accuracy="5" attackSpeed="280" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="220" magical="160" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+		<collision><radius normal="12" /><height normal="25" /></collision>
+	</npc>
+	<npc id="95124" level="40" displayId="20164" type="Monster" name="Blue Archer" usingServerSideName="true" title="Lane" usingServerSideTitle="true">
+		<race>HUMANOID</race><sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="5500" hpRegen="8" mp="500" mpRegen="3" />
+			<attack physical="320" magical="40" random="10" critical="8" accuracy="5" attackSpeed="280" type="BOW" range="700" distance="10" width="0" />
+			<defence physical="180" magical="140" />
+			<speed><walk ground="50" /><run ground="145" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+		<collision><radius normal="12" /><height normal="25" /></collision>
+	</npc>
+	<npc id="95125" level="40" displayId="20583" type="Monster" name="Red Soldier" usingServerSideName="true" title="Lane" usingServerSideTitle="true">
+		<race>HUMANOID</race><sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="8000" hpRegen="10" mp="500" mpRegen="3" />
+			<attack physical="280" magical="40" random="30" critical="4" accuracy="5" attackSpeed="280" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="220" magical="160" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+		<collision><radius normal="12" /><height normal="28" /></collision>
+	</npc>
+	<npc id="95126" level="40" displayId="20584" type="Monster" name="Red Archer" usingServerSideName="true" title="Lane" usingServerSideTitle="true">
+		<race>HUMANOID</race><sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="5500" hpRegen="8" mp="500" mpRegen="3" />
+			<attack physical="320" magical="40" random="10" critical="8" accuracy="5" attackSpeed="280" type="BOW" range="700" distance="10" width="0" />
+			<defence physical="180" magical="140" />
+			<speed><walk ground="50" /><run ground="145" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+		<collision><radius normal="12" /><height normal="28" /></collision>
 	</npc>
 </list>
