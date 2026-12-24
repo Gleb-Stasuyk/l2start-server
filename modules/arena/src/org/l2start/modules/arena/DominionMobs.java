@@ -103,6 +103,16 @@ final class DominionMobs {
     }
 
     /**
+     * Full last-hit adena pool for a lane creep (before last-hit / split). {@code 15 × level}:
+     * L20 = 300, L40 = 600, L80 = 1200. Below a hero kill ({@code DominionKillAdena} 5000) and
+     * well under a D-grade GM-shop piece at {@code DominionGmShopRate} 5% (~9k for Mithril
+     * Breastplate). {@code DominionAdenaRate} still applies only to flank stock drops.
+     */
+    static long laneCreepAdena(int level) {
+        return 15L * clampLevel(level);
+    }
+
+    /**
      * Absolute HP for a lane creep after level scale (melee or ranged base × {@link #statMul}).
      */
     static int scaledHp(boolean ranged, int level) {
@@ -135,7 +145,8 @@ final class DominionMobs {
 
     /**
      * Who gets EXP when a lane creep dies: always the opposing side's living heroes (players and
-     * bots). Own side never. Adena keeps a separate last-hit rule in {@link ArenaDominion}.
+     * bots). Own side never. Adena uses {@link #laneCreepAdena(int)} with last-hit / split in
+     * {@link ArenaDominion}.
      */
     static boolean expToOpposingTeam() {
         return true;

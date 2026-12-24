@@ -59,6 +59,16 @@ class DominionMobsTest {
     }
 
     @Test
+    void laneCreepAdenaScalesWithLevel() {
+        assertEquals(300L, DominionMobs.laneCreepAdena(20));
+        assertEquals(600L, DominionMobs.laneCreepAdena(40));
+        assertEquals(1200L, DominionMobs.laneCreepAdena(80));
+        assertTrue(DominionMobs.laneCreepAdena(40) > DominionMobs.laneCreepAdena(20));
+        assertEquals(300L, DefenseProgress.reward(DominionMobs.laneCreepAdena(20), 1, 1));
+        assertEquals(150L, DefenseProgress.reward(DominionMobs.laneCreepAdena(20), 1, 2));
+    }
+
+    @Test
     void creepVsCreepHpAtkRatioIsShortFight() {
         // ~76 * patk / pdef hits to kill; want well under the old ~80-hit trades.
         final double hits = (76.0 * DominionMobs.MELEE_BASE_PATK) / DominionMobs.MELEE_BASE_PDEF;
@@ -78,6 +88,7 @@ class DominionMobsTest {
         assertTrue(src.contains("BUFFER_NPC_ID = 95127"));
         assertTrue(src.contains("DominionMobs.heroLevel"));
         assertTrue(src.contains("laneCreepExp"));
+        assertTrue(src.contains("laneCreepAdena"));
         assertTrue(src.contains("livingOnSide(m, side, true)"), "EXP to opposing living heroes incl. bots");
     }
 

@@ -1173,8 +1173,13 @@ final class ArenaDominion {
             }
         }
         if (!miniRb && !adenaRecipients.isEmpty()) {
-            // Lane creeps have no adena drop in XML — templateAdena stays 0 (unchanged).
-            final long adena = DefenseProgress.reward(templateAdena(npc), adenaRate, adenaRecipients.size());
+            final long adena;
+            if (lane) {
+                // Last-hit hero gets the full pool; otherwise split living humans. Rate 1 = no extra mul.
+                adena = DefenseProgress.reward(DominionMobs.laneCreepAdena(npc.getLevel()), 1, adenaRecipients.size());
+            } else {
+                adena = DefenseProgress.reward(templateAdena(npc), adenaRate, adenaRecipients.size());
+            }
             if (adena > 0) {
                 for (Player p : adenaRecipients) {
                     p.addAdena(ItemProcessType.REWARD, (int) Math.min(Integer.MAX_VALUE, adena), npc, true);

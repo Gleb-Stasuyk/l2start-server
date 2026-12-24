@@ -238,7 +238,8 @@ Arena Manager / `.dominion`), пустые места до `DominionTeamSize` (5
 с баз, стычка в центре, пуш к Ancient противника; фланги N/S и Mini-RB сохранены. Точки A/B/C убраны.
 Уровень новых крипов = среднее живых героев матча (clamp 20–80), статы × `(1+0.07×(lv−20))`; база шаблонов L20
 (HP 1400/1000, не 8k) — creep-vs-creep короткий. EXP чужого крипа — всей живой вражеской стороне (игроки+боты);
-адена — last-hit / split как раньше. На каждой базе: торговец 95105 и бафер 95127 (Priest, бесплатные Loadouts, 1 ч).
+адена `15 × уровень` крипа (L20=300, L40=600, L80=1200): last-hit герою целиком, иначе split живым людям.
+На каждой базе: торговец 95105 и бафер 95127 (Priest, бесплатные Loadouts, 1 ч).
 Alt+B (`_bbsdominion`): HP Ancient, таймер, приказы PUSH/DEFEND/FARM/FOLLOW, GM Shop.
 Победа: разрушить Ancient врага; по таймеру — больший % HP своего Ancient.
 Юнит: `DominionRulesTest`, `DominionLaneTest`, `DominionBotsTest`, `DominionMobsTest`.
