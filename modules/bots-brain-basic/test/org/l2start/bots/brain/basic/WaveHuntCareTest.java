@@ -1,5 +1,7 @@
 package org.l2start.bots.brain.basic;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -23,6 +25,7 @@ class WaveHuntCareTest {
         w.setMp(w.maxMp());
         h.run(8_000);
         assertTrue(w.partyCasts.stream().anyMatch(c -> c.startsWith("271>")), "BD dance on hold: " + w.partyCasts + " " + h.notes());
+        assertEquals(1, w.chat.stream().filter(c -> c.equals("party:Сейчас буду бафать")).count(), "BD announces once: " + w.chat);
     }
 
     @Test
@@ -34,6 +37,7 @@ class WaveHuntCareTest {
         w.setMp(w.maxMp());
         h.run(8_000);
         assertTrue(w.partyCasts.stream().anyMatch(c -> c.startsWith("269>")), "SWS song on hold: " + w.partyCasts + " " + h.notes());
+        assertEquals(1, w.chat.stream().filter(c -> c.equals("party:Сейчас буду бафать")).count(), "SWS announces once: " + w.chat);
     }
 
     @Test
@@ -45,6 +49,7 @@ class WaveHuntCareTest {
         w.setMp(w.maxMp());
         h.run(8_000);
         assertTrue(w.partyCasts.stream().anyMatch(c -> c.startsWith("1068>")), "PP buff on hold: " + w.partyCasts + " " + h.notes());
+        assertFalse(w.chat.stream().anyMatch(c -> c.equals("party:Сейчас буду бафать")), "PP does not announce: " + w.chat);
     }
 
     private static FakeWorld holdWorld(int classId) {

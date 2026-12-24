@@ -78,9 +78,11 @@ class DefenseRulesTest {
         assertTrue(json.contains("\"default\": \"4,8,12,16,19\""));
         assertTrue(json.contains("\"DefenseCrystalNpc\": { \"type\": \"int\", \"default\": 95104,"));
         assertTrue(json.contains("22170001,22170002,22170003,22170004"));
-        // Wave 4 +1 level (39-42); mini/boss spaced for 20 waves; final boss Ketra Prophet 80.
-        assertTrue(json.contains("\"default\": \"20778,20582,20583,20601,20602,20565\""));
-        assertTrue(json.contains("\"default\": \"20587\"") && json.contains("Timak Orc Shaman"));
+        // Waves 1-5 raised +1..2; wave 4 mini Timak Orc Overlord 45; final boss Ketra Prophet 80.
+        assertTrue(json.contains("\"DefenseCrystalHp\": { \"type\": \"int\", \"default\": 10000,"));
+        assertTrue(json.contains("\"default\": \"20500,20164,20438,20499,20068,20519\""));
+        assertTrue(json.contains("\"default\": \"20584,20601,20794,20557,20602,20566\""));
+        assertTrue(json.contains("\"default\": \"20588\"") && json.contains("Timak Orc Overlord"));
         assertTrue(json.contains("\"default\": \"21528\"") && json.contains("Anger of Splendor"));
         assertTrue(json.contains("\"default\": \"21347\"") && json.contains("Ketra Prophet"));
         final String npcs = Files.readString(MOD.resolve("data/npcs/95100-arena.xml"), StandardCharsets.UTF_8);
@@ -88,12 +90,60 @@ class DefenseRulesTest {
         assertTrue(Files.readString(MOD.resolve("data/spawns/arena.xml"), StandardCharsets.UTF_8).contains("id=\"95109\""));
         for (String lang : List.of("ru", "en")) {
             final String text = Files.readString(MOD.resolve("i18n/messages_" + lang + ".properties"), StandardCharsets.UTF_8);
-            for (String k : List.of("arena.defense.title", "arena.defense.menu", "arena.defense.go", "arena.defense.goBots", "arena.defense.goSolo", "arena.defense.start", "arena.defense.back", "arena.defense.end", "arena.defense.busy", "arena.defense.notLobby", "arena.defense.wave", "arena.defense.crystal", "arena.defense.win", "arena.defense.dead", "arena.defense.subclass", "arena.defense.level", "arena.defense.noElixir", "arena.defense.shop.broke", "arena.defense.merchant", "arena.defense.commandant", "arena.defense.yard.limit", "arena.defense.noBots", "arena.defense.shop.greet", "arena.defense.yard.greet", "arena.defense.yard.down")) {
+            for (String k : List.of("arena.defense.title", "arena.defense.menu", "arena.defense.go", "arena.defense.goBots", "arena.defense.goSolo", "arena.defense.start", "arena.defense.back", "arena.defense.end", "arena.defense.busy", "arena.defense.notLobby", "arena.defense.wave", "arena.defense.raiders", "arena.defense.crystal", "arena.defense.win", "arena.defense.dead", "arena.defense.subclass", "arena.defense.level", "arena.defense.noElixir", "arena.defense.shop.broke", "arena.defense.merchant", "arena.defense.commandant", "arena.defense.yard.limit", "arena.defense.noBots", "arena.defense.shop.greet", "arena.defense.yard.greet", "arena.defense.yard.down", "arena.defense.yard.reinforce", "arena.defense.yard.crystal", "arena.defense.yard.hire")) {
                 assertTrue(text.contains(k + "="), lang + " " + k);
             }
             assertTrue(text.contains("arena.defense.goBots="));
             assertTrue(text.contains("arena.defense.goSolo="));
         }
+        assertTrue(srcNoBuffMenu(), "Defense Master must not offer buff links");
+        assertTrue(srcCommandantOnlyCrystalAndHire(), "Commandant must only offer crystal and hire");
+        assertTrue(srcBbsOnlyStatsWaveLeave(), "Alt+B must only offer next wave and leave");
+        assertTrue(srcNoSmithSpawn(), "Blacksmith must not spawn in a Defense run");
+    }
+
+    private static boolean srcNoBuffMenu() throws Exception {
+        final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDefense.java"), StandardCharsets.UTF_8);
+        return !src.contains("buff WARRIOR") && !src.contains("case \"buff\" -> buff(") && !src.contains("buffDefenders");
+    }
+
+    private static boolean srcCommandantOnlyCrystalAndHire() throws Exception {
+        final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDefense.java"), StandardCharsets.UTF_8);
+        final int main = src.indexOf("private void commandMain(");
+        final int end = src.indexOf("private void repairCrystal(", main);
+        if ((main < 0) || (end < 0)) {
+            return false;
+        }
+        final String body = src.substring(main, end);
+        return body.contains("\"crystal\"") && body.contains("\"hire\"")
+                && !body.contains("repair outer") && !body.contains("rebuild outer") && !body.contains("\"buff\"")
+                && !body.contains("upgrade ");
+    }
+
+    private static boolean srcBbsOnlyStatsWaveLeave() throws Exception {
+        final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDefense.java"), StandardCharsets.UTF_8);
+        final int main = src.indexOf("private void showBbs(");
+        final int end = src.indexOf("private String gateStatus(", main);
+        if ((main < 0) || (end < 0)) {
+            return false;
+        }
+        final String body = src.substring(main, end);
+        return body.contains("Следующая волна") && body.contains("Выйти")
+                && body.contains("СТАТИСТИКА ЗАБЕГА")
+                && !body.contains("npc merchant") && !body.contains("npc smith")
+                && !body.contains("Магазин") && !body.contains("gates close");
+    }
+
+    private static boolean srcNoSmithSpawn() throws Exception {
+        final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDefense.java"), StandardCharsets.UTF_8);
+        final int spawn = src.indexOf("private void spawnShops(");
+        final int end = src.indexOf("synchronized void shop(", spawn);
+        if ((spawn < 0) || (end < 0)) {
+            return false;
+        }
+        final String body = src.substring(spawn, end);
+        return body.contains("MERCHANT_NPC_ID") && body.contains("MASTER_NPC_ID")
+                && body.contains("COMMANDANT") && !body.contains("SMITH_NPC_ID");
     }
 
     @Test

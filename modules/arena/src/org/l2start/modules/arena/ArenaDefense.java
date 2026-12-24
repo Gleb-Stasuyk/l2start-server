@@ -66,14 +66,15 @@ import org.l2start.platform.api.ModuleContext;
  * waves from outside the gates. Mobs break the outer line, then the inner line, then the crystal. Early mobs turn on a
  * player who stands close; from DefenseRunnerFrom a share ignores players. A dead player stands up at the crystal
  * after DefenseReviveSeconds. Crystal at 0 HP is a loss. Clearing the last wave is a win. Stage 4: during a pause,
- * a merchant, a class master and a blacksmith stand by the crystal. What they sell is marked as a run item.
+ * a merchant and a class master stand by the crystal. What they sell is marked as a run item.
  */
 final class ArenaDefense {
     static final int CRYSTAL_NPC_ID = 95104;
     static final int MERCHANT_NPC_ID = 95105;
     static final int MASTER_NPC_ID = 95106;
+    /** Reserved NPC id (blacksmith); not spawned — enchant scrolls are sold in the GM Shop. */
     static final int SMITH_NPC_ID = 95107;
-    /** The standard Mobius GM shop, paid with run adena inside a run (the merchant and Alt+B open it). */
+    /** The standard Mobius GM shop, paid with run adena inside a run (merchant NPC only; not Alt+B). */
     ArenaShop gmShop;
 
     enum Phase {
@@ -95,20 +96,32 @@ final class ArenaDefense {
         final java.util.Set<Integer> runners = new java.util.HashSet<>();
         final List<Npc> shops = new ArrayList<>();
         final List<Npc> guards = new ArrayList<>();
+        /** Object ids of free reinforcements (yard crystal fall); excluded from DefenseGuardLimit. */
+        final java.util.Set<Integer> freeGuards = ConcurrentHashMap.newKeySet();
         final Map<Integer, Long> healAt = new java.util.HashMap<>();
         int outerLevel;
         int innerLevel;
         Npc crystal;
         Npc yard;
+        /** Yard crystal already dropped reinforcements this run. */
+        boolean yardReinforced;
         final List<Pending> coming = new ArrayList<>();
         ScheduledFuture<?> spawnTask;
         Phase phase = Phase.WAIT;
         int wave;
+        /** Planned mob count of the current wave (roster size); used for mid-wave raider spawn. */
+        int wavePlanned;
         long phaseEnds;
         int lastCountdown = -1;
         boolean outerTold;
         boolean innerTold;
         boolean botsComing;
+        /**
+         * Hostile wave-3 bot pack (not party members). Gear/AI tracked here; never in {@link #members}.
+         */
+        final List<Member> raiders = new ArrayList<>();
+        boolean raidersSpawned;
+        boolean raidersComing;
         final long startedAt = System.currentTimeMillis();
         int kills;
         final Map<Integer, Score> scores = new ConcurrentHashMap<>();
@@ -193,6 +206,8 @@ final class ArenaDefense {
     ArenaWaves waves;
     ArenaFfa ffa;
     private final Map<Integer, Run> runs = new ConcurrentHashMap<>();
+    /** Object id of a wave-3 raider bot → its run (raiders are not in {@link #runs}). */
+    private final Map<Integer, Run> raiderOf = new ConcurrentHashMap<>();
     private final java.util.Set<Run> all = ConcurrentHashMap.newKeySet();
     /** Instance door object ids mobs are allowed to damage. World doors are not in here. */
     private final java.util.Set<Integer> gates = ConcurrentHashMap.newKeySet();
@@ -461,7 +476,7 @@ final class ArenaDefense {
         return false;
     }
 
-    /** Players and summons do not chip the crystal. Mobs do. */
+    /** Players and summons do not chip the crystal. Mobs do. Wave-3 raiders may hit hired guards. */
     boolean protectCrystal(Creature target, Creature attacker) {
         if ((target == null) || (attacker == null) || !attacker.isPlayable()) {
             return false;
@@ -469,7 +484,28 @@ final class ArenaDefense {
         if (crystals.contains(target.getObjectId())) {
             return true;
         }
-        return target.isNpc() && DefenseCommand.guard(target.asNpc().getId());
+        if (target.isNpc() && DefenseCommand.guard(target.asNpc().getId())) {
+            final Player atk = attacker.asPlayer();
+            return (atk == null) || !raiderOf.containsKey(atk.getObjectId());
+        }
+        return false;
+    }
+
+    /**
+     * P7-ATTACKABLE: wave-3 raider bots and defenders of the same run may hit each other
+     * (Defense instance is not a stock PvP arena zone).
+     */
+    boolean allowRaiderAttack(Player target, Creature attacker) {
+        final Player atk = (attacker == null) ? null : attacker.asPlayer();
+        if ((target == null) || (atk == null) || (target == atk)) {
+            return false;
+        }
+        final Run asRaider = raiderOf.get(atk.getObjectId());
+        if ((asRaider != null) && (runs.get(target.getObjectId()) == asRaider)) {
+            return true;
+        }
+        final Run targetRaider = raiderOf.get(target.getObjectId());
+        return (targetRaider != null) && (runs.get(atk.getObjectId()) == targetRaider);
     }
 
     private void enter(Run r, Player p, int slot, boolean revive) {
@@ -609,6 +645,7 @@ final class ArenaDefense {
             for (Run r : new ArrayList<>(all)) {
                 if ((r.yard != null) && (r.yard.getObjectId() == target.getObjectId())) {
                     say(r, "arena.defense.yard.down");
+                    spawnYardReinforcements(r);
                 } else if ((r.crystal != null) && (r.crystal.getObjectId() == target.getObjectId())) {
                     end(r, "crystal");
                 }
@@ -750,7 +787,8 @@ final class ArenaDefense {
             say(r, "arena.defense.gate");
         }
         r.mobs.removeIf(n -> (n == null) || n.isDead() || !n.isSpawned());
-        if (r.mobs.isEmpty() && r.coming.isEmpty()) {
+        pruneRaiders(r);
+        if (r.mobs.isEmpty() && r.coming.isEmpty() && !raidersAlive(r) && !r.raidersComing) {
             if (r.wave >= ctx.config().getInt("DefenseWaves")) {
                 end(r, "win");
                 return;
@@ -892,6 +930,186 @@ final class ArenaDefense {
         r.mobIds.add(id);
         tracked.add(id);
         mob.getAI().setIntentionMoveTo(offsetAnchor(1, spread, mob.getZ(), r.instanceId));
+        maybeSpawnRaiders(r);
+    }
+
+    /** Mid wave 3: hostile bot pack (2 archers, tank, dwarf) that hunts defenders, not allied party seats. */
+    private void maybeSpawnRaiders(Run r) {
+        if (!DefenseRaiders.shouldSpawn(r.wave, r.mobs.size(), r.wavePlanned, r.raidersSpawned || r.raidersComing)) {
+            return;
+        }
+        final BotSupply supply = matches.bots;
+        if ((supply == null) || !ctx.config().getBoolean("BotsEnabled")) {
+            r.raidersSpawned = true;
+            ctx.log().info("defense: wave 3 raiders skipped (no bots)");
+            return;
+        }
+        final int room = ctx.config().getInt("BotMaxInWorld") - supply.inWorld();
+        if (room < DefenseRaiders.CLASSES.size()) {
+            r.raidersSpawned = true;
+            ctx.log().warn("defense: wave 3 raiders skipped (BotMaxInWorld)");
+            return;
+        }
+        r.raidersComing = true;
+        r.raidersSpawned = true;
+        final int level = DefenseRaiders.level(partyMaxLevel(r));
+        final ArenaRules.Point court = ArenaRules.parsePoint(ctx.config().getString("DefenseCourt"));
+        final int ox = court.x() + 180;
+        final int oy = court.y() - 120;
+        supply.spawn(DefenseRaiders.CLASSES, ox, oy, court.z(), Math.max(level, 76), bot -> {
+        }, list -> {
+            synchronized (this) {
+                r.raidersComing = false;
+                if (!all.contains(r) || (r.phase == Phase.END) || (r.wave != DefenseRaiders.WAVE)) {
+                    for (Player b : list) {
+                        supply.despawn(b);
+                    }
+                    return;
+                }
+                int slot = 200;
+                for (Player b : list) {
+                    final Member m = new Member(b, slot++, true);
+                    m.goal = b.getPlayerClass().getId();
+                    prepareRaider(m, b, level);
+                    raiderOf.put(b.getObjectId(), r);
+                    r.raiders.add(m);
+                    b.teleToLocation(ox + ((slot - 201) * 40), oy, court.z(), court.heading(), r.instanceId);
+                    if (b.isTeleporting()) {
+                        b.onTeleported();
+                    }
+                }
+                markRaiders(r);
+                ctx.log().info("defense: wave 3 raiders " + r.raiders.size() + " at lv " + level + " vs " + r.name
+                    + " classes " + DefenseRaiders.CLASSES);
+                say(r, "arena.defense.raiders");
+                screen(r, "Вражеский отряд!", ExShowScreenMessage.MIDDLE_CENTER, 3000);
+            }
+        });
+    }
+
+    private int partyMaxLevel(Run r) {
+        int max = ctx.config().getInt("DefenseStartLevel");
+        for (Member m : r.members) {
+            final Player p = World.getPlayer(m.id);
+            if ((p != null) && p.isOnline() && (p.getInstanceId() == r.instanceId)) {
+                max = Math.max(max, p.getLevel());
+            }
+        }
+        return max;
+    }
+
+    /** Drop raiders to the party level and kit them like Defense bots; keep 3rd class. */
+    private void prepareRaider(Member m, Player p, int level) {
+        if (p.hasSummon()) {
+            p.getSummon().unSummon(p);
+        }
+        for (int slot = Inventory.PAPERDOLL_TOTALSLOTS - 1; slot >= 0; slot--) {
+            if (p.getInventory().getPaperdollItem(slot) != null) {
+                p.getInventory().unEquipItemInSlot(slot);
+            }
+        }
+        for (Item it : new ArrayList<>(p.getInventory().getItems())) {
+            if ((it != null) && it.isEquipable()) {
+                p.destroyItem(ItemProcessType.DESTROY, it, null, false);
+            }
+        }
+        final int safe = DefenseRaiders.level(level);
+        p.getStat().setLevel((byte) safe);
+        p.getStat().setExp(ExperienceData.getInstance().getExpForLevel(safe));
+        p.getStat().setSp(0);
+        final DefenseProgress.Snap snap = new DefenseProgress.Snap(safe, p.getPlayerClass().getId(), p.getBaseClass(), p.getExp(), p.getSp(), 0, 0);
+        m.saved = new Saved(snap, new int[] { 0, 0, 0 });
+        m.botGrade = -1;
+        p.removeStatsOwner(BOT_WEIGHT_OWNER);
+        p.addStatFunc(new FuncMul(Stat.WEIGHT_LIMIT, 0x50, BOT_WEIGHT_OWNER, 10.0, null));
+        p.refreshOverloaded();
+        upgradeBotGear(m, p);
+        maintainBotConsumables(m, p);
+        p.setCurrentHpMp(p.getMaxHp(), p.getMaxMp());
+        p.setCurrentCp(p.getMaxCp());
+        ArenaLoadout.restore(p);
+        p.refreshExpertisePenalty();
+        p.refreshOverloaded();
+        p.sendSkillList();
+        p.broadcastUserInfo();
+    }
+
+    private static boolean raidersAlive(Run r) {
+        for (Member m : r.raiders) {
+            final Player p = World.getPlayer(m.id);
+            if ((p != null) && p.isOnline() && !p.isDead() && (p.getInstanceId() == r.instanceId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Drop offline/dead raiders out of the pack (despawn) so wave clear can proceed. */
+    private void pruneRaiders(Run r) {
+        final BotSupply supply = matches.bots;
+        for (Member m : new ArrayList<>(r.raiders)) {
+            final Player p = World.getPlayer(m.id);
+            final boolean living = (p != null) && p.isOnline() && (p.getInstanceId() == r.instanceId) && !p.isDead();
+            if (living) {
+                continue;
+            }
+            raiderOf.remove(m.id);
+            r.raiders.remove(m);
+            if (supply == null) {
+                continue;
+            }
+            if (p != null) {
+                supply.unmark(p.getObjectId());
+                if (p.isDead()) {
+                    p.doRevive();
+                }
+                supply.despawn(p);
+            } else {
+                supply.unmark(m.id);
+            }
+        }
+    }
+
+    private void markRaiders(Run r) {
+        final BotSupply supply = matches.bots;
+        if (supply == null) {
+            return;
+        }
+        final Set<Integer> defenders = new HashSet<>();
+        for (Member m : r.members) {
+            final Player p = World.getPlayer(m.id);
+            if ((p != null) && p.isOnline() && !p.isDead() && (p.getInstanceId() == r.instanceId)) {
+                defenders.add(p.getObjectId());
+            }
+        }
+        final boolean go = (r.phase == Phase.FIGHT) && !defenders.isEmpty();
+        for (Member m : r.raiders) {
+            final Player p = World.getPlayer(m.id);
+            if ((p != null) && p.isOnline() && (p.getInstanceId() == r.instanceId) && !p.isDead()) {
+                supply.mark(p, r.instanceId, defenders, go);
+            }
+        }
+    }
+
+    private void releaseRaiders(Run r) {
+        final BotSupply supply = matches.bots;
+        for (Member m : new ArrayList<>(r.raiders)) {
+            raiderOf.remove(m.id);
+            final Player p = World.getPlayer(m.id);
+            if (supply != null) {
+                if (p != null) {
+                    supply.unmark(p.getObjectId());
+                    if (p.isDead()) {
+                        p.doRevive();
+                    }
+                    supply.despawn(p);
+                } else {
+                    supply.unmark(m.id);
+                }
+            }
+        }
+        r.raiders.clear();
+        r.raidersComing = false;
     }
 
     private synchronized void spawnNext(Run r) {
@@ -929,6 +1147,10 @@ final class ArenaDefense {
     private void spawnWave(Run r, long now) {
         r.wave++;
         r.runners.clear();
+        r.wavePlanned = 0;
+        r.raidersSpawned = false;
+        r.raidersComing = false;
+        releaseRaiders(r);
         cancelSpawnTask(r);
         restoreTeamVitals(r);
         final int players = Math.max(1, r.members.size());
@@ -951,6 +1173,7 @@ final class ArenaDefense {
             r.coming.add(new Pending(npcId, i, mul, slot == DefenseRules.Slot.RUNNER));
             i++;
         }
+        r.wavePlanned = roster.size();
         r.phase = Phase.FIGHT;
         spawnOne(r);
         if (!r.coming.isEmpty()) {
@@ -1091,6 +1314,12 @@ final class ArenaDefense {
             n.setRunning();
         }
         final Attackable atk = n.asAttackable();
+        // Wave mobs must not aggro the hostile bot pack.
+        for (Creature hated : new ArrayList<>(atk.getAggroList().keySet())) {
+            if ((hated != null) && hated.isPlayer() && raiderOf.containsKey(hated.getObjectId())) {
+                atk.stopHating(hated);
+            }
+        }
         final Npc goal = goal(r);
         final long leash = ctx.config().getInt("DefenseLeash");
         final long dropLimit = (leash + 300L) * (leash + 300L);
@@ -1098,7 +1327,8 @@ final class ArenaDefense {
             final WorldObject curObj = n.getAI().getAttackTarget();
             if (curObj instanceof Creature cur) {
                 final boolean doorOpen = cur.isDoor() && cur.asDoor().isOpen();
-                final boolean valid = !cur.isDead() && cur.isSpawned() && (cur.getInstanceId() == r.instanceId) && !doorOpen;
+                final boolean raider = cur.isPlayer() && raiderOf.containsKey(cur.getObjectId());
+                final boolean valid = !raider && !cur.isDead() && cur.isSpawned() && (cur.getInstanceId() == r.instanceId) && !doorOpen;
                 final boolean tooFar = (cur != goal) && !cur.isDoor() && (dist2(n, cur) > dropLimit);
                 if (valid && !tooFar) {
                     return;
@@ -1920,7 +2150,7 @@ final class ArenaDefense {
     private void spawnShops(Run r) {
         final ArenaRules.Point at = ArenaRules.parsePoint(ctx.config().getString("DefenseShop"));
         final int step = ctx.config().getInt("DefenseShopStep");
-        final int[] ids = { MERCHANT_NPC_ID, MASTER_NPC_ID, SMITH_NPC_ID, DefenseCommand.COMMANDANT };
+        final int[] ids = { MERCHANT_NPC_ID, MASTER_NPC_ID, DefenseCommand.COMMANDANT };
         for (int i = 0; i < ids.length; i++) {
             final Npc n = Quest.addSpawn(ids[i], at.x() + (i * step), at.y(), at.z(), at.heading(), false, 0, false, r.instanceId);
             if (n == null) {
@@ -1932,7 +2162,7 @@ final class ArenaDefense {
         }
     }
 
-    /** Merchant, master and blacksmith. Open for the whole run, including a wave. */
+    /** Merchant (GM Shop) and class master. Open for the whole run, including a wave. */
     synchronized void shop(Npc npc, Player p, String command) {
         final Run r = runs.get(p.getObjectId());
         if ((r == null) || (p.getInstanceId() != r.instanceId) || (npc == null)) {
@@ -1946,7 +2176,6 @@ final class ArenaDefense {
         final String what = a.length > 1 ? a[1] : "main";
         try {
             switch (what) {
-                case "buy" -> buy(npc, p, Integer.parseInt(a[2]), Integer.parseInt(a[3]));
                 case "class" -> {
                     if (a.length >= 3) {
                         changeRunClass(npc, p, Integer.parseInt(a[2]));
@@ -1954,7 +2183,6 @@ final class ArenaDefense {
                         classPage(npc, p);
                     }
                 }
-                case "buff" -> buff(npc, p, a[2]);
                 default -> page(npc, p, a);
             }
         } catch (RuntimeException e) {
@@ -1963,31 +2191,11 @@ final class ArenaDefense {
     }
 
     private void page(Npc npc, Player p, String[] a) {
-        final String what = a.length > 1 ? a[1] : "main";
-        final int id = npc.getId();
-        if ("main".equals(what)) {
-            if (id == MASTER_NPC_ID) {
-                classPage(npc, p);
-            } else if (id == SMITH_NPC_ID) {
-                smithMain(npc, p);
-            } else {
-                merchantMain(npc, p);
-            }
-            return;
-        }
-        if ((id == SMITH_NPC_ID) && !"scroll".equals(what) && !"blessed".equals(what)) {
-            smithMain(npc, p);
-            return;
-        }
-        if ((id == MASTER_NPC_ID) && !"class".equals(what) && !"buff".equals(what)) {
+        if (npc.getId() == MASTER_NPC_ID) {
             classPage(npc, p);
             return;
         }
-        switch (what) {
-            case "scroll" -> offerPage(npc, p, t(p, "arena.defense.shop.scroll"), DefenseShop.scrolls(false), "main");
-            case "blessed" -> offerPage(npc, p, t(p, "arena.defense.shop.blessed"), DefenseShop.scrolls(true), "main");
-            default -> merchantMain(npc, p);
-        }
+        merchantMain(npc, p);
     }
 
     /** The merchant is the standard Mobius GM shop, paid with run adena (ArenaShop.handleDefense). */
@@ -2021,15 +2229,6 @@ final class ArenaDefense {
         lockedItems.add(it.getObjectId());
     }
 
-    private void smithMain(Npc npc, Player p) {
-        final StringBuilder sb = html(t(p, "arena.defense.smith"));
-        sb.append(t(p, "arena.defense.shop.break")).append("<br><br>");
-        final String bp = bp(npc);
-        link(sb, bp, "scroll", t(p, "arena.defense.shop.scroll"));
-        link(sb, bp, "blessed", t(p, "arena.defense.shop.blessed"));
-        send(npc, p, sb);
-    }
-
     private void classPage(Npc npc, Player p) {
         final StringBuilder sb = html(t(p, "arena.defense.master"));
         sb.append(t(p, "arena.defense.shop.now", DefenseShop.className(p.getPlayerClass().getId()), p.getLevel())).append("<br><br>");
@@ -2043,66 +2242,7 @@ final class ArenaDefense {
                 link(sb, bp, "class " + id, DefenseShop.className(id));
             }
         }
-        sb.append("<br>").append(t(p, "arena.defense.shop.buffs")).append("<br>");
-        link(sb, bp, "buff WARRIOR", t(p, "arena.defense.shop.warrior"));
-        link(sb, bp, "buff DAGGER_ARCHER", t(p, "arena.defense.shop.archer"));
-        link(sb, bp, "buff MAGE", t(p, "arena.defense.shop.mage"));
         send(npc, p, sb);
-    }
-
-    private void offerPage(Npc npc, Player p, String title, List<DefenseShop.Offer> offers, String back) {
-        final StringBuilder sb = html(title);
-        final DefenseShop.Prices prices = prices();
-        final int shotPack = ctx.config().getInt("DefenseShotPack");
-        final int potionPack = ctx.config().getInt("DefensePotionPack");
-        final String bp = bp(npc);
-        for (DefenseShop.Offer o : offers) {
-            final long one = DefenseShop.price(o.itemId(), prices);
-            if (one <= 0) {
-                continue;
-            }
-            final String name = itemName(o.itemId());
-            for (int count : DefenseShop.counts(o, shotPack, potionPack)) {
-                sb.append("<a action=\"").append(bp).append("buy ").append(o.itemId()).append(' ').append(count).append("\">");
-                sb.append(name);
-                if (count > 1) {
-                    sb.append(" x").append(count);
-                }
-                sb.append("</a> - ").append(money(one * count)).append("<br>");
-            }
-        }
-        sb.append("<br>");
-        link(sb, bp, back, t(p, "arena.defense.shop.back"));
-        send(npc, p, sb);
-    }
-
-    private void buy(Npc npc, Player p, int itemId, int count) {
-        final Member m = member(p);
-        final DefenseShop.Offer o = DefenseShop.offer(itemId);
-        if ((m == null) || (m.saved == null) || (o == null) || !sells(npc.getId(), o)) {
-            return;
-        }
-        boolean allowed = false;
-        for (int c : DefenseShop.counts(o, ctx.config().getInt("DefenseShotPack"), ctx.config().getInt("DefensePotionPack"))) {
-            if (c == count) {
-                allowed = true;
-            }
-        }
-        final long unit = DefenseShop.price(itemId, prices());
-        final long cost = unit * count;
-        if (!allowed || (count < 1) || (unit <= 0) || (cost > p.getAdena()) || (cost > Integer.MAX_VALUE)) {
-            p.sendMessage(t(p, "arena.defense.shop.broke"));
-            return;
-        }
-        p.reduceAdena(ItemProcessType.FEE, (int) cost, npc, false);
-        give(p, m.saved, itemId, count, false);
-        if (DefenseShop.soulOrSpirit(o) && !p.getAutoSoulShot().contains(itemId)) {
-            p.addAutoSoulShot(itemId);
-            p.sendPacket(new ExAutoSoulShot(itemId, 1));
-            p.rechargeShots(true, true);
-        }
-        p.sendItemList(false);
-        p.sendMessage(t(p, "arena.defense.shop.bought", itemName(itemId)));
     }
 
     private void changeRunClass(Npc npc, Player p, int classId) {
@@ -2129,28 +2269,6 @@ final class ArenaDefense {
         classPage(npc, p);
     }
 
-    private void buff(Npc npc, Player p, String profile) {
-        if (npc.getId() != MASTER_NPC_ID) {
-            return;
-        }
-        final Loadouts.Profile pr;
-        try {
-            pr = Loadouts.Profile.valueOf(profile);
-        } catch (IllegalArgumentException e) {
-            return;
-        }
-        applyBuff(npc, p, Loadouts.buffs(pr), ArenaBuffs.seconds(ctx.config().getInt("DefenseBuffSeconds")));
-        p.sendMessage(t(p, "arena.defense.shop.buff"));
-        classPage(npc, p);
-    }
-
-    private static boolean sells(int npcId, DefenseShop.Offer o) {
-        if (npcId == SMITH_NPC_ID) {
-            return o.kind() == DefenseShop.Kind.SCROLL;
-        }
-        return false;
-    }
-
     private Member member(Player p) {
         final Run r = runs.get(p.getObjectId());
         if (r == null) {
@@ -2162,10 +2280,6 @@ final class ArenaDefense {
             }
         }
         return null;
-    }
-
-    private DefenseShop.Prices prices() {
-        return new DefenseShop.Prices(ints("DefensePriceArmor", 5), ints("DefensePriceWeapon", 5), ints("DefensePriceJewel", 5), ints("DefensePriceShot", 5), ints("DefensePricePotion", 7), ints("DefensePriceScroll", 5), ints("DefensePriceScrollArmor", 5), ctx.config().getInt("DefensePriceBlessed"));
     }
 
     private int[] ints(String key, int n) {
@@ -2220,8 +2334,12 @@ final class ArenaDefense {
     private void orderGuards(Run r, long now) {
         r.guards.removeIf(n -> {
             if ((n == null) || n.isDead() || !n.isSpawned()) {
-                if ((n != null) && n.isSpawned()) {
-                    n.deleteMe();
+                if (n != null) {
+                    r.freeGuards.remove(n.getObjectId());
+                    guardPost.remove(n.getObjectId());
+                    if (n.isSpawned()) {
+                        n.deleteMe();
+                    }
                 }
                 return true;
             }
@@ -2280,9 +2398,18 @@ final class ArenaDefense {
                         }
                         continue;
                     }
+                    if ((curObj instanceof Player curRaider) && raiderOf.containsKey(curRaider.getObjectId()) && !curRaider.isDead()
+                        && (curRaider.getInstanceId() == r.instanceId) && (dist2(n, curRaider) <= (1400L * 1400L))) {
+                        continue;
+                    }
                     if (curObj instanceof Creature cur) {
                         atk.stopHating(cur);
                     }
+                }
+                final Player raider = nearestRaider(r, n);
+                if ((raider != null) && (dist2(n, raider) <= (1400L * 1400L))) {
+                    engage(atk, raider);
+                    continue;
                 }
                 final Npc mob = nearestMob(r, n);
                 if ((mob != null) && !mob.isDead() && (dist2(n, mob) <= (1400L * 1400L))) {
@@ -2342,6 +2469,23 @@ final class ArenaDefense {
         return best;
     }
 
+    private Player nearestRaider(Run r, Npc from) {
+        Player best = null;
+        long bestD = Long.MAX_VALUE;
+        for (Member m : r.raiders) {
+            final Player p = World.getPlayer(m.id);
+            if ((p == null) || !p.isOnline() || p.isDead() || (p.getInstanceId() != r.instanceId)) {
+                continue;
+            }
+            final long d = dist2(from, p);
+            if (d < bestD) {
+                bestD = d;
+                best = p;
+            }
+        }
+        return best;
+    }
+
     /** Lowest HP ratio under 90 percent, players and guards, within 1500. */
     private Creature wounded(Run r, Npc healer) {
         Creature best = null;
@@ -2370,7 +2514,7 @@ final class ArenaDefense {
         return best;
     }
 
-    /** Commandant: gates, crystal, a short buff, guards. Open for the whole run. */
+    /** Commandant: crystal repair and hired guards only. Open for the whole run. */
     synchronized void command(Npc npc, Player p, String command) {
         final Run r = runs.get(p.getObjectId());
         if ((r == null) || (p.getInstanceId() != r.instanceId) || (npc == null) || (npc.getId() != DefenseCommand.COMMANDANT)) {
@@ -2384,11 +2528,7 @@ final class ArenaDefense {
         final String what = a.length > 1 ? a[1] : "main";
         try {
             switch (what) {
-                case "repair" -> repairLine(npc, p, r, "outer".equals(a[2]));
-                case "rebuild" -> rebuildLine(npc, p, r, "outer".equals(a[2]));
-                case "upgrade" -> upgradeLine(npc, p, r, "outer".equals(a[2]));
                 case "crystal" -> repairCrystal(npc, p, r);
-                case "buff" -> buffDefenders(npc, p, r);
                 case "hire" -> {
                     if (a.length >= 4) {
                         hire(npc, p, r, Integer.parseInt(a[2]), Integer.parseInt(a[3]));
@@ -2407,113 +2547,9 @@ final class ArenaDefense {
         final StringBuilder sb = html(t(p, "arena.defense.commandant"));
         sb.append(t(p, "arena.defense.yard.greet")).append("<br><br>");
         final String bp = bp(npc);
-        link(sb, bp, "repair outer", t(p, "arena.defense.yard.repair", t(p, "arena.defense.yard.outer"), money(ctx.config().getInt("DefenseGateRepair"))));
-        link(sb, bp, "repair inner", t(p, "arena.defense.yard.repair", t(p, "arena.defense.yard.inner"), money(ctx.config().getInt("DefenseGateRepair"))));
-        link(sb, bp, "rebuild outer", t(p, "arena.defense.yard.rebuild", t(p, "arena.defense.yard.outer"), money(ctx.config().getInt("DefenseGateRebuild"))));
-        link(sb, bp, "rebuild inner", t(p, "arena.defense.yard.rebuild", t(p, "arena.defense.yard.inner"), money(ctx.config().getInt("DefenseGateRebuild"))));
-        upgradeLink(sb, bp, p, r, true);
-        upgradeLink(sb, bp, p, r, false);
         link(sb, bp, "crystal", t(p, "arena.defense.yard.crystal", money(ctx.config().getInt("DefenseCrystalRepair"))));
-        link(sb, bp, "buff", t(p, "arena.defense.yard.buff", ctx.config().getInt("DefenseBuffSeconds"), money(ctx.config().getInt("DefenseBuffPrice"))));
         link(sb, bp, "hire", t(p, "arena.defense.yard.hire", livingGuards(r), ctx.config().getInt("DefenseGuardLimit")));
-        sb.append("<br>").append(t(p, "arena.defense.yard.level", r.outerLevel, r.innerLevel));
         send(npc, p, sb);
-    }
-
-    private void upgradeLink(StringBuilder sb, String bp, Player p, Run r, boolean outer) {
-        final int level = outer ? r.outerLevel : r.innerLevel;
-        final int next = DefenseCommand.nextLevel(level);
-        if (next < 0) {
-            return;
-        }
-        final int[] price = ints("DefenseGateUpgrade", DefenseCommand.MAX_LEVEL);
-        final int cost = next - 1 < price.length ? price[next - 1] : 0;
-        final String line = t(p, outer ? "arena.defense.yard.outer" : "arena.defense.yard.inner");
-        link(sb, bp, "upgrade " + (outer ? "outer" : "inner"), t(p, "arena.defense.yard.upgrade", line, next, money(cost)));
-    }
-
-    private void repairLine(Npc npc, Player p, Run r, boolean outer) {
-        final List<Door> hurt = new ArrayList<>();
-        boolean dead = false;
-        for (Door door : lineDoors(r, outer)) {
-            if (door.isDead()) {
-                dead = true;
-            } else if (door.getCurrentHp() < (door.getMaxHp() - 1)) {
-                hurt.add(door);
-            }
-        }
-        if (hurt.isEmpty()) {
-            p.sendMessage(t(p, dead ? "arena.defense.yard.down" : "arena.defense.yard.full"));
-            commandMain(npc, p, r);
-            return;
-        }
-        if (!charge(p, ctx.config().getInt("DefenseGateRepair"))) {
-            return;
-        }
-        for (Door door : hurt) {
-            door.setCurrentHp(door.getMaxHp());
-            door.broadcastStatusUpdate();
-        }
-        p.sendMessage(t(p, "arena.defense.yard.done"));
-        commandMain(npc, p, r);
-    }
-
-    private void rebuildLine(Npc npc, Player p, Run r, boolean outer) {
-        final List<Door> dead = new ArrayList<>();
-        for (Door door : lineDoors(r, outer)) {
-            if (door.isDead()) {
-                dead.add(door);
-            }
-        }
-        if (dead.isEmpty()) {
-            p.sendMessage(t(p, "arena.defense.yard.full"));
-            commandMain(npc, p, r);
-            return;
-        }
-        if (!charge(p, ctx.config().getInt("DefenseGateRebuild"))) {
-            return;
-        }
-        final int level = outer ? r.outerLevel : r.innerLevel;
-        for (Door door : dead) {
-            door.doRevive();
-            door.setIsAttackableDoor(false);
-            door.setTargetable(true);
-            door.setInvul(false);
-            applyGate(door, level);
-            door.openMe();
-            door.broadcastStatusUpdate();
-            gates.add(door.getObjectId());
-        }
-        p.sendMessage(t(p, "arena.defense.yard.done"));
-        commandMain(npc, p, r);
-    }
-
-    private void upgradeLine(Npc npc, Player p, Run r, boolean outer) {
-        final int level = outer ? r.outerLevel : r.innerLevel;
-        final int next = DefenseCommand.nextLevel(level);
-        if (next < 0) {
-            p.sendMessage(t(p, "arena.defense.yard.max"));
-            commandMain(npc, p, r);
-            return;
-        }
-        final int[] price = ints("DefenseGateUpgrade", DefenseCommand.MAX_LEVEL);
-        final int cost = next - 1 < price.length ? price[next - 1] : 0;
-        if (!charge(p, cost)) {
-            return;
-        }
-        if (outer) {
-            r.outerLevel = next;
-        } else {
-            r.innerLevel = next;
-        }
-        for (Door door : lineDoors(r, outer)) {
-            if (!door.isDead()) {
-                applyGate(door, next);
-                door.broadcastStatusUpdate();
-            }
-        }
-        p.sendMessage(t(p, "arena.defense.yard.done"));
-        commandMain(npc, p, r);
     }
 
     private void repairCrystal(Npc npc, Player p, Run r) {
@@ -2530,37 +2566,6 @@ final class ArenaDefense {
         crystal.broadcastStatusUpdate();
         p.sendMessage(t(p, "arena.defense.yard.done"));
         commandMain(npc, p, r);
-    }
-
-    private void buffDefenders(Npc npc, Player p, Run r) {
-        if (!charge(p, ctx.config().getInt("DefenseBuffPrice"))) {
-            return;
-        }
-        final int seconds = ArenaBuffs.seconds(ctx.config().getInt("DefenseBuffSeconds"));
-        final int[][] pack = { { 1204, 2 }, { 1040, 3 }, { 1036, 2 }, { 1068, 3 }, { 1045, 6 }, { 1086, 2 }, { 1062, 2 } };
-        for (Member m : r.members) {
-            final Player o = World.getPlayer(m.id);
-            if ((o != null) && o.isOnline() && !o.isDead() && (o.getInstanceId() == r.instanceId)) {
-                applyBuff(npc, o, pack, seconds);
-            }
-        }
-        for (Npc g : r.guards) {
-            if ((g != null) && !g.isDead() && g.isSpawned()) {
-                applyBuff(npc, g, pack, seconds);
-            }
-        }
-        p.sendMessage(t(p, "arena.defense.yard.done"));
-        commandMain(npc, p, r);
-    }
-
-    /** Loadouts / commandant pack via Mobius {@code applyEffects(..., abnormalTime)}. */
-    private static void applyBuff(Creature caster, Creature target, int[][] pack, int seconds) {
-        for (int[] b : pack) {
-            final Skill s = SkillData.getInstance().getSkill(b[0], b[1]);
-            if (s != null) {
-                s.applyEffects(caster, target, false, seconds);
-            }
-        }
     }
 
     private void hirePage(Npc npc, Player p, Run r) {
@@ -2594,13 +2599,45 @@ final class ArenaDefense {
             return;
         }
         final ArenaRules.Point at = ArenaRules.parsePoint(ctx.config().getString("DefenseShop"));
-        final int slot = r.guards.size();
-        final Npc hired = Quest.addSpawn(DefenseCommand.guardId(tier, role), at.x() + 40 + (slot * 30), at.y() + 40, at.z(), at.heading(), false, 0, false, r.instanceId);
-        if ((hired == null) || !hired.isAttackable()) {
+        final int slot = livingGuards(r);
+        final Npc hired = spawnGuard(r, DefenseCommand.guardId(tier, role), at.x() + 40 + (slot * 30), at.y() + 40, at.z(), at.heading(), tier, false);
+        if (hired == null) {
             p.addAdena(ItemProcessType.REWARD, cost, npc, false);
-            ctx.log().warn("defense guard did not spawn: " + DefenseCommand.guardId(tier, role));
             p.sendMessage(t(p, "arena.defense.fail"));
             return;
+        }
+        p.sendMessage(t(p, "arena.defense.yard.done"));
+        hirePage(npc, p, r);
+    }
+
+    /**
+     * Once per run, when the yard crystal falls: one Shieldbearer/Archer/Mage/Healer of tier I near the hall crystal.
+     * Free of the hire limit; {@link #orderGuards} still drives them.
+     */
+    private void spawnYardReinforcements(Run r) {
+        if ((r == null) || r.yardReinforced || (r.phase == Phase.END)) {
+            return;
+        }
+        r.yardReinforced = true;
+        final ArenaRules.Point hall = ArenaRules.parsePoint(ctx.config().getString("DefenseCrystal"));
+        final int tier = DefenseCommand.reinforcementTier();
+        int i = 0;
+        for (int role : DefenseCommand.reinforcementRoles()) {
+            final int ox = hall.x() + 60 + (i * 40);
+            final int oy = hall.y() + 60;
+            spawnGuard(r, DefenseCommand.guardId(tier, role), ox, oy, hall.z(), hall.heading(), tier, true);
+            i++;
+        }
+        ctx.log().info("defense: " + r.name + " yard down — spawned " + DefenseCommand.reinforcementRoles().length + " free tier-" + (tier + 1) + " guards at hall crystal");
+        say(r, "arena.defense.yard.reinforce");
+    }
+
+    /** Spawns one guard, applies tier mul, registers post + list. {@code free} = outside DefenseGuardLimit. */
+    private Npc spawnGuard(Run r, int npcId, int x, int y, int z, int heading, int tier, boolean free) {
+        final Npc hired = Quest.addSpawn(npcId, x, y, z, heading, false, 0, false, r.instanceId);
+        if ((hired == null) || !hired.isAttackable()) {
+            ctx.log().warn("defense guard did not spawn: " + npcId);
+            return null;
         }
         final int[] hpMul = ints("DefenseGuardHpMul", 3);
         final int[] atkMul = ints("DefenseGuardAtkMul", 3);
@@ -2619,8 +2656,10 @@ final class ArenaDefense {
         prepareMob(hired);
         guardPost.put(hired.getObjectId(), new Location(hired.getX(), hired.getY(), hired.getZ()));
         r.guards.add(hired);
-        p.sendMessage(t(p, "arena.defense.yard.done"));
-        hirePage(npc, p, r);
+        if (free) {
+            r.freeGuards.add(hired.getObjectId());
+        }
+        return hired;
     }
 
     private List<Door> lineDoors(Run r, boolean outer) {
@@ -2638,10 +2677,11 @@ final class ArenaDefense {
         return out;
     }
 
+    /** Living hired guards only (free yard reinforcements excluded from DefenseGuardLimit). */
     private static int livingGuards(Run r) {
         int n = 0;
         for (Npc g : r.guards) {
-            if ((g != null) && !g.isDead() && g.isSpawned()) {
+            if ((g != null) && !g.isDead() && g.isSpawned() && DefenseCommand.countsTowardLimit(r.freeGuards.contains(g.getObjectId()))) {
                 n++;
             }
         }
@@ -2749,19 +2789,28 @@ final class ArenaDefense {
         }
     }
 
-    /** Bots hunt the living mobs of the wave, and stand still before it and on the break. */
+    /** Allied bots hunt wave mobs; when only raiders remain they switch to PvP marks against them. */
     private void markBots(Run r) {
         final BotSupply supply = matches.bots;
         if (supply == null) {
             return;
         }
+        markRaiders(r);
         final Set<Integer> mobs = new HashSet<>();
         for (Npc n : r.mobs) {
             if ((n != null) && n.isSpawned() && !n.isDead()) {
                 mobs.add(n.getObjectId());
             }
         }
-        final boolean go = (r.phase == Phase.FIGHT) && !mobs.isEmpty();
+        final Set<Integer> raiderIds = new HashSet<>();
+        for (Member m : r.raiders) {
+            final Player p = World.getPlayer(m.id);
+            if ((p != null) && p.isOnline() && !p.isDead() && (p.getInstanceId() == r.instanceId)) {
+                raiderIds.add(p.getObjectId());
+            }
+        }
+        final boolean fightWave = (r.phase == Phase.FIGHT) && !mobs.isEmpty();
+        final boolean fightRaiders = (r.phase == Phase.FIGHT) && mobs.isEmpty() && !raiderIds.isEmpty();
         for (Member m : r.members) {
             if (!m.bot) {
                 continue;
@@ -2775,7 +2824,11 @@ final class ArenaDefense {
                     upgradeBotGear(m, p);
                     maintainBotConsumables(m, p);
                 }
-                supply.markPve(p, r.instanceId, mobs, go && !p.isDead());
+                if (fightRaiders && !p.isDead()) {
+                    supply.mark(p, r.instanceId, raiderIds, true);
+                } else {
+                    supply.markPve(p, r.instanceId, mobs, fightWave && !p.isDead());
+                }
             }
         }
     }
@@ -3012,6 +3065,7 @@ final class ArenaDefense {
 
     // ==================== Alt+B Community Board (Оборона) ====================
 
+    /** NPC HTML bypasses (master / merchant / commandant) from inside the run — not Alt+B. */
     synchronized void remote(Player p, int npcId, String subCommand) {
         if ((p == null) || !p.isOnline()) {
             return;
@@ -3031,6 +3085,18 @@ final class ArenaDefense {
         }
     }
 
+    private static Npc findShop(Run r, int npcId) {
+        if (npcId <= 0) {
+            return null;
+        }
+        for (Npc n : r.shops) {
+            if ((n != null) && (n.getId() == npcId)) {
+                return n;
+            }
+        }
+        return null;
+    }
+
     synchronized void bbs(Player p, String command) {
         if ((p == null) || !p.isOnline()) {
             return;
@@ -3047,56 +3113,11 @@ final class ArenaDefense {
             return;
         }
         switch (act) {
-            case "stats" -> showStats(p, r);
             case "startwave" -> {
                 if (((r.phase == Phase.WAIT) || (r.phase == Phase.BREAK)) && !r.botsComing) {
                     final long now = System.currentTimeMillis();
                     r.phaseEnds = now;
                     spawnWave(r, now);
-                }
-                showBbs(p, r);
-            }
-            case "gates" -> {
-                final boolean close = (a.length > 2) && "close".equalsIgnoreCase(a[2]);
-                int changed = 0;
-                for (Door d : lineDoors(r, true)) {
-                    if ((d != null) && !d.isDead()) {
-                        if (close && d.isOpen()) {
-                            d.closeMe();
-                            changed++;
-                        } else if (!close && !d.isOpen()) {
-                            d.openMe();
-                            changed++;
-                        }
-                    }
-                }
-                for (Door d : lineDoors(r, false)) {
-                    if ((d != null) && !d.isDead()) {
-                        if (close && d.isOpen()) {
-                            d.closeMe();
-                            changed++;
-                        } else if (!close && !d.isOpen()) {
-                            d.openMe();
-                            changed++;
-                        }
-                    }
-                }
-                if (changed > 0) {
-                    p.sendMessage(close ? "Ворота крепости закрыты." : "Ворота крепости открыты.");
-                }
-                showBbs(p, r);
-            }
-            case "npc" -> {
-                final String which = a.length > 2 ? a[2] : "";
-                final int npcId = switch (which) {
-                    case "merchant" -> MERCHANT_NPC_ID;
-                    case "master" -> MASTER_NPC_ID;
-                    case "smith" -> SMITH_NPC_ID;
-                    case "commandant" -> DefenseCommand.COMMANDANT;
-                    default -> 0;
-                };
-                if (npcId > 0) {
-                    remote(p, npcId, "defense main");
                 }
                 showBbs(p, r);
             }
@@ -3108,78 +3129,27 @@ final class ArenaDefense {
         }
     }
 
-    private static Npc findShop(Run r, int npcId) {
-        if (npcId <= 0) {
-            return null;
-        }
-        for (Npc n : r.shops) {
-            if ((n != null) && (n.getId() == npcId)) {
-                return n;
-            }
-        }
-        return null;
-    }
-
+    /** Alt+B during a run: statistics, next wave, leave. Shop/NPC shortcuts are not on this panel. */
     private void showBbs(Player p, Run r) {
-        final int maxWaves = ctx.config().getInt("DefenseWaves");
-        final long now = System.currentTimeMillis();
-        final String phaseText;
         final boolean canStartNow = ((r.phase == Phase.WAIT) || (r.phase == Phase.BREAK)) && !r.botsComing;
-        if (r.phase == Phase.FIGHT) {
-            final int left = r.mobs.size() + r.coming.size();
-            phaseText = "<font color=\"FF6666\">Бой</font> <font color=\"CCCCCC\">(осталось мобов: </font><font color=\"LEVEL\">" + left + "</font><font color=\"CCCCCC\">)</font>";
-        } else if (r.botsComing) {
-            phaseText = "<font color=\"CCCCCC\">Сбор отряда...</font>";
-        } else {
-            final int sec = Math.max(0, (int) Math.ceil((r.phaseEnds - now) / 1000.0));
-            final String label = (r.phase == Phase.WAIT) ? "Подготовка" : "Перерыв";
-            phaseText = "<font color=\"99CCFF\">" + label + "</font> <font color=\"CCCCCC\">(волна " + (r.wave + 1) + " через </font><font color=\"LEVEL\">" + sec + " сек.</font><font color=\"CCCCCC\">)</font>";
-        }
-        final String outerHp = gateStatus(r, true);
-        final String innerHp = gateStatus(r, false);
-        final String yardHp = npcHp(r.yard);
-        final String hallHp = npcHp(r.crystal);
-        final int guardLimit = ctx.config().getInt("DefenseGuardLimit");
-        final String clsName = DefenseShop.className(p.getPlayerClass().getId());
-
-        final StringBuilder sb = new StringBuilder(2560);
+        final StringBuilder sb = new StringBuilder(4096);
         sb.append("<html><body><br><center>");
-        sb.append("<table width=610 border=0 cellspacing=0 cellpadding=6 bgcolor=\"000000\">");
-        sb.append("<tr><td align=center><font color=\"LEVEL\">ОБОРОНА КРЕПОСТИ - ПАНЕЛЬ УПРАВЛЕНИЯ</font></td></tr>");
-        sb.append("</table>");
+        sb.append("<table width=610 border=0 cellspacing=0 cellpadding=6 bgcolor=\"000000\"><tr><td align=center><font color=\"LEVEL\">ОБОРОНА КРЕПОСТИ - СТАТИСТИКА ЗАБЕГА</font></td></tr></table>");
         sb.append("<img src=\"L2UI.SquareGray\" width=610 height=1><br>");
-
-        sb.append("<table width=610 border=0 cellspacing=2 cellpadding=5 bgcolor=\"000000\">");
-        sb.append("<tr><td width=175><font color=\"B09979\">Волна:</font></td><td width=435><font color=\"LEVEL\">").append(r.wave).append(" / ").append(maxWaves).append("</font> <font color=\"999999\">-</font> ").append(phaseText).append("</td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Внешние ворота:</font></td><td>").append(outerHp).append("</td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Внутренние ворота:</font></td><td>").append(innerHp).append("</td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Кристалл двора:</font></td><td>").append(yardHp).append("</td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Главный кристалл:</font></td><td>").append(hallHp).append("</td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Ваш персонаж:</font></td><td><font color=\"FFFFFF\">Ур. </font><font color=\"LEVEL\">").append(p.getLevel()).append("</font> <font color=\"CCCCCC\">(").append(clsName).append(")</font> <font color=\"999999\">|</font> <font color=\"FFFFFF\">Адена: </font><font color=\"LEVEL\">").append(money(p.getAdena())).append("</font> <font color=\"999999\">|</font> <font color=\"FFFFFF\">Гварды: </font><font color=\"LEVEL\">").append(livingGuards(r)).append("/").append(guardLimit).append("</font></td></tr>");
-        sb.append("</table>");
-        sb.append("<img src=\"L2UI.SquareGray\" width=610 height=1><br>");
-
-        sb.append("<table width=610 border=0 cellspacing=6 cellpadding=2 bgcolor=\"000000\">");
+        sb.append("<table width=610 border=0 cellspacing=2 cellpadding=4 bgcolor=\"000000\">");
+        sb.append("<tr><td width=175><font color=\"B09979\">Волна:</font></td><td><font color=\"LEVEL\">").append(r.wave).append(" / ").append(ctx.config().getInt("DefenseWaves")).append("</font></td></tr>");
+        sb.append("<tr><td><font color=\"B09979\">Время в забеге:</font></td><td><font color=\"FFFFFF\">").append(duration(System.currentTimeMillis() - r.startedAt)).append("</font></td></tr>");
+        sb.append("<tr><td><font color=\"B09979\">Всего убито мобов:</font></td><td><font color=\"FFFFFF\">").append(r.kills).append("</font></td></tr>");
+        sb.append("<tr><td><font color=\"B09979\">Ворота:</font></td><td>").append(gateStatus(r, true)).append(" <font color=\"999999\">|</font> ").append(gateStatus(r, false)).append("</td></tr>");
+        sb.append("<tr><td><font color=\"B09979\">Кристаллы:</font></td><td>").append(npcHp(r.yard)).append(" <font color=\"999999\">|</font> ").append(npcHp(r.crystal)).append("</td></tr>");
+        sb.append("</table><img src=\"L2UI.SquareGray\" width=610 height=1><br>");
+        scoreTable(sb, ranked(r), 610);
+        sb.append("<br><table width=610 border=0 cellspacing=6 cellpadding=2 bgcolor=\"000000\">");
         if (canStartNow) {
-            sb.append("<tr><td align=center colspan=2><button value=\"Запустить волну сейчас\" action=\"bypass _bbsdefense startwave\" width=240 height=25 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td></tr>");
+            sb.append("<tr><td align=center><button value=\"Следующая волна\" action=\"bypass _bbsdefense startwave\" width=240 height=25 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td></tr>");
         }
-        sb.append("<tr>");
-        sb.append("<td align=center><button value=\"Магазин / Экипировка\" action=\"bypass _bbsdefense npc merchant\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("<td align=center><button value=\"Профессия и Баф\" action=\"bypass _bbsdefense npc master\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("</tr><tr>");
-        sb.append("<td align=center><button value=\"Кузнец (Заточка)\" action=\"bypass _bbsdefense npc smith\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("<td align=center><button value=\"Комендант (Гварды / Ворота)\" action=\"bypass _bbsdefense npc commandant\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("</tr><tr>");
-        sb.append("<td align=center><button value=\"Закрыть ворота\" action=\"bypass _bbsdefense gates close\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("<td align=center><button value=\"Открыть ворота\" action=\"bypass _bbsdefense gates open\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("</tr><tr>");
-        sb.append("<td align=center><button value=\"Статистика\" action=\"bypass _bbsdefense stats\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("<td align=center><button value=\"Рекорды\" action=\"bypass _bbsdefense top\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("</tr><tr>");
-        sb.append("<td align=center><button value=\"Обновить\" action=\"bypass _bbsdefense main\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("<td align=center><button value=\"Покинуть Оборону\" action=\"bypass _bbsdefense leave\" width=215 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("</tr></table>");
-        sb.append("</center></body></html>");
+        sb.append("<tr><td align=center><button value=\"Выйти\" action=\"bypass _bbsdefense leave\" width=240 height=25 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td></tr>");
+        sb.append("</table></center></body></html>");
         CommunityBoardHandler.separateAndSend(sb.toString(), p);
     }
 
@@ -3267,6 +3237,7 @@ final class ArenaDefense {
         }
         r.phase = Phase.END;
         cancelSpawnTask(r);
+        releaseRaiders(r);
         for (Npc n : r.mobs) {
             if ((n != null) && n.isSpawned()) {
                 n.deleteMe();
@@ -3290,12 +3261,14 @@ final class ArenaDefense {
         for (Npc n : r.guards) {
             if (n != null) {
                 guardPost.remove(n.getObjectId());
+                r.freeGuards.remove(n.getObjectId());
                 if (n.isSpawned()) {
                     n.deleteMe();
                 }
             }
         }
         r.guards.clear();
+        r.freeGuards.clear();
         if (r.crystal != null) {
             crystals.remove(r.crystal.getObjectId());
         }
@@ -3438,27 +3411,6 @@ final class ArenaDefense {
             sb.append("<td><font color=\"").append(c).append("\">").append(money(s.adena.get())).append("</font></td></tr>");
         }
         sb.append("</table>");
-    }
-
-    private void showStats(Player p, Run r) {
-        final StringBuilder sb = new StringBuilder(4096);
-        sb.append("<html><body><br><center>");
-        sb.append("<table width=610 border=0 cellspacing=0 cellpadding=6 bgcolor=\"000000\"><tr><td align=center><font color=\"LEVEL\">ОБОРОНА КРЕПОСТИ - СТАТИСТИКА ЗАБЕГА</font></td></tr></table>");
-        sb.append("<img src=\"L2UI.SquareGray\" width=610 height=1><br>");
-        sb.append("<table width=610 border=0 cellspacing=2 cellpadding=4 bgcolor=\"000000\">");
-        sb.append("<tr><td width=175><font color=\"B09979\">Волна:</font></td><td><font color=\"LEVEL\">").append(r.wave).append(" / ").append(ctx.config().getInt("DefenseWaves")).append("</font></td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Время в забеге:</font></td><td><font color=\"FFFFFF\">").append(duration(System.currentTimeMillis() - r.startedAt)).append("</font></td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Всего убито мобов:</font></td><td><font color=\"FFFFFF\">").append(r.kills).append("</font></td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Ворота:</font></td><td>").append(gateStatus(r, true)).append(" <font color=\"999999\">|</font> ").append(gateStatus(r, false)).append("</td></tr>");
-        sb.append("<tr><td><font color=\"B09979\">Кристаллы:</font></td><td>").append(npcHp(r.yard)).append(" <font color=\"999999\">|</font> ").append(npcHp(r.crystal)).append("</td></tr>");
-        sb.append("</table><img src=\"L2UI.SquareGray\" width=610 height=1><br>");
-        scoreTable(sb, ranked(r), 610);
-        sb.append("<br><table width=610 border=0 cellspacing=4 cellpadding=2 bgcolor=\"000000\"><tr>");
-        sb.append("<td align=center><button value=\"Обновить\" action=\"bypass _bbsdefense stats\" width=180 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("<td align=center><button value=\"Рекорды\" action=\"bypass _bbsdefense top\" width=180 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("<td align=center><button value=\"Назад\" action=\"bypass _bbsdefense main\" width=180 height=24 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"></td>");
-        sb.append("</tr></table></center></body></html>");
-        CommunityBoardHandler.separateAndSend(sb.toString(), p);
     }
 
     private record TopRow(String name, int runs, int wins, int best, long kills, long damage, long deaths) {

@@ -112,7 +112,7 @@ public final class ArenaModule implements GameModule {
         matches.otherMode = p -> waves.active(p) || ffa.involved(p) || defense.active(p) || dominion.active(p) || dominion.queued(p);
         ctx.events().<OnNpcFirstTalk> onNpc(DEFENSE_NPC_ID, EventType.ON_NPC_FIRST_TALK, e -> defense.show(e.getNpc(), e.getPlayer()));
         ctx.events().<OnNpcFirstTalk> onNpc(DOMINION_NPC_ID, EventType.ON_NPC_FIRST_TALK, e -> dominion.show(e.getNpc(), e.getPlayer()));
-        for (int shopId : new int[] { ArenaDefense.MERCHANT_NPC_ID, ArenaDefense.MASTER_NPC_ID, ArenaDefense.SMITH_NPC_ID }) {
+        for (int shopId : new int[] { ArenaDefense.MERCHANT_NPC_ID, ArenaDefense.MASTER_NPC_ID }) {
             ctx.events().<OnNpcFirstTalk> onNpc(shopId, EventType.ON_NPC_FIRST_TALK, e -> {
                 if ((dominion != null) && dominion.active(e.getPlayer())) {
                     dominion.shop(e.getNpc(), e.getPlayer(), "dominion");
@@ -144,6 +144,7 @@ public final class ArenaModule implements GameModule {
         });
         ctx.allowNpcDoorAttack(defense::allowGate);
         ctx.allowNpcFight(defense::allowFight);
+        ctx.onBotAttackable(defense::allowRaiderAttack);
         ctx.onDrops((spoil, victim, killer, roll) -> {
             final var d = defense.swallow(victim);
             if (d != null) {
@@ -590,7 +591,7 @@ public final class ArenaModule implements GameModule {
                 return false;
             }
             final int id = origin.asNpc().getId();
-            if ((id == ArenaDefense.MERCHANT_NPC_ID) || (id == ArenaDefense.MASTER_NPC_ID) || (id == ArenaDefense.SMITH_NPC_ID)) {
+            if ((id == ArenaDefense.MERCHANT_NPC_ID) || (id == ArenaDefense.MASTER_NPC_ID)) {
                 if ((dominion != null) && dominion.active(player)) {
                     dominion.shop(origin.asNpc(), player, command.startsWith("dominion") ? command : ("dominion " + command));
                 } else {

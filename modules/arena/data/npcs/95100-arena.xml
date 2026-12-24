@@ -79,7 +79,7 @@
 			<height normal="23.5" />
 		</collision>
 	</npc>
-	<!-- Defense class master and buffer, spawned only inside a run. -->
+	<!-- Defense class master (profession change only; no buff menu), spawned only inside a run. -->
 	<npc id="95106" displayId="30031" type="Folk" name="Master" usingServerSideName="true" title="Classes" usingServerSideTitle="true">
 		<race>HUMAN</race>
 		<sex>MALE</sex>
@@ -98,7 +98,7 @@
 			<height normal="23.5" />
 		</collision>
 	</npc>
-	<!-- Defense blacksmith, spawned only inside a run. Scrolls use the stock enchant window. -->
+	<!-- Defense blacksmith template kept for ID reserve; not spawned (enchant scrolls are in the GM Shop). -->
 	<npc id="95107" displayId="30300" type="Folk" name="Blacksmith" usingServerSideName="true" title="Enchant" usingServerSideTitle="true">
 		<race>HUMAN</race>
 		<sex>MALE</sex>
@@ -117,8 +117,8 @@
 			<height normal="23.5" />
 		</collision>
 	</npc>
-	<!-- Defense commandant, spawned only inside a run. Repairs gates and hires guards during a pause. -->
-	<npc id="95108" displayId="30916" type="Folk" name="Commandant" usingServerSideName="true" title="Gates" usingServerSideTitle="true">
+	<!-- Defense commandant, spawned only inside a run. Hires guards and repairs the crystal. -->
+	<npc id="95108" displayId="30916" type="Folk" name="Commandant" usingServerSideName="true" title="Guards" usingServerSideTitle="true">
 		<race>HUMAN</race>
 		<sex>MALE</sex>
 		<equipment rhand="70" />

@@ -75,4 +75,22 @@ final class DefenseCommand {
     static int roleOf(int npcId) {
         return (npcId - GUARD_FIRST) % ROLES;
     }
+
+    /**
+     * Free reinforcements when the yard crystal falls: one of each role at tier 0.
+     * They do not count toward {@code DefenseGuardLimit}.
+     */
+    static int[] reinforcementRoles() {
+        return new int[] { TANK, ARCHER, MAGE, HEALER };
+    }
+
+    /** Tier for yard-crystal reinforcements (Shieldbearer I … Healer I). */
+    static int reinforcementTier() {
+        return 0;
+    }
+
+    /** Hired guards count toward the limit; free reinforcements do not. */
+    static boolean countsTowardLimit(boolean freeReinforcement) {
+        return !freeReinforcement;
+    }
 }

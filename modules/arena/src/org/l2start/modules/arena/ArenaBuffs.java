@@ -1,8 +1,8 @@
 package org.l2start.modules.arena;
 
 /**
- * Duration of Loadouts / commandant buffs on the arena server (lobby Arena Manager, Defense master,
- * match/waves restore, commandant pack). Pure helpers for unit tests; application uses Mobius
+ * Duration of Loadouts buffs on the arena server (lobby Arena Manager, Dominion master,
+ * match/waves restore). Pure helpers for unit tests; application uses Mobius
  * {@code Skill.applyEffects(caster, target, false, seconds)}.
  */
 public final class ArenaBuffs {
