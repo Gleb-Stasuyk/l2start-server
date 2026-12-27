@@ -244,4 +244,12 @@ class CampaignRulesTest {
         assertTrue(viewSrc.contains("o instanceof Door d"), "PvE bot view must resolve listed doors");
         assertTrue(viewSrc.contains("arenaMobs().contains(objectId)"), "doors are visible only when listed as targets");
     }
+
+    @Test
+    void alliedBotsFightMonstersAndEnemyBotsTogether() throws Exception {
+        final String campSrc = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaCampaign.java"), StandardCharsets.UTF_8);
+        assertTrue(campSrc.contains("supply.markCampaign(b, run.instanceId, pveTargets, pvpTargets, true);"), "allied bots get monsters and enemy bots together");
+        assertFalse(campSrc.contains("!pvpTargets.isEmpty() && pveTargets.isEmpty()"), "allied bots must not wait until monsters are gone to fight enemy bots");
+        assertTrue(campSrc.contains("(ep.getInstanceId() == run.instanceId) && !behindClosedGate(run, ep)"), "enemy bots behind a closed gate are not targets");
+    }
 }

@@ -103,4 +103,9 @@ public interface WorldView {
     default java.util.Set<Integer> arenaMobs() {
         return java.util.Set.of();
     }
+
+    /** Campaign: enemy player object ids an allied PvE bot may fight alongside {@link #arenaMobs()}. Empty elsewhere. */
+    default java.util.Set<Integer> arenaRivals() {
+        return java.util.Set.of();
+    }
 }

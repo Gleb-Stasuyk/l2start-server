@@ -246,7 +246,10 @@ public final class BasicBrain implements Brain {
                     living.add(n);
                 }
             }
-            final int id = WaveTargets.pick(w.arenaMobs(), living, fightId);
+            // Campaign: enemy bots are targets alongside monsters, objectives and gates (empty in other modes).
+            final java.util.Set<Integer> huntIds = new java.util.HashSet<>(w.arenaMobs());
+            final int rival = campaignRival(w, me, living, huntIds);
+            final int id = rival != 0 ? rival : WaveTargets.pick(huntIds, living, fightId);
             final NpcView mob = id == 0 ? null : w.npc(id);
             if ((mob == null) || mob.dead() || (mob.distance() > 900)) {
                 endFight();
@@ -274,6 +277,44 @@ public final class BasicBrain implements Brain {
         } finally {
             waveHunt = false;
         }
+    }
+
+    /**
+     * Campaign rivals listed for this allied bot. Adds the living ones to {@code living} / {@code huntIds} and returns the
+     * enemy bot to fight now: one that is hitting this bot or a party member (the current one if it still does), else the
+     * current rival while it lives. 0 = no rival to prefer, the wave pick decides.
+     */
+    private int campaignRival(WorldView w, SelfView me, List<NpcView> living, java.util.Set<Integer> huntIds) {
+        if (w.arenaRivals().isEmpty()) {
+            return 0;
+        }
+        final java.util.Set<Integer> ours = new java.util.HashSet<>();
+        ours.add(me.objectId());
+        for (PartyMember mate : w.party()) {
+            if ((mate != null) && !mate.dead()) {
+                ours.add(mate.objectId());
+            }
+        }
+        NpcView attacker = null;
+        NpcView current = null;
+        for (int rid : w.arenaRivals()) {
+            final NpcView r = w.npc(rid);
+            if ((r == null) || r.dead() || huntIds.contains(rid)) {
+                continue;
+            }
+            huntIds.add(rid);
+            living.add(r);
+            if (r.objectId() == fightId) {
+                current = r;
+            }
+            if (ours.contains(r.targetId()) && ((attacker == null) || (r.objectId() == fightId) || ((attacker.objectId() != fightId) && (r.distance() < attacker.distance())))) {
+                attacker = r;
+            }
+        }
+        if (attacker != null) {
+            return attacker.objectId();
+        }
+        return current == null ? 0 : current.objectId();
     }
 
     // ------------------------------------------------------------------ olympiad stadium (phase 9 D)

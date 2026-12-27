@@ -982,7 +982,7 @@ final class ArenaCampaign {
         final Set<Integer> pvpTargets = new HashSet<>();
         for (Member em : run.enemyBots) {
             final Player ep = World.getPlayer(em.id);
-            if ((ep != null) && ep.isOnline() && !ep.isDead() && (ep.getInstanceId() == run.instanceId)) {
+            if ((ep != null) && ep.isOnline() && !ep.isDead() && (ep.getInstanceId() == run.instanceId) && !behindClosedGate(run, ep)) {
                 pvpTargets.add(ep.getObjectId());
             }
         }
@@ -1001,11 +1001,8 @@ final class ArenaCampaign {
             if ((b == null) || !b.isOnline() || b.isDead()) {
                 continue;
             }
-            if (!pvpTargets.isEmpty() && pveTargets.isEmpty()) {
-                supply.mark(b, run.instanceId, pvpTargets, true);
-            } else {
-                supply.markPve(b, run.instanceId, pveTargets, true);
-            }
+            // Both sets at once: allied bots keep hunting monsters, objectives and gates while also fighting enemy bots.
+            supply.markCampaign(b, run.instanceId, pveTargets, pvpTargets, true);
         }
     }
 
