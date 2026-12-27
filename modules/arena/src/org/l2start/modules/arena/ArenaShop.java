@@ -46,6 +46,7 @@ final class ArenaShop {
     private final ArenaMatches matches;
     ArenaDefense defense;
     ArenaDominion dominion;
+    ArenaCampaign campaign;
     /** Lists of the stock GM shop pages (admin_buy ids found in gmshops.htm and gmstore/**). */
     private final Set<Integer> lists = ConcurrentHashMap.newKeySet();
     /** Strict whitelist of buylists allowed in Defense GM Shop (C/B/A/S SA weapons, C/B/A/S armor, top jewels, spell consumables, scrolls; no D/NG, no non-SA weapons). */
@@ -95,11 +96,11 @@ final class ArenaShop {
     }
 
     private boolean lobby(Player p) {
-        return !p.isDead() && (p.getInstanceId() == 0) && ArenaLoadout.inLobby(p) && !matches.inMatch(p) && ((defense == null) || !defense.active(p)) && ((dominion == null) || !dominion.active(p));
+        return !p.isDead() && (p.getInstanceId() == 0) && ArenaLoadout.inLobby(p) && !matches.inMatch(p) && ((defense == null) || !defense.active(p)) && ((dominion == null) || !dominion.active(p)) && ((campaign == null) || !campaign.active(p));
     }
 
     private boolean inDefense(Player p) {
-        return ((defense != null) && defense.shopOpen(p)) || ((dominion != null) && dominion.shopOpen(p));
+        return ((defense != null) && defense.shopOpen(p)) || ((dominion != null) && dominion.shopOpen(p)) || ((campaign != null) && campaign.shopOpen(p));
     }
 
     /** Hook P15-BUYLIST: the player may buy from a GM shop list this shop opened for him, in the lobby (free) or in his run (paid). */
@@ -190,6 +191,8 @@ final class ArenaShop {
             defense.markBought(p, item);
         } else if ((dominion != null) && dominion.shopOpen(p)) {
             dominion.markBought(p, item);
+        } else if ((campaign != null) && campaign.shopOpen(p)) {
+            campaign.markBought(p, item);
         }
     }
 
