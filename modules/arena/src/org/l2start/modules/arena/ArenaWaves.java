@@ -106,6 +106,7 @@ final class ArenaWaves {
     ArenaFfa ffa;
     ArenaDefense defense;
     ArenaDominion dominion;
+    ArenaCampaign campaign;
     /** participant object id (players and bot allies) -> run */
     private final Map<Integer, Run> runs = new ConcurrentHashMap<>();
     private final java.util.Set<Run> all = ConcurrentHashMap.newKeySet();
@@ -142,7 +143,7 @@ final class ArenaWaves {
             return;
         }
         if (active(p) || matches.inMatch(p) || matches.queuedAnywhere(p) || ffa.involved(p) || ((defense != null) && defense.active(p))
-            || ((dominion != null) && (dominion.active(p) || dominion.queued(p)))) {
+            || ((dominion != null) && (dominion.active(p) || dominion.queued(p))) || ((campaign != null) && campaign.active(p))) {
             p.sendMessage(t(p, "arena.mode.busy"));
             return;
         }
@@ -162,7 +163,7 @@ final class ArenaWaves {
         }
         for (Player o : team) {
             if (active(o) || matches.inMatch(o) || matches.queuedAnywhere(o) || ffa.involved(o) || ((defense != null) && defense.active(o))
-                || ((dominion != null) && (dominion.active(o) || dominion.queued(o))) || !matches.readyBase(o)) {
+                || ((dominion != null) && (dominion.active(o) || dominion.queued(o))) || ((campaign != null) && campaign.active(o)) || !matches.readyBase(o)) {
                 for (Player x : team) {
                     x.sendMessage(t(x, "arena.party.notReady", o.getName()));
                 }

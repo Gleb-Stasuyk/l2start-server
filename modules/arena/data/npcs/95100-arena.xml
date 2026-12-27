@@ -372,4 +372,196 @@
 		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
 		<collision><radius normal="12" /><height normal="28" /></collision>
 	</npc>
+
+	<!-- Seven Seals Campaign (95130-95145): story NPC, objectives, mobs and bosses. -->
+	<npc id="95130" displayId="31078" type="Folk" name="Хранитель Печатей" usingServerSideName="true" title="Кампания: Семь печатей" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2444" hpRegen="7.5" mp="1345" mpRegen="2.7" />
+			<attack physical="100" magical="100" random="30" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="300" magical="220" />
+			<speed><walk ground="50" /><run ground="120" /></speed>
+		</stats>
+		<status attackable="false" canMove="false" />
+		<collision><radius normal="8" /><height normal="24" /></collision>
+	</npc>
+	<npc id="95131" displayId="30006" type="Folk" name="Пленник" usingServerSideName="true" title="Семь печатей" usingServerSideTitle="true">
+		<race>HUMAN</race><sex>FEMALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2000" hpRegen="5" mp="500" mpRegen="2" />
+			<attack physical="10" magical="10" random="10" critical="4" accuracy="5" attackSpeed="253" type="FIST" range="40" distance="80" width="120" />
+			<defence physical="200" magical="150" />
+			<speed><walk ground="40" /><run ground="100" /></speed>
+		</stats>
+		<status attackable="false" canMove="false" />
+		<collision><radius normal="8" /><height normal="23" /></collision>
+	</npc>
+	<npc id="95132" level="26" displayId="20662" type="Monster" name="Главарь разбойников" usingServerSideName="true" title="Босс главы I" usingServerSideTitle="true">
+		<race>HUMANOID</race><sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="16000" hpRegen="12" mp="1200" mpRegen="4" />
+			<attack physical="160" magical="60" random="20" critical="6" accuracy="5" attackSpeed="270" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="160" magical="130" />
+			<speed><walk ground="50" /><run ground="145" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<ai aggroRange="450" clanHelpRange="300" isAggressive="true" />
+		<collision><radius normal="16" /><height normal="34" /></collision>
+	</npc>
+	<npc id="95133" level="22" displayId="20208" type="Monster" name="Разбойник-налётчик" usingServerSideName="true" title="Семь печатей" usingServerSideTitle="true">
+		<race>HUMANOID</race><sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="2400" hpRegen="6" mp="400" mpRegen="2" />
+			<attack physical="95" magical="30" random="20" critical="4" accuracy="5" attackSpeed="260" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="110" magical="90" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<ai aggroRange="450" clanHelpRange="350" isAggressive="true" />
+		<collision><radius normal="12" /><height normal="25" /></collision>
+	</npc>
+	<npc id="95134" level="42" displayId="35189" type="Monster" name="Алтарь Тёмной Печати" usingServerSideName="true" title="Цель главы II" usingServerSideTitle="true">
+		<race>ETC</race><sex>ETC</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="22000" hpRegen="0" mp="1000" mpRegen="2" />
+			<attack physical="1" magical="1" random="10" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="220" magical="190" />
+			<speed><walk ground="1" /><run ground="1" /></speed>
+		</stats>
+		<status attackable="true" canMove="false" />
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+		<collision><radius normal="22" /><height normal="85" /></collision>
+	</npc>
+	<npc id="95135" level="42" displayId="21170" type="Monster" name="Некромант культа" usingServerSideName="true" title="Семь печатей" usingServerSideTitle="true">
+		<race>UNDEAD</race><sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="4800" hpRegen="8" mp="2000" mpRegen="8" />
+			<attack physical="170" magical="260" random="20" critical="4" accuracy="5" attackSpeed="260" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="180" magical="200" />
+			<speed><walk ground="50" /><run ground="140" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<ai aggroRange="500" clanHelpRange="350" isAggressive="true" />
+		<collision><radius normal="12" /><height normal="28" /></collision>
+	</npc>
+	<npc id="95136" level="40" displayId="21188" type="Monster" name="Восставший страж" usingServerSideName="true" title="Нежить" usingServerSideTitle="true">
+		<race>UNDEAD</race><sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="3600" hpRegen="6" mp="500" mpRegen="2" />
+			<attack physical="195" magical="40" random="20" critical="4" accuracy="5" attackSpeed="270" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="195" magical="150" />
+			<speed><walk ground="50" /><run ground="145" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<ai aggroRange="600" clanHelpRange="400" isAggressive="true" />
+		<collision><radius normal="12" /><height normal="26" /></collision>
+	</npc>
+	<npc id="95137" level="46" displayId="20974" type="Monster" name="Архинекромант" usingServerSideName="true" title="Босс главы II" usingServerSideTitle="true">
+		<race>UNDEAD</race><sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="38000" hpRegen="16" mp="4000" mpRegen="12" />
+			<attack physical="310" magical="360" random="20" critical="6" accuracy="5" attackSpeed="280" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="260" magical="260" />
+			<speed><walk ground="50" /><run ground="150" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<ai aggroRange="600" clanHelpRange="400" isAggressive="true" />
+		<collision><radius normal="18" /><height normal="38" /></collision>
+	</npc>
+	<npc id="95138" level="55" displayId="14839" type="Monster" name="Повозка с артефактом" usingServerSideName="true" title="Караван" usingServerSideTitle="true">
+		<race>CONSTRUCT</race><sex>ETC</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="65000" hpRegen="10" mp="500" mpRegen="2" />
+			<attack physical="1" magical="1" random="10" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="380" magical="320" />
+			<speed><walk ground="70" /><run ground="115" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+		<collision><radius normal="22" /><height normal="32" /></collision>
+	</npc>
+	<npc id="95139" level="54" displayId="20660" type="Monster" name="Культист-налётчик" usingServerSideName="true" title="Засада" usingServerSideTitle="true">
+		<race>HUMANOID</race><sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="6200" hpRegen="8" mp="800" mpRegen="3" />
+			<attack physical="290" magical="80" random="20" critical="5" accuracy="5" attackSpeed="280" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="250" magical="200" />
+			<speed><walk ground="50" /><run ground="155" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<ai aggroRange="600" clanHelpRange="400" isAggressive="true" />
+		<collision><radius normal="12" /><height normal="25" /></collision>
+	</npc>
+	<npc id="95140" level="58" displayId="20662" type="Monster" name="Командир засады" usingServerSideName="true" title="Босс главы III" usingServerSideTitle="true">
+		<race>HUMANOID</race><sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="54000" hpRegen="18" mp="2000" mpRegen="6" />
+			<attack physical="420" magical="150" random="20" critical="7" accuracy="5" attackSpeed="290" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="330" magical="270" />
+			<speed><walk ground="50" /><run ground="155" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<ai aggroRange="600" clanHelpRange="400" isAggressive="true" />
+		<collision><radius normal="18" /><height normal="36" /></collision>
+	</npc>
+	<npc id="95141" level="66" displayId="20583" type="Monster" name="Страж крепости культа" usingServerSideName="true" title="Гарнизон" usingServerSideTitle="true">
+		<race>HUMANOID</race><sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="9200" hpRegen="10" mp="1000" mpRegen="4" />
+			<attack physical="410" magical="100" random="20" critical="5" accuracy="5" attackSpeed="290" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="340" magical="270" />
+			<speed><walk ground="50" /><run ground="155" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<ai aggroRange="550" clanHelpRange="400" isAggressive="true" />
+		<collision><radius normal="13" /><height normal="27" /></collision>
+	</npc>
+	<npc id="95142" level="70" displayId="25126" type="Monster" name="Командир культа" usingServerSideName="true" title="Босс главы IV" usingServerSideTitle="true">
+		<race>DEMONIC</race><sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="82000" hpRegen="24" mp="3000" mpRegen="10" />
+			<attack physical="580" magical="280" random="20" critical="7" accuracy="5" attackSpeed="300" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="440" magical="360" />
+			<speed><walk ground="50" /><run ground="160" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<ai aggroRange="600" clanHelpRange="450" isAggressive="true" />
+		<collision><radius normal="22" /><height normal="48" /></collision>
+	</npc>
+	<npc id="95143" level="78" displayId="25286" type="Monster" name="Вестник Седьмой Печати" usingServerSideName="true" title="Финальный босс" usingServerSideTitle="true">
+		<race>DIVINE</race><sex>FEMALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="160000" hpRegen="30" mp="8000" mpRegen="20" />
+			<attack physical="780" magical="520" random="20" critical="8" accuracy="5" attackSpeed="310" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="540" magical="460" />
+			<speed><walk ground="50" /><run ground="165" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<ai aggroRange="700" clanHelpRange="500" isAggressive="true" />
+		<collision><radius normal="24" /><height normal="54" /></collision>
+	</npc>
+	<npc id="95144" level="76" displayId="35189" type="Monster" name="Столп Печати" usingServerSideName="true" title="Барьер босса" usingServerSideTitle="true">
+		<race>ETC</race><sex>ETC</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="36000" hpRegen="0" mp="1000" mpRegen="2" />
+			<attack physical="1" magical="1" random="10" critical="4" accuracy="5" attackSpeed="253" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="420" magical="360" />
+			<speed><walk ground="1" /><run ground="1" /></speed>
+		</stats>
+		<status attackable="true" canMove="false" />
+		<ai aggroRange="0" clanHelpRange="0" isAggressive="false" />
+		<collision><radius normal="22" /><height normal="85" /></collision>
+	</npc>
+	<npc id="95145" level="76" displayId="21170" type="Monster" name="Прислужник Печати" usingServerSideName="true" title="Семь печатей" usingServerSideTitle="true">
+		<race>DEMONIC</race><sex>MALE</sex>
+		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
+			<vitals hp="12500" hpRegen="12" mp="2500" mpRegen="8" />
+			<attack physical="520" magical="380" random="20" critical="6" accuracy="5" attackSpeed="295" type="SWORD" range="40" distance="80" width="120" />
+			<defence physical="410" magical="350" />
+			<speed><walk ground="50" /><run ground="160" /></speed>
+		</stats>
+		<status attackable="true" canMove="true" />
+		<ai aggroRange="700" clanHelpRange="500" isAggressive="true" />
+		<collision><radius normal="13" /><height normal="28" /></collision>
+	</npc>
 </list>

@@ -253,6 +253,14 @@
     "DominionZoneMinZ": { "type": "int", "default": -3600, "min": -20000, "max": 0, "reloadable": true, "description": "Dominion: lowest Z of the grounds." },
     "DominionZoneMaxZ": { "type": "int", "default": -3200, "min": -5000, "max": 5000, "reloadable": true, "description": "Dominion: highest Z of the grounds." },
     "DominionGmShopRate": { "type": "int", "default": 5, "min": 1, "max": 1000, "reloadable": true, "description": "Dominion: paid GM shop rate % of Interlude reference price (same idea as DefenseGmShopRate)." },
-    "DominionBuffSeconds": { "type": "int", "default": 3600, "min": 0, "max": 86400, "reloadable": true, "description": "Dominion: base buffer duration in seconds (0 = stock skill duration)." }
+    "DominionBuffSeconds": { "type": "int", "default": 3600, "min": 0, "max": 86400, "reloadable": true, "description": "Dominion: base buffer duration in seconds (0 = stock skill duration)." },
+    "CampaignEnabled": { "type": "boolean", "default": true, "reloadable": true, "description": "Seven Seals five-chapter story campaign (solo or party, with optional bots)." },
+    "CampaignPartySize": { "type": "int", "default": 5, "min": 1, "max": 9, "reloadable": true, "description": "Campaign: target party size when filling empty seats with allied bots." },
+    "CampaignBots": { "type": "boolean", "default": true, "reloadable": true, "description": "Campaign: allow allied bots (and enemy bot garrisons in chapters 4-5) when bots-core is on." },
+    "CampaignReviveSeconds": { "type": "int", "default": 10, "min": 3, "max": 60, "reloadable": true, "description": "Campaign: seconds until a fallen hero revives at the chapter entrance." },
+    "CampaignExpRate": { "type": "int", "default": 900, "min": 1, "max": 50000, "reloadable": true, "description": "Campaign: base EXP/SP multiplier on campaign monsters." },
+    "CampaignAdenaRate": { "type": "int", "default": 100, "min": 1, "max": 5000, "reloadable": true, "description": "Campaign: percent multiplier for campaign adena drops and chapter rewards." },
+    "CampaignMobHpMul": { "type": "int", "default": 100, "min": 10, "max": 500, "reloadable": true, "description": "Campaign: percent multiplier for chapter monster HP." },
+    "CampaignBossHpMul": { "type": "int", "default": 100, "min": 10, "max": 500, "reloadable": true, "description": "Campaign: percent multiplier for chapter boss HP." }
   }
 }

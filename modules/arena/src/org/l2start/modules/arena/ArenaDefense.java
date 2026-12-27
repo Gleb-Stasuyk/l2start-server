@@ -247,10 +247,11 @@ final class ArenaDefense {
     }
 
     ArenaDominion dominion;
+    ArenaCampaign campaign;
 
     private boolean busy(Player p) {
         return active(p) || matches.inMatch(p) || matches.queuedAnywhere(p) || waves.active(p) || ffa.involved(p)
-            || ((dominion != null) && (dominion.active(p) || dominion.queued(p)));
+            || ((dominion != null) && (dominion.active(p) || dominion.queued(p))) || ((campaign != null) && campaign.active(p));
     }
 
     /** Lobby NPC: enter, or leave when this player is already in a run. */
