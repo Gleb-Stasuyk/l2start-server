@@ -9,6 +9,7 @@ import org.l2jmobius.gameserver.entity.WorldObject;
 import org.l2jmobius.gameserver.entity.World;
 import org.l2jmobius.gameserver.entity.actor.Attackable;
 import org.l2jmobius.gameserver.entity.actor.Creature;
+import org.l2jmobius.gameserver.entity.actor.instance.Door;
 import org.l2jmobius.gameserver.entity.actor.Npc;
 import org.l2jmobius.gameserver.entity.actor.Player;
 import org.l2jmobius.gameserver.entity.actor.Summon;
@@ -147,6 +148,12 @@ final class MobiusWorldView implements WorldView {
     public java.util.Set<Integer> arenaMobs() {
         final ArenaFightBoard.Entry arena = ArenaFightBoard.get(p.getObjectId());
         return ((arena != null) && arena.pve()) ? arena.enemies() : java.util.Set.of();
+    }
+
+    @Override
+    public java.util.Set<Integer> arenaRivals() {
+        final ArenaFightBoard.Entry arena = ArenaFightBoard.get(p.getObjectId());
+        return ((arena != null) && arena.pve()) ? arena.rivals() : java.util.Set.of();
     }
 
     NpcView view(Npc n) {
@@ -291,7 +298,39 @@ final class MobiusWorldView implements WorldView {
 
     @Override
     public NpcView npc(int objectId) {
-        return World.findObject(objectId) instanceof Npc n ? view(n) : null;
+        final WorldObject o = World.findObject(objectId);
+        if (o instanceof Npc n) {
+            return view(n);
+        }
+        // Campaign gates: a PvE-marked bot hunts a closed attackable door only when the arena module listed it among its targets.
+        if ((o instanceof Door d) && arenaPve() && arenaMobs().contains(objectId)) {
+            return doorView(d);
+        }
+        // Campaign rivals: an allied PvE bot fights an enemy player only when the campaign listed it among its rivals.
+        if ((o instanceof Player rival) && (rival != p) && arenaPve() && arenaRivals().contains(objectId)) {
+            return rivalView(rival);
+        }
+        return null;
+    }
+
+    /** An enemy campaign player as a hunt target. */
+    private NpcView rivalView(Player o) {
+        final Pos at = pos(o);
+        final WorldObject t = o.getTarget();
+        final boolean gone = o.isDead() || !o.isOnline() || (o.getInstanceId() != p.getInstanceId());
+        return new NpcView(o.getObjectId(), o.getPlayerClass().getId(), o.getName(), o.getLevel(), at, at.distance(self.pos()),
+            o.getMaxHp() <= 0 ? 0 : (o.getCurrentHp() * 100) / o.getMaxHp(), gone,
+            false, true, !gone && o.isAutoAttackable(p), t == null ? 0 : t.getObjectId(), false, o.getPhysicalAttackRange(), o.isAttackingNow(),
+            0, o.getHeading(), false, false, false);
+    }
+
+    /** A door as a hunt target: dead or open = done, so the bot moves on through the passage. */
+    private NpcView doorView(Door d) {
+        final Pos at = pos(d);
+        final boolean done = d.isDead() || d.isOpen() || !d.isAttackableDoor();
+        return new NpcView(d.getObjectId(), d.getId(), d.getName(), d.getLevel(), at, at.distance(self.pos()),
+            d.getMaxHp() <= 0 ? 0 : (d.getCurrentHp() * 100) / d.getMaxHp(), done,
+            false, false, !done && !d.isInvul(), 0, false, NpcView.MELEE, false, 0, d.getHeading(), false, false, false);
     }
 
     @Override

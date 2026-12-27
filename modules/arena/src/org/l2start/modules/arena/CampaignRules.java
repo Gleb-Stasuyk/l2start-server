@@ -370,6 +370,76 @@ final class CampaignRules {
         return 0;
     }
 
+    enum WeaponStyle {
+        SWORD,
+        DUAL,
+        BOW,
+        DAGGER,
+        MAGE
+    }
+
+    /** Class-aware weapon/armor style for bots and catch-up kits (BD/SWS need DUAL for dances/songs; archers need BOW + arrows). */
+    static WeaponStyle weaponStyle(int classId, boolean isMage) {
+        if (isMage) {
+            return WeaponStyle.MAGE;
+        }
+        return switch (classId) {
+            case 100, 107, 21, 34 -> WeaponStyle.DUAL;                       // SWS, BD, Swordsinger, Bladedancer
+            case 92, 102, 109, 9, 24, 37, 7, 22, 35 -> WeaponStyle.BOW;      // Archers (1st/2nd/3rd prof)
+            case 93, 101, 108, 8, 23, 36 -> WeaponStyle.DAGGER;              // Daggers (2nd/3rd prof)
+            default -> WeaponStyle.SWORD;
+        };
+    }
+
+    /** Chapter-scaled base EXP per kill (before CampaignExpRate and party split) so Ch1..Ch5 progress 20 -> 40 -> 52 -> 64 -> 76 -> 80. */
+    static long mobBaseExp(Chapter chapter, boolean isBoss) {
+        if (chapter == null) {
+            return 800L;
+        }
+        final long base = switch (chapter) {
+            case BANDIT_LAIR -> 4_500L;
+            case CATACOMBS -> 14_000L;
+            case CARAVAN -> 35_000L;
+            case ASSAULT -> 120_000L;
+            case LAST_SEAL -> 220_000L;
+        };
+        return isBoss ? (base * 5L) : base;
+    }
+
+    /** Chapter-scaled base SP per kill. */
+    static long mobBaseSp(Chapter chapter, boolean isBoss) {
+        return Math.max(100L, mobBaseExp(chapter, isBoss) / 10L);
+    }
+
+    /** True when at least one real player is in the chapter and every real player is dead simultaneously. */
+    static boolean isFullPartyWipe(int onlineRealPlayers, int aliveRealPlayers) {
+        return (onlineRealPlayers > 0) && (aliveRealPlayers <= 0);
+    }
+
+    // Bandit Stronghold gate lines (Doors.xml nodes). Outer: start / bridge side is negative, courtyard positive.
+    // Inner: courtyard side is negative (x > 80818), sanctum side positive (x < 80818).
+    private static final int[] OUTER_GATE_LINE = { 85206, -18466, 85633, -18118 };
+    private static final int INNER_GATE_X = 80818;
+
+    private static double outerGateSide(int x, int y) {
+        final int[] l = OUTER_GATE_LINE;
+        return ((double) (l[2] - l[0]) * (y - l[1])) - ((double) (l[3] - l[1]) * (x - l[0]));
+    }
+
+    /**
+     * Chapter 4: true when (x, y) is behind a gate that is still closed, i.e. an allied bot in front of that gate cannot
+     * reach it. Such targets are left out of the bot hunt until the gate is broken; the closed gate itself is the target.
+     */
+    static boolean behindClosedGate(boolean outerBreached, boolean innerBreached, int x, int y) {
+        if (!outerBreached) {
+            return outerGateSide(x, y) > 0;
+        }
+        if (!innerBreached) {
+            return x < INNER_GATE_X;
+        }
+        return false;
+    }
+
     /** Chapter completion adena reward scaled by CampaignAdenaRate (%). */
     static long completionReward(Chapter chapter, int adenaRatePercent) {
         if ((chapter == null) || (adenaRatePercent <= 0)) {
