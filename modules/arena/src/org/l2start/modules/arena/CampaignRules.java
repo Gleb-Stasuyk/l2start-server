@@ -148,7 +148,8 @@ final class CampaignRules {
         new Pos(151570, 46730, -3400)
     };
 
-    static final Pos CH4_OUTER_GARRISON = new Pos(85300, -18150, -1792);
+    /** Bridge approach in front of the closed outer gates so allied bots fight without clipping closed gates. */
+    static final Pos CH4_OUTER_GARRISON = new Pos(86000, -19050, -1870);
     static final Pos CH4_YARD_GARRISON = new Pos(82800, -16000, -1888);
     static final Pos CH4_SANCTUM = new Pos(80150, -15440, -1800);
 
@@ -368,6 +369,52 @@ final class CampaignRules {
             return 1;
         }
         return 0;
+    }
+
+    enum WeaponStyle {
+        SWORD,
+        DUAL,
+        BOW,
+        DAGGER,
+        MAGE
+    }
+
+    /** Class-aware weapon/armor style for bots and catch-up kits (BD/SWS need DUAL for dances/songs; archers need BOW + arrows). */
+    static WeaponStyle weaponStyle(int classId, boolean isMage) {
+        if (isMage) {
+            return WeaponStyle.MAGE;
+        }
+        return switch (classId) {
+            case 100, 107, 21, 34 -> WeaponStyle.DUAL;                       // SWS, BD, Swordsinger, Bladedancer
+            case 92, 102, 109, 9, 24, 37, 7, 22, 35 -> WeaponStyle.BOW;      // Archers (1st/2nd/3rd prof)
+            case 93, 101, 108, 8, 23, 36 -> WeaponStyle.DAGGER;              // Daggers (2nd/3rd prof)
+            default -> WeaponStyle.SWORD;
+        };
+    }
+
+    /** Chapter-scaled base EXP per kill (before CampaignExpRate and party split) so Ch1..Ch5 progress 20 -> 40 -> 52 -> 64 -> 76 -> 80. */
+    static long mobBaseExp(Chapter chapter, boolean isBoss) {
+        if (chapter == null) {
+            return 800L;
+        }
+        final long base = switch (chapter) {
+            case BANDIT_LAIR -> 4_500L;
+            case CATACOMBS -> 14_000L;
+            case CARAVAN -> 35_000L;
+            case ASSAULT -> 120_000L;
+            case LAST_SEAL -> 220_000L;
+        };
+        return isBoss ? (base * 5L) : base;
+    }
+
+    /** Chapter-scaled base SP per kill. */
+    static long mobBaseSp(Chapter chapter, boolean isBoss) {
+        return Math.max(100L, mobBaseExp(chapter, isBoss) / 10L);
+    }
+
+    /** True when at least one real player is in the chapter and every real player is dead simultaneously. */
+    static boolean isFullPartyWipe(int onlineRealPlayers, int aliveRealPlayers) {
+        return (onlineRealPlayers > 0) && (aliveRealPlayers <= 0);
     }
 
     /** Chapter completion adena reward scaled by CampaignAdenaRate (%). */

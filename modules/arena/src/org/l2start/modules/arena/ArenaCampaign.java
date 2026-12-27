@@ -23,6 +23,7 @@ import org.l2jmobius.gameserver.entity.actor.Creature;
 import org.l2jmobius.gameserver.entity.actor.Npc;
 import org.l2jmobius.gameserver.entity.actor.Player;
 import org.l2jmobius.gameserver.entity.actor.enums.player.PlayerClass;
+import org.l2jmobius.gameserver.entity.actor.enums.creature.Team;
 import org.l2jmobius.gameserver.entity.actor.enums.player.ShortcutType;
 import org.l2jmobius.gameserver.entity.actor.holders.player.Shortcut;
 import org.l2jmobius.gameserver.entity.actor.instance.Door;
@@ -81,6 +82,7 @@ final class ArenaCampaign {
     private static final int MP_POTION = 728;
     private static final Object BARRIER_OWNER = new Object();
     private static final Object FURY_OWNER = new Object();
+    private static final Object BOT_WEIGHT_OWNER = new Object();
 
     private final ModuleContext ctx;
     private final ArenaModule module;
@@ -638,6 +640,7 @@ final class ArenaCampaign {
         final Instance instance = InstanceManager.getInstance().createDynamicInstance(0);
         instance.setEjectTime(0);
         instance.setAllowSummon(true);
+        instance.setPvP(true);
         final Run run = new Run(leader, chapter, instance.getId(), withBots);
 
         try {
@@ -655,6 +658,7 @@ final class ArenaCampaign {
             run.members.add(mem);
             runs.put(m.getObjectId(), run);
             m.stopAllEffects();
+            m.setTeam(Team.BLUE);
             m.setCurrentHpMp(m.getMaxHp(), m.getMaxMp());
             m.setCurrentCp(m.getMaxCp());
             final int ox = ThreadLocalRandom.current().nextInt(-60, 61);
@@ -713,8 +717,14 @@ final class ArenaCampaign {
 
     private void setupChapterDoors(Instance instance, Run run, int approxGroup) {
         if (run.chapter == CampaignRules.Chapter.BANDIT_LAIR) {
-            addAndOpenDoors(instance, CampaignRules.BANDIT_OUTER_DOORS);
-            addAndOpenDoors(instance, CampaignRules.BANDIT_INNER_DOORS);
+            addDoors(instance, CampaignRules.BANDIT_OUTER_DOORS);
+            addDoors(instance, CampaignRules.BANDIT_INNER_DOORS);
+            instance.spawnDoors();
+            for (Door d : instance.getDoors()) {
+                d.openMe();
+                d.setIsAttackableDoor(false);
+                d.setInvul(true);
+            }
         } else if (run.chapter == CampaignRules.Chapter.CARAVAN) {
             addAndOpenDoors(instance, CampaignRules.COLISEUM_DOORS);
         } else if (run.chapter == CampaignRules.Chapter.ASSAULT) {
@@ -807,7 +817,9 @@ final class ArenaCampaign {
                     run.members.add(m);
                     runs.put(b.getObjectId(), run);
                     prepareBotForLevel(m, b, lv);
+                    b.setTeam(Team.BLUE);
                     b.teleToLocation(st.x() + ThreadLocalRandom.current().nextInt(-70, 71), st.y() + ThreadLocalRandom.current().nextInt(-70, 71), st.z(), 0, run.instanceId);
+                    finishBotTeleport(b);
                     supply.markPve(b, run.instanceId, Set.of(), true);
                 }
                 makeParty(run, leader);
@@ -847,8 +859,10 @@ final class ArenaCampaign {
                     run.enemyBotIds.add(b.getObjectId());
                     enemyBotOf.put(b.getObjectId(), run);
                     prepareBotForLevel(m, b, level);
+                    b.setTeam(Team.RED);
                     b.setTitle("Культист");
                     b.teleToLocation(at.x() + ThreadLocalRandom.current().nextInt(-80, 81), at.y() + ThreadLocalRandom.current().nextInt(-80, 81), at.z(), 0, run.instanceId);
+                    finishBotTeleport(b);
                     b.broadcastUserInfo();
                     supply.mark(b, run.instanceId, targets, true);
                 }
@@ -867,10 +881,14 @@ final class ArenaCampaign {
         b.getStat().setLevel((byte) lv);
         b.getStat().setExp(ExperienceData.getInstance().getExpForLevel(lv));
         b.getStat().setSp(0);
+        b.removeStatsOwner(BOT_WEIGHT_OWNER);
+        b.addStatFunc(new FuncMul(Stat.WEIGHT_LIMIT, 0x50, BOT_WEIGHT_OWNER, 10.0, null));
         final int grade = CampaignRules.gradeForLevel(lv);
         m.botGrade = grade;
         equipGradeKit(b, grade, m.goal, false);
         ArenaLoadout.relearn(b, null);
+        b.refreshExpertisePenalty();
+        b.refreshOverloaded();
         b.setCurrentHpMp(b.getMaxHp(), b.getMaxMp());
         b.setCurrentCp(b.getMaxCp());
         b.broadcastUserInfo();
@@ -1049,6 +1067,12 @@ final class ArenaCampaign {
         if (cart != null) {
             final double mul = CampaignRules.hpMultiplier(run.groupSize(), true) * (ctx.config().getInt("CampaignBossHpMul") / 100.0);
             cart.addStatFunc(new FuncMul(Stat.MAX_HP, 0x50, cart, Math.max(0.8, mul), null));
+            if (cart.isAttackable()) {
+                cart.asAttackable().setCanReturnToSpawnPoint(false);
+            }
+            cart.setSpawn(null);
+            cart.setRandomWalking(false);
+            cart.setRunning();
             cart.setCurrentHpMp(cart.getMaxHp(), cart.getMaxMp());
             run.cart = cart;
         }
@@ -1138,6 +1162,24 @@ final class ArenaCampaign {
     }
 
     private void tickRevives(Run run, long now) {
+        int onlineReal = 0;
+        int aliveReal = 0;
+        for (Member m : run.members) {
+            if (m.bot) {
+                continue;
+            }
+            final Player p = World.getPlayer(m.id);
+            if ((p != null) && p.isOnline() && (p.getInstanceId() == run.instanceId)) {
+                onlineReal++;
+                if (!p.isDead()) {
+                    aliveReal++;
+                }
+            }
+        }
+        if (CampaignRules.isFullPartyWipe(onlineReal, aliveReal)) {
+            endRun(run, false, "arena.campaign.fail.wipe");
+            return;
+        }
         final long delayMs = Math.max(3, ctx.config().getInt("CampaignReviveSeconds")) * 1000L;
         for (Member m : run.members) {
             final Player p = World.getPlayer(m.id);
@@ -1154,7 +1196,9 @@ final class ArenaCampaign {
                 p.setCurrentCp(p.getMaxCp());
                 final CampaignRules.Pos st = run.chapter.start;
                 p.teleToLocation(st.x(), st.y(), st.z(), 0, run.instanceId);
-                if (!m.bot) {
+                if (m.bot) {
+                    finishBotTeleport(p);
+                } else {
                     p.sendMessage(t(p, "arena.campaign.up"));
                 }
             }
@@ -1171,6 +1215,9 @@ final class ArenaCampaign {
             }
             if (!b.contains(p.getX(), p.getY(), p.getZ())) {
                 p.teleToLocation(st.x(), st.y(), st.z(), 0, run.instanceId);
+                if (m.bot) {
+                    finishBotTeleport(p);
+                }
             }
         }
     }
@@ -1452,8 +1499,11 @@ final class ArenaCampaign {
             return;
         }
         final int expRate = Math.max(1, ctx.config().getInt("CampaignExpRate"));
-        final long baseExp = Math.max(800L, Math.round(npc.getTemplate().getExp()));
-        final long baseSp = Math.max(80L, Math.round(npc.getTemplate().getSP()));
+        final boolean isBoss = (run.boss != null) && (run.boss.getObjectId() == npc.getObjectId());
+        final long tplExp = Math.round(npc.getTemplate().getExp());
+        final long tplSp = Math.round(npc.getTemplate().getSP());
+        final long baseExp = (tplExp > 0) ? tplExp : CampaignRules.mobBaseExp(run.chapter, isBoss);
+        final long baseSp = (tplSp > 0) ? tplSp : CampaignRules.mobBaseSp(run.chapter, isBoss);
         final long exp = (baseExp * expRate) / living.size();
         final long sp = (baseSp * expRate) / living.size();
 
@@ -1529,6 +1579,7 @@ final class ArenaCampaign {
         if (p.isDead()) {
             p.doRevive();
         }
+        p.setTeam(Team.NONE);
         p.setCurrentHpMp(p.getMaxHp(), p.getMaxMp());
         p.setCurrentCp(p.getMaxCp());
         saveProgress(p, null, false);
@@ -1544,12 +1595,26 @@ final class ArenaCampaign {
         if (p == null) {
             return;
         }
-        if (runs.containsKey(p.getObjectId())) {
-            leave(p);
-        } else if (inCampaign.contains(p.getObjectId())) {
+        final int oid = p.getObjectId();
+        final Run run = runs.remove(oid);
+        if (run != null) {
+            run.members.removeIf(m -> m.id == oid);
+            if (p.isDead()) {
+                p.doRevive();
+            }
+            p.setTeam(Team.NONE);
             saveProgress(p, null, false);
             restoreLobbyFromStash(p);
-            inCampaign.remove(p.getObjectId());
+            inCampaign.remove(oid);
+            broadcast(run, t(p, "arena.campaign.left", p.getName()));
+            if (!run.hasOnlinePlayer()) {
+                endRun(run, false, null);
+            }
+        } else if (inCampaign.contains(oid)) {
+            p.setTeam(Team.NONE);
+            saveProgress(p, null, false);
+            restoreLobbyFromStash(p);
+            inCampaign.remove(oid);
         }
     }
 
@@ -1623,8 +1688,11 @@ final class ArenaCampaign {
         for (Member em : run.enemyBots) {
             enemyBotOf.remove(em.id);
             final Player ep = World.getPlayer(em.id);
-            if ((ep != null) && (supply != null)) {
-                supply.despawn(ep);
+            if (ep != null) {
+                ep.setTeam(Team.NONE);
+                if (supply != null) {
+                    supply.despawn(ep);
+                }
             }
         }
         run.enemyBots.clear();
@@ -1634,8 +1702,11 @@ final class ArenaCampaign {
             runs.remove(m.id);
             final Player p = World.getPlayer(m.id);
             if (m.bot) {
-                if ((p != null) && (supply != null)) {
-                    supply.despawn(p);
+                if (p != null) {
+                    p.setTeam(Team.NONE);
+                    if (supply != null) {
+                        supply.despawn(p);
+                    }
                 }
                 continue;
             }
@@ -1643,6 +1714,7 @@ final class ArenaCampaign {
                 if (p.isDead()) {
                     p.doRevive();
                 }
+                p.setTeam(Team.NONE);
                 p.setCurrentHpMp(p.getMaxHp(), p.getMaxMp());
                 p.setCurrentCp(p.getMaxCp());
                 if (!won && (failMsgKey != null)) {
@@ -1830,7 +1902,9 @@ final class ArenaCampaign {
             p.getStat().setExp(ExperienceData.getInstance().getExpForLevel(targetLv));
             ArenaLoadout.relearn(p, null);
         }
-        equipGradeKit(p, chapter.grade, p.getPlayerClass().getId(), true);
+        if (equippedWeaponGrade(p) < chapter.grade) {
+            equipGradeKit(p, chapter.grade, p.getPlayerClass().getId(), true);
+        }
         if (p.getAdena() < chapter.catchUpAdena) {
             p.addAdena(ItemProcessType.REWARD, (int) Math.min(Integer.MAX_VALUE, chapter.catchUpAdena - p.getAdena()), null, true);
         }
@@ -1842,23 +1916,51 @@ final class ArenaCampaign {
         saveProgress(p, null, false);
     }
 
+    private static int equippedWeaponGrade(Player p) {
+        final Item wep = p.getInventory().getPaperdollItem(Inventory.PAPERDOLL_RHAND);
+        if ((wep == null) || (wep.getTemplate() == null)) {
+            return -1;
+        }
+        return switch (wep.getTemplate().getCrystalType()) {
+            case D -> 0;
+            case C -> 1;
+            case B -> 2;
+            case A -> 3;
+            case S -> 4;
+            default -> -1;
+        };
+    }
+
     private void equipGradeKit(Player p, int grade, int classId, boolean lockItems) {
         final int g = Math.max(0, Math.min(4, grade));
-        final boolean mage = p.isMageClass();
+        final CampaignRules.WeaponStyle style = CampaignRules.weaponStyle(classId, p.isMageClass());
         final int variant = Math.floorMod(p.getObjectId(), 8);
-        final int[][][] armorTable = mage ? ArenaDefense.BOT_ROBE_SETS : ArenaDefense.BOT_HEAVY_SETS;
+        final int[][][] armorTable = switch (style) {
+            case MAGE -> ArenaDefense.BOT_ROBE_SETS;
+            case BOW, DAGGER -> ArenaDefense.BOT_LIGHT_SETS;
+            default -> ArenaDefense.BOT_HEAVY_SETS;
+        };
+        final int[][] wepTable = switch (style) {
+            case MAGE -> ArenaDefense.BOT_MAGE_WEP_SETS;
+            case DUAL -> ArenaDefense.BOT_DUAL_SETS;
+            case BOW -> ArenaDefense.BOT_BOW_SETS;
+            case DAGGER -> ArenaDefense.BOT_DAGGER_SETS;
+            case SWORD -> ArenaDefense.BOT_SWORD_SETS;
+        };
         final int[] armor = armorTable[g][Math.floorMod(variant, armorTable[g].length)];
-        final int[][] wepTable = mage ? ArenaDefense.BOT_MAGE_WEP_SETS : ArenaDefense.BOT_SWORD_SETS;
         final int weapon = wepTable[g][Math.floorMod(variant, wepTable[g].length)];
 
         for (int id : armor) {
             giveAndEquip(p, id, 1, true, lockItems);
         }
         giveAndEquip(p, weapon, 1, true, lockItems);
+        if (style == CampaignRules.WeaponStyle.BOW) {
+            giveAndEquip(p, ARROWS[g], 1500, false, lockItems);
+        }
         for (int id : JEWELS[g]) {
             giveAndEquip(p, id, 1, true, lockItems);
         }
-        final int shotId = mage ? SPIRITSHOTS[g] : SOULSHOTS[g];
+        final int shotId = (style == CampaignRules.WeaponStyle.MAGE) ? SPIRITSHOTS[g] : SOULSHOTS[g];
         giveAndEquip(p, shotId, 2000, false, lockItems);
         giveAndEquip(p, HP_POTION, 40, false, lockItems);
         giveAndEquip(p, MP_POTION, 40, false, lockItems);
@@ -1867,6 +1969,12 @@ final class ArenaCampaign {
             p.sendPacket(new ExAutoSoulShot(shotId, 1));
         }
         p.rechargeShots(true, true);
+    }
+
+    private static void finishBotTeleport(Player bot) {
+        if ((bot != null) && bot.isTeleporting()) {
+            bot.onTeleported();
+        }
     }
 
     private void giveAndEquip(Player p, int itemId, int count, boolean equip, boolean lock) {

@@ -156,4 +156,67 @@ class CampaignRulesTest {
         assertTrue(json.contains("\"CampaignPartySize\""));
         assertTrue(json.contains("\"CampaignBots\""));
     }
+
+    @Test
+    void weaponStyleEquipsDualsForBdSwsBowsForArchersAndDaggersForDaggers() {
+        assertEquals(CampaignRules.WeaponStyle.DUAL, CampaignRules.weaponStyle(107, false)); // Spectral Dancer (BD)
+        assertEquals(CampaignRules.WeaponStyle.DUAL, CampaignRules.weaponStyle(100, false)); // Sword Muse (SWS)
+        assertEquals(CampaignRules.WeaponStyle.BOW, CampaignRules.weaponStyle(92, false));   // Sagittarius
+        assertEquals(CampaignRules.WeaponStyle.BOW, CampaignRules.weaponStyle(102, false));  // Moonlight Sentinel
+        assertEquals(CampaignRules.WeaponStyle.BOW, CampaignRules.weaponStyle(109, false));  // Ghost Sentinel
+        assertEquals(CampaignRules.WeaponStyle.DAGGER, CampaignRules.weaponStyle(93, false)); // Adventurer
+        assertEquals(CampaignRules.WeaponStyle.MAGE, CampaignRules.weaponStyle(97, true));   // Cardinal
+        assertEquals(CampaignRules.WeaponStyle.SWORD, CampaignRules.weaponStyle(90, false)); // Phoenix Knight
+    }
+
+    @Test
+    void chapterBaseExpScalesAcrossChaptersAndBosses() {
+        long prev = 0;
+        for (CampaignRules.Chapter ch : CampaignRules.Chapter.values()) {
+            final long mob = CampaignRules.mobBaseExp(ch, false);
+            final long boss = CampaignRules.mobBaseExp(ch, true);
+            assertTrue(mob > prev, "EXP should grow with chapter: " + ch);
+            assertTrue(boss > mob, "Boss EXP should exceed mob EXP: " + ch);
+            assertTrue(CampaignRules.mobBaseSp(ch, false) > 0);
+            prev = mob;
+        }
+    }
+
+    @Test
+    void fullPartyWipeDetectionWorks() {
+        assertFalse(CampaignRules.isFullPartyWipe(0, 0));
+        assertFalse(CampaignRules.isFullPartyWipe(1, 1));
+        assertFalse(CampaignRules.isFullPartyWipe(3, 1));
+        assertTrue(CampaignRules.isFullPartyWipe(1, 0));
+        assertTrue(CampaignRules.isFullPartyWipe(4, 0));
+    }
+
+    @Test
+    void regressionGuardsOnRuntimeFixes() throws Exception {
+        final String campSrc = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaCampaign.java"), StandardCharsets.UTF_8);
+        // Bug 1: bots must complete teleport with onTeleported()
+        assertTrue(campSrc.contains("finishBotTeleport("), "bots must call onTeleported() after teleport");
+        assertTrue(campSrc.contains("bot.onTeleported()"));
+        // Bug 2: BD/SWS duals + archer bows/arrows + weight limit
+        assertTrue(campSrc.contains("ArenaDefense.BOT_DUAL_SETS"));
+        assertTrue(campSrc.contains("ArenaDefense.BOT_BOW_SETS"));
+        assertTrue(campSrc.contains("ARROWS[g]"));
+        assertTrue(campSrc.contains("BOT_WEIGHT_OWNER"));
+        // Bug 3: Chapter 1 spawns outer + inner doors once (no double addAndOpenDoors)
+        assertFalse(campSrc.contains("addAndOpenDoors(instance, CampaignRules.BANDIT_OUTER_DOORS)"), "Ch1 must not double-spawn doors");
+        // Bug 4: Chapter 3 caravan must not returnHome
+        assertTrue(campSrc.contains("setCanReturnToSpawnPoint(false)"));
+        assertTrue(campSrc.contains("cart.setSpawn(null)"));
+        assertTrue(campSrc.contains("cart.setRandomWalking(false)"));
+        // Bug 5: onLogout inside a chapter must restore lobby stash and clear inCampaign
+        assertTrue(campSrc.contains("restoreLobbyFromStash(p);"));
+        // Bug 7: PvP instance + Team BLUE/RED for enemy bots
+        assertTrue(campSrc.contains("instance.setPvP(true)"));
+        assertTrue(campSrc.contains("Team.RED"));
+        assertTrue(campSrc.contains("Team.BLUE"));
+        // Bug 8: full-party wipe uses fail.wipe & shop title uses Кампания
+        assertTrue(campSrc.contains("arena.campaign.fail.wipe"));
+        assertTrue(ArenaShop.defenseRootHtml("GM Shop - Кампания").contains("GM Shop - Кампания"));
+        assertTrue(ArenaShop.defensePageHtml("gmstore/gear/weapons.htm", "GM Shop - Кампания").contains("GM Shop - Кампания"));
+    }
 }
