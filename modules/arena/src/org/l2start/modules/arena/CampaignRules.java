@@ -148,8 +148,7 @@ final class CampaignRules {
         new Pos(151570, 46730, -3400)
     };
 
-    /** Bridge approach in front of the closed outer gates so allied bots fight without clipping closed gates. */
-    static final Pos CH4_OUTER_GARRISON = new Pos(86000, -19050, -1870);
+    static final Pos CH4_OUTER_GARRISON = new Pos(85300, -18150, -1792);
     static final Pos CH4_YARD_GARRISON = new Pos(82800, -16000, -1888);
     static final Pos CH4_SANCTUM = new Pos(80150, -15440, -1800);
 
@@ -415,6 +414,30 @@ final class CampaignRules {
     /** True when at least one real player is in the chapter and every real player is dead simultaneously. */
     static boolean isFullPartyWipe(int onlineRealPlayers, int aliveRealPlayers) {
         return (onlineRealPlayers > 0) && (aliveRealPlayers <= 0);
+    }
+
+    // Bandit Stronghold gate lines (Doors.xml nodes). Outer: start / bridge side is negative, courtyard positive.
+    // Inner: courtyard side is negative (x > 80818), sanctum side positive (x < 80818).
+    private static final int[] OUTER_GATE_LINE = { 85206, -18466, 85633, -18118 };
+    private static final int INNER_GATE_X = 80818;
+
+    private static double outerGateSide(int x, int y) {
+        final int[] l = OUTER_GATE_LINE;
+        return ((double) (l[2] - l[0]) * (y - l[1])) - ((double) (l[3] - l[1]) * (x - l[0]));
+    }
+
+    /**
+     * Chapter 4: true when (x, y) is behind a gate that is still closed, i.e. an allied bot in front of that gate cannot
+     * reach it. Such targets are left out of the bot hunt until the gate is broken; the closed gate itself is the target.
+     */
+    static boolean behindClosedGate(boolean outerBreached, boolean innerBreached, int x, int y) {
+        if (!outerBreached) {
+            return outerGateSide(x, y) > 0;
+        }
+        if (!innerBreached) {
+            return x < INNER_GATE_X;
+        }
+        return false;
     }
 
     /** Chapter completion adena reward scaled by CampaignAdenaRate (%). */

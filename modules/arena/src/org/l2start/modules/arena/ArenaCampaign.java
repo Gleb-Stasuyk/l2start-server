@@ -937,6 +937,28 @@ final class ArenaCampaign {
         return ids;
     }
 
+    /** Chapter 4: a living target behind a gate that is still closed cannot be reached by allied bots in front of it. */
+    private static boolean behindClosedGate(Run run, Creature c) {
+        return (run.chapter == CampaignRules.Chapter.ASSAULT) && CampaignRules.behindClosedGate(run.outerBreached, run.innerBreached, c.getX(), c.getY());
+    }
+
+    /** Chapter 4: closed, unbroken gates of the current line (outer first, then inner) for allied bots to breach. */
+    private void addClosedGates(Run run, Set<Integer> out) {
+        if ((run.chapter != CampaignRules.Chapter.ASSAULT) || (run.outerBreached && run.innerBreached)) {
+            return;
+        }
+        final Instance inst = InstanceManager.getInstance().getInstance(run.instanceId);
+        if (inst == null) {
+            return;
+        }
+        final Set<Integer> line = run.outerBreached ? run.innerDoorIds : run.outerDoorIds;
+        for (Door d : inst.getDoors()) {
+            if (line.contains(d.getObjectId()) && d.isSpawned() && !d.isDead() && !d.isOpen() && d.isAttackableDoor()) {
+                out.add(d.getObjectId());
+            }
+        }
+    }
+
     private void markAlliedBots(Run run) {
         if ((matches == null) || (matches.bots == null)) {
             return;
@@ -944,18 +966,19 @@ final class ArenaCampaign {
         final BotSupply supply = matches.bots;
         final Set<Integer> pveTargets = new HashSet<>();
         for (Npc n : run.mobs) {
-            if ((n != null) && n.isSpawned() && !n.isDead()) {
+            if ((n != null) && n.isSpawned() && !n.isDead() && !behindClosedGate(run, n)) {
                 pveTargets.add(n.getObjectId());
             }
         }
         for (Npc obj : run.objectives) {
-            if ((obj != null) && obj.isSpawned() && !obj.isDead() && obj.isAttackable()) {
+            if ((obj != null) && obj.isSpawned() && !obj.isDead() && obj.isAttackable() && !behindClosedGate(run, obj)) {
                 pveTargets.add(obj.getObjectId());
             }
         }
-        if ((run.boss != null) && run.boss.isSpawned() && !run.boss.isDead()) {
+        if ((run.boss != null) && run.boss.isSpawned() && !run.boss.isDead() && !behindClosedGate(run, run.boss)) {
             pveTargets.add(run.boss.getObjectId());
         }
+        addClosedGates(run, pveTargets);
         final Set<Integer> pvpTargets = new HashSet<>();
         for (Member em : run.enemyBots) {
             final Player ep = World.getPlayer(em.id);

@@ -9,6 +9,7 @@ import org.l2jmobius.gameserver.entity.WorldObject;
 import org.l2jmobius.gameserver.entity.World;
 import org.l2jmobius.gameserver.entity.actor.Attackable;
 import org.l2jmobius.gameserver.entity.actor.Creature;
+import org.l2jmobius.gameserver.entity.actor.instance.Door;
 import org.l2jmobius.gameserver.entity.actor.Npc;
 import org.l2jmobius.gameserver.entity.actor.Player;
 import org.l2jmobius.gameserver.entity.actor.Summon;
@@ -291,7 +292,24 @@ final class MobiusWorldView implements WorldView {
 
     @Override
     public NpcView npc(int objectId) {
-        return World.findObject(objectId) instanceof Npc n ? view(n) : null;
+        final WorldObject o = World.findObject(objectId);
+        if (o instanceof Npc n) {
+            return view(n);
+        }
+        // Campaign gates: a PvE-marked bot hunts a closed attackable door only when the arena module listed it among its targets.
+        if ((o instanceof Door d) && arenaPve() && arenaMobs().contains(objectId)) {
+            return doorView(d);
+        }
+        return null;
+    }
+
+    /** A door as a hunt target: dead or open = done, so the bot moves on through the passage. */
+    private NpcView doorView(Door d) {
+        final Pos at = pos(d);
+        final boolean done = d.isDead() || d.isOpen() || !d.isAttackableDoor();
+        return new NpcView(d.getObjectId(), d.getId(), d.getName(), d.getLevel(), at, at.distance(self.pos()),
+            d.getMaxHp() <= 0 ? 0 : (d.getCurrentHp() * 100) / d.getMaxHp(), done,
+            false, false, !done && !d.isInvul(), 0, false, NpcView.MELEE, false, 0, d.getHeading(), false, false, false);
     }
 
     @Override

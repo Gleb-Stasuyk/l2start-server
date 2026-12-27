@@ -219,4 +219,29 @@ class CampaignRulesTest {
         assertTrue(ArenaShop.defenseRootHtml("GM Shop - Кампания").contains("GM Shop - Кампания"));
         assertTrue(ArenaShop.defensePageHtml("gmstore/gear/weapons.htm", "GM Shop - Кампания").contains("GM Shop - Кампания"));
     }
+
+    @Test
+    void chapter4TargetsBehindClosedGatesAreHiddenFromAlliedBots() {
+        // Original outer garrison stands behind the outer gates; the chapter start is in front of them.
+        assertEquals(85300, CampaignRules.CH4_OUTER_GARRISON.x());
+        assertEquals(-18150, CampaignRules.CH4_OUTER_GARRISON.y());
+        final CampaignRules.Pos start = CampaignRules.Chapter.ASSAULT.start;
+        assertFalse(CampaignRules.behindClosedGate(false, false, start.x(), start.y()), "start is in front of the outer gate");
+        assertTrue(CampaignRules.behindClosedGate(false, false, CampaignRules.CH4_OUTER_GARRISON.x(), CampaignRules.CH4_OUTER_GARRISON.y()), "outer garrison is behind the closed outer gate");
+        assertTrue(CampaignRules.behindClosedGate(false, false, CampaignRules.CH4_YARD_GARRISON.x(), CampaignRules.CH4_YARD_GARRISON.y()));
+        // Outer gate broken: yard is reachable, sanctum is behind the closed inner gate.
+        assertFalse(CampaignRules.behindClosedGate(true, false, CampaignRules.CH4_YARD_GARRISON.x(), CampaignRules.CH4_YARD_GARRISON.y()));
+        assertTrue(CampaignRules.behindClosedGate(true, false, CampaignRules.CH4_SANCTUM.x(), CampaignRules.CH4_SANCTUM.y()), "sanctum is behind the closed inner gate");
+        // Both broken: nothing is hidden.
+        assertFalse(CampaignRules.behindClosedGate(true, true, CampaignRules.CH4_SANCTUM.x(), CampaignRules.CH4_SANCTUM.y()));
+    }
+
+    @Test
+    void alliedBotsAreGivenClosedCampaignGates() throws Exception {
+        final String campSrc = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaCampaign.java"), StandardCharsets.UTF_8);
+        assertTrue(campSrc.contains("addClosedGates(run, pveTargets);"), "closed chapter 4 gates must be allied bot targets");
+        final String viewSrc = Files.readString(MOD.resolve("../bots-core/src/org/l2start/bots/core/MobiusWorldView.java"), StandardCharsets.UTF_8);
+        assertTrue(viewSrc.contains("o instanceof Door d"), "PvE bot view must resolve listed doors");
+        assertTrue(viewSrc.contains("arenaMobs().contains(objectId)"), "doors are visible only when listed as targets");
+    }
 }
