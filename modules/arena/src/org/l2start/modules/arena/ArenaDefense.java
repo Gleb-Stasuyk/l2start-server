@@ -3032,7 +3032,9 @@ final class ArenaDefense {
                 raiderIds.add(p.getObjectId());
             }
         }
-        final boolean fight = (r.phase == Phase.FIGHT) && (!mobs.isEmpty() || !raiderIds.isEmpty());
+        final boolean waveFight = (r.phase == Phase.FIGHT);
+        // Living targets only — empty mid-wave (pending spawns) must not clear Phase.FIGHT for songs/dances.
+        final boolean fight = waveFight && (!mobs.isEmpty() || !raiderIds.isEmpty());
         for (Member m : r.members) {
             if (!m.bot) {
                 continue;
@@ -3046,7 +3048,7 @@ final class ArenaDefense {
                     upgradeBotGear(m, p);
                     maintainBotConsumables(m, p);
                 }
-                supply.markDefense(p, r.instanceId, mobs, raiderIds, fight && !p.isDead());
+                supply.markDefense(p, r.instanceId, mobs, raiderIds, fight && !p.isDead(), waveFight && !p.isDead());
             }
         }
     }

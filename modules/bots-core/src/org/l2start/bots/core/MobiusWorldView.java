@@ -145,6 +145,12 @@ final class MobiusWorldView implements WorldView {
     }
 
     @Override
+    public boolean arenaWaveFight() {
+        final ArenaFightBoard.Entry arena = ArenaFightBoard.get(p.getObjectId());
+        return (arena != null) && arena.defense() && arena.waveFight();
+    }
+
+    @Override
     public java.util.Set<Integer> arenaMobs() {
         final ArenaFightBoard.Entry arena = ArenaFightBoard.get(p.getObjectId());
         return ((arena != null) && arena.pve()) ? arena.enemies() : java.util.Set.of();

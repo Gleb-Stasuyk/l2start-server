@@ -71,6 +71,8 @@ public final class BasicBrain implements Brain {
      * Waves may share hold buffs via {@link #waveHunt}; Campaign / Dominion stay out.
      */
     private boolean defenseRun;
+    /** Defense {@link WorldView#arenaWaveFight()} — songs/dances only while Phase.FIGHT. */
+    private boolean defenseWaveFight;
     /** Defense: this BD/SWS already claimed the current buff-gather cycle (board arbitration). */
     private boolean waveBuffAnnounced;
     /** Party line BD/SWS say before the first song/dance (Defense). */
@@ -83,7 +85,12 @@ public final class BasicBrain implements Brain {
     static final long WAVE_BUFF_ROLL_MS = 4_000L;
     /** Minimum gap between automatic (not «баф») gather cycles. */
     static final long WAVE_BUFF_CYCLE_GAP_MS = 60_000L;
-    /** Song/dance affect range is ~1000; gather spots stay inside this. */
+    /** Stock song/dance {@code affectRange} (Interlude skill data). */
+    static final int WAVE_SONG_AFFECT_RANGE = 1000;
+    /**
+     * Safe margin inside {@link #WAVE_SONG_AFFECT_RANGE}: bots already within this of the dancer
+     * skip the gather run and may keep fighting; outsiders come to distinct spots.
+     */
     static final int WAVE_GATHER_RANGE = 900;
     /** Auto-renew songs/dances when this many seconds remain (~120 s duration). */
     static final int WAVE_SONG_RENEW_SEC = 18;
@@ -234,6 +241,7 @@ public final class BasicBrain implements Brain {
     private long pveTick(BrainContext ctx, WorldView w, SelfView me, long now) {
         waveHunt = true;
         defenseRun = w.arenaDefense();
+        defenseWaveFight = defenseRun && w.arenaWaveFight();
         try {
             started = true;
             standIfSitting(ctx, me);
@@ -242,6 +250,10 @@ public final class BasicBrain implements Brain {
                 if (waveBuffAsked && (waveBuffAskedUntil > 0) && (now >= waveBuffAskedUntil)) {
                     waveBuffAsked = false;
                     waveBuffAskedUntil = 0;
+                }
+                // Wave ended (WAIT/BREAK): stop song/dance cycle and release the group.
+                if (!defenseWaveFight) {
+                    releaseSongCycle(w, me);
                 }
             }
             if (me.dead()) {
@@ -413,6 +425,7 @@ public final class BasicBrain implements Brain {
     private void clearDefenseState() {
         waveHunt = false;
         defenseRun = false;
+        defenseWaveFight = false;
         waveBuffAnnounced = false;
         waveBuffAsked = false;
         waveBuffAskedUntil = 0;
@@ -421,6 +434,15 @@ public final class BasicBrain implements Brain {
         defOrder = DefenseOrder.AUTO;
         defOrderFrom = 0;
         defHoldAt = null;
+    }
+
+    /** End BD/SWS gather when the wave is over (WAIT/BREAK). */
+    private void releaseSongCycle(WorldView w, SelfView me) {
+        final var g = w.arenaBuffGather();
+        if (g != null) {
+            w.endArenaBuffGather(g.atObjectId());
+        }
+        waveBuffAnnounced = false;
     }
 
     /** Party chat from real players (commands). Gather is via {@link WorldView#arenaBuffGather()}, not bot chat. */
@@ -533,6 +555,10 @@ public final class BasicBrain implements Brain {
      */
     private long defenseBuffCycle(BrainContext ctx, WorldView w, SelfView me, long now) {
         if (!defenseRun) {
+            return 0;
+        }
+        // Songs/dances only during Phase.FIGHT — not WAIT/BREAK / pre-start, even on «баф».
+        if (!defenseWaveFight) {
             return 0;
         }
         releaseStaleGather(w, me, now);
@@ -685,7 +711,7 @@ public final class BasicBrain implements Brain {
      * the dancer/singer. Slots use the full member set including self (party() excludes self live).
      */
     private long defenseGather(BrainContext ctx, WorldView w, SelfView me, long now) {
-        if (!defenseRun) {
+        if (!defenseRun || !defenseWaveFight) {
             return 0;
         }
         final var g = w.arenaBuffGather();
@@ -694,6 +720,10 @@ public final class BasicBrain implements Brain {
         }
         final PartyMember at = partyMember(w, g.atObjectId());
         if ((at == null) || at.dead()) {
+            return 0;
+        }
+        // Already inside song/dance radius — keep fighting / current action; only outsiders come in.
+        if (me.pos().distance2d(at.pos()) <= WAVE_GATHER_RANGE) {
             return 0;
         }
         // Second BD/SWS past warn: stop gathering idle — cast in the same window.
@@ -3420,8 +3450,8 @@ public final class BasicBrain implements Brain {
         if (rbInParty && (!"PROPHET".equals(rbRole) || !peace || rbBuffAsked)) {
             return 0; // RB party: only the prophet buffs — Wind Walk in town here; the full set on "баф" is rbBuffSession
         }
-        // Defense BD/SWS: if nobody is in song range, start a gather so the party can close in.
-        final boolean dancer = defenseRun && (PartyBuffs.isBladedancer(me.classId()) || PartyBuffs.isSwordsinger(me.classId()));
+        // Defense BD/SWS during Phase.FIGHT: if nobody is in song range, start a gather so outsiders close in.
+        final boolean dancer = defenseWaveFight && (PartyBuffs.isBladedancer(me.classId()) || PartyBuffs.isSwordsinger(me.classId()));
         if (dancer) {
             boolean anyInSongRange = false;
             boolean anyNeed = false;
@@ -3458,6 +3488,10 @@ public final class BasicBrain implements Brain {
                 ? PartyBuffs.wanted(me.classId(), m.classId(), peace)
                 : PartyBuffs.filterLearnable(PartyBuffs.wanted(me.classId(), m.classId(), peace), known);
             for (int id : buffIds) {
+                // Songs/dances: Defense Phase.FIGHT only (not WAIT/BREAK), including on «баф».
+                if (defenseRun && PartyBuffs.isSongOrDance(id) && !defenseWaveFight) {
+                    continue;
+                }
                 final SkillView s = skill(me, id);
                 final String key = id + ">" + m.objectId();
                 final int range = defenseRun ? buffCastRange(s, id) : 600;
@@ -3568,6 +3602,9 @@ public final class BasicBrain implements Brain {
                 ? PartyBuffs.wanted(me.classId(), m.classId(), peace)
                 : PartyBuffs.filterLearnable(PartyBuffs.wanted(me.classId(), m.classId(), peace), known);
             for (int id : buffIds) {
+                if (defenseRun && PartyBuffs.isSongOrDance(id) && !defenseWaveFight) {
+                    continue;
+                }
                 final SkillView s = skill(me, id);
                 final String key = id + ">" + m.objectId();
                 final int range = defenseRun ? buffCastRange(s, id) : 600;

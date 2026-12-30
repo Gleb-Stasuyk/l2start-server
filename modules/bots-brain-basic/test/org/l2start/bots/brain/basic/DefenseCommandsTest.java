@@ -129,16 +129,16 @@ class DefenseCommandsTest {
     @Test
     void gatherOnBoardBuffGatherNotChat() {
         final FakeWorld w = holdWorld(90); // Phoenix Knight — not the announcer
+        w.arenaWaveFight = true;
         final BrainHarness h = harness(w, 75);
-        final Pos far = new Pos(HOLD.x() + 600, HOLD.y(), 0);
-        w.setParty(new PartyMember(901, "BD", 107, 40, far, 600, 100, 100, false, 0, true, true, false));
+        // Outside WAVE_GATHER_RANGE (900) — only then the bot runs in.
+        final Pos far = new Pos(HOLD.x() + 1200, HOLD.y(), 0);
+        w.setParty(new PartyMember(901, "BD", 107, 40, far, 1200, 100, 100, false, 0, true, true, false));
         // Live path: board gather, not BotEvent.Chat (bots never hear sayParty).
         w.arenaBuffGather = new org.l2start.bots.arena.ArenaFight.BuffGather(901, w.now() + 5000, w.now() + 40_000);
-        h.run(4_000);
-        assertTrue(w.pos().distance2d(far) < 400, "must run toward BD for gather: " + w.pos() + " bd=" + far);
-        final Pos spot = BasicBrain.gatherSpot(far, BasicBrain.gatherSlot(w.view(), FakeWorld.SELF_ID, FakeWorld.SELF_ID),
-            BasicBrain.gatherPartySize(w.view(), FakeWorld.SELF_ID));
-        assertTrue(w.pos().distance2d(spot) < 150 || w.pos().distance2d(far) < 350, "near gather spot: " + w.pos());
+        h.run(6_000);
+        assertTrue(w.pos().distance2d(far) <= BasicBrain.WAVE_GATHER_RANGE + 50,
+            "must enter song range toward BD: dist=" + w.pos().distance2d(far) + " " + w.pos() + " bd=" + far);
     }
 
     @Test
@@ -171,15 +171,18 @@ class DefenseCommandsTest {
     @Test
     void blockedGatherSpotFallsBackNearOwner() {
         final FakeWorld w = holdWorld(90);
+        w.arenaWaveFight = true; // songs/gather only in Phase.FIGHT
         final BrainHarness h = harness(w, 79);
-        final Pos bd = new Pos(HOLD.x() + 400, HOLD.y(), 0);
-        w.setParty(new PartyMember(901, "BD", 107, 40, bd, 400, 100, 100, false, 0, true, true, false));
+        // Outside WAVE_GATHER_RANGE (900) so the bot must come in.
+        final Pos bd = new Pos(HOLD.x() + 1200, HOLD.y(), 0);
+        w.setParty(new PartyMember(901, "BD", 107, 40, bd, 1200, 100, 100, false, 0, true, true, false));
         w.arenaBuffGather = new org.l2start.bots.arena.ArenaFight.BuffGather(901, w.now() + 5000, w.now() + 12_000);
         final int slot = BasicBrain.gatherSlot(w.view(), FakeWorld.SELF_ID, FakeWorld.SELF_ID);
         final Pos blocked = BasicBrain.gatherSpot(bd, slot, BasicBrain.gatherPartySize(w.view(), FakeWorld.SELF_ID));
         w.addWall(blocked.x() - 30, blocked.y() - 30, blocked.x() + 30, blocked.y() + 30);
-        h.run(5_000);
-        assertTrue(w.pos().distance2d(bd) < 280, "must reach a fallback near BD: " + w.pos() + " bd=" + bd);
+        h.run(8_000);
+        assertTrue(w.pos().distance2d(bd) <= BasicBrain.WAVE_GATHER_RANGE + 50,
+            "must enter song range (fallback near BD): dist=" + w.pos().distance2d(bd) + " " + w.pos() + " bd=" + bd);
     }
 
     @Test

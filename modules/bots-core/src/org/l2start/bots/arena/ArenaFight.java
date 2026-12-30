@@ -33,8 +33,16 @@ public interface ArenaFight {
     /**
      * Defense run: PvE hunt of {@code mobs} and/or PvP vs {@code rivals} (mid-wave raiders), with Defense party commands /
      * BD-SWS gather. Stays on the PvE brain path so orders survive when only raiders remain.
+     * {@code started} = there are living targets to engage; {@code waveFight} = run {@code Phase.FIGHT}
+     * (songs/dances), which stays true even while spawns are empty mid-wave.
      */
     default void setDefense(int objectId, int gameId, Set<Integer> mobs, Set<Integer> rivals, boolean started) {
+        setDefense(objectId, gameId, mobs, rivals, started, started);
+    }
+
+    /** @param waveFight Defense {@code Phase.FIGHT} (not WAIT/BREAK), independent of living mobs. */
+    default void setDefense(int objectId, int gameId, Set<Integer> mobs, Set<Integer> rivals, boolean started,
+            boolean waveFight) {
         if ((rivals == null) || rivals.isEmpty()) {
             setPve(objectId, gameId, mobs, started);
         } else {

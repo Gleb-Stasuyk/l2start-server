@@ -11,14 +11,20 @@ final class ArenaFightBoard implements ArenaFight {
     /**
      * {@code pve}: enemies are npc object ids, not players. {@code rivals}: campaign / Defense raiders — enemy player
      * object ids the PvE bot may also fight. {@code defense}: Defense run (party commands + BD/SWS gather).
+     * {@code waveFight}: Defense {@code Phase.FIGHT} (songs/dances), independent of living targets.
      */
-    record Entry(int gameId, Set<Integer> enemies, boolean started, boolean pve, Set<Integer> rivals, boolean defense) {
+    record Entry(int gameId, Set<Integer> enemies, boolean started, boolean pve, Set<Integer> rivals, boolean defense,
+        boolean waveFight) {
         Entry(int gameId, Set<Integer> enemies, boolean started, boolean pve) {
-            this(gameId, enemies, started, pve, Set.of(), false);
+            this(gameId, enemies, started, pve, Set.of(), false, false);
         }
 
         Entry(int gameId, Set<Integer> enemies, boolean started, boolean pve, Set<Integer> rivals) {
-            this(gameId, enemies, started, pve, rivals, false);
+            this(gameId, enemies, started, pve, rivals, false, false);
+        }
+
+        Entry(int gameId, Set<Integer> enemies, boolean started, boolean pve, Set<Integer> rivals, boolean defense) {
+            this(gameId, enemies, started, pve, rivals, defense, false);
         }
     }
 
@@ -56,8 +62,14 @@ final class ArenaFightBoard implements ArenaFight {
 
     @Override
     public void setDefense(int objectId, int gameId, Set<Integer> mobs, Set<Integer> rivals, boolean started) {
+        setDefense(objectId, gameId, mobs, rivals, started, started);
+    }
+
+    @Override
+    public void setDefense(int objectId, int gameId, Set<Integer> mobs, Set<Integer> rivals, boolean started,
+            boolean waveFight) {
         MARKS.put(objectId, new Entry(gameId, Set.copyOf(mobs == null ? Set.of() : mobs), started, true,
-            Set.copyOf(rivals == null ? Set.of() : rivals), true));
+            Set.copyOf(rivals == null ? Set.of() : rivals), true, waveFight));
     }
 
     @Override

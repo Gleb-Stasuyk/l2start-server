@@ -36,6 +36,14 @@ interface BotSupply {
      * Default falls back to campaign marking.
      */
     default void markDefense(Player bot, int gameId, Set<Integer> mobs, Set<Integer> rivals, boolean started) {
+        markDefense(bot, gameId, mobs, rivals, started, started);
+    }
+
+    /**
+     * @param waveFight Defense {@code Phase.FIGHT} (songs/dances), independent of whether mobs/raiders are alive.
+     */
+    default void markDefense(Player bot, int gameId, Set<Integer> mobs, Set<Integer> rivals, boolean started,
+            boolean waveFight) {
         markCampaign(bot, gameId, mobs, rivals, started);
     }
 

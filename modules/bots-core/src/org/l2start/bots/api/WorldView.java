@@ -94,9 +94,17 @@ public interface WorldView {
         return false;
     }
 
-    /** Arena PvE: the wave is on. False = hold still. */
+    /** Arena PvE: living targets to engage. False = no mobs/raiders right now (may still be mid-wave). */
     default boolean arenaGo() {
         return false;
+    }
+
+    /**
+     * Defense: run is in {@code Phase.FIGHT} (not WAIT/BREAK). True even when {@link #arenaGo()} is false
+     * because spawns are empty mid-wave. Songs/dances use this; ordinary long buffs do not need it.
+     */
+    default boolean arenaWaveFight() {
+        return arenaGo();
     }
 
     /** Arena PvE: npc object ids of the living monsters of this wave. */

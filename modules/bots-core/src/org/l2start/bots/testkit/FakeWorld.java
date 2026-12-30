@@ -176,8 +176,13 @@ public final class FakeWorld {
     public int classId = -1;
     /** Arena / Defense PvE: when true, BasicBrain uses {@link #arenaGo} and {@link #arenaMobs} instead of world hunt. */
     public boolean arenaPve;
-    /** Arena PvE: wave is fighting. False = hold (heal / party buffs between waves). */
+    /** Arena PvE: living targets to engage. False = no mobs/raiders right now (may still be mid-wave). */
     public boolean arenaGo;
+    /**
+     * Defense {@code Phase.FIGHT}. Independent of {@link #arenaGo}: true mid-wave even with empty spawns.
+     * Songs/dances require this; ordinary long buffs do not.
+     */
+    public boolean arenaWaveFight;
     /** Defense run mark (party commands + BD/SWS gather). */
     public boolean arenaDefense;
     /** Match id shared by bots of one Defense/arena instance. */
@@ -948,6 +953,11 @@ public final class FakeWorld {
             @Override
             public boolean arenaGo() {
                 return arenaGo;
+            }
+
+            @Override
+            public boolean arenaWaveFight() {
+                return arenaWaveFight;
             }
 
             @Override
