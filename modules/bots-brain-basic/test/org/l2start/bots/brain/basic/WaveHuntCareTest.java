@@ -186,6 +186,43 @@ class WaveHuntCareTest {
         assertEquals(owner, shared.arenaBuffGather.atObjectId());
     }
 
+    @Test
+    void fullyBuffedBdKeepsFightIdAcrossTicks() {
+        final FakeWorld w = holdWorld(107);
+        w.arenaGo = true;
+        w.addSkill(271, SkillView.Kind.OTHER, 20, 2000);
+        w.addMob(2, 80, beside(w, 200)); // high HP so the fight lasts across ticks
+        final int mobId = w.mobs().values().iterator().next().objectId;
+        w.arenaMobs.add(mobId);
+        final BrainHarness h = harness(w, 83);
+        w.setParty(mate(beside(w, 100), 2));
+        w.setMp(w.maxMp());
+        w.putEffect(900, 271, 120); // only known dance already on the mate
+        h.run(2_000);
+        final BasicBrain b = (BasicBrain) h.brain();
+        assertTrue(b.fightId() != 0, "should engage: " + h.notes());
+        final int id = b.fightId();
+        final long since = b.fightSince();
+        h.run(3_000);
+        assertEquals(id, b.fightId(), "fully buffed BD must keep fightId: " + h.notes());
+        assertEquals(since, b.fightSince(), "must not restart via startFight each tick: " + h.notes());
+    }
+
+    @Test
+    void gatherStaysWhenOwnerDoneButOtherDancerPresent() {
+        final FakeWorld w = holdWorld(107);
+        w.addSkill(271, SkillView.Kind.OTHER, 20, 2000);
+        final BrainHarness h = harness(w, 84);
+        w.setParty(new PartyMember(901, "SWS", 100, 40, beside(w, 100), 100, 100, 100, false, 0, true, true, false));
+        w.setMp(w.maxMp());
+        w.putEffect(901, 271, 120); // owner has nothing left to cast
+        w.arenaBuffGather = new org.l2start.bots.arena.ArenaFight.BuffGather(
+            FakeWorld.SELF_ID, w.now() + 50, w.now() + 12_000);
+        h.run(2_000);
+        assertTrue((w.arenaBuffGather != null) && (w.arenaBuffGather.holdUntil() > w.now()),
+            "gather must stay for the other dancer: " + w.arenaBuffGather);
+    }
+
     private static FakeWorld holdWorld(int classId) {
         final FakeWorld w = new FakeWorld(classId, BasicBrainTest.TOWN, false);
         w.teleport(HOLD);
