@@ -40,11 +40,19 @@ class DefenseCommandsTest {
     }
 
     @Test
-    void gatherSpotsAreDistinctInsideSongRange() {
+    void helpTextFitsSayPartyLimit() {
+        assertTrue(DefenseCommands.HELP_TEXT.length() <= 100,
+            "sayParty rejects >100 chars: len=" + DefenseCommands.HELP_TEXT.length());
+    }
+
+    @Test
+    void gatherSpotsUsePartyIndexNotObjectHash() {
         final Pos center = new Pos(82000, -16000, -1800);
-        final Pos a = BasicBrain.gatherSpot(center, 10, 99);
-        final Pos b = BasicBrain.gatherSpot(center, 11, 99);
+        final Pos a = BasicBrain.gatherSpot(center, 0, 9);
+        final Pos b = BasicBrain.gatherSpot(center, 1, 9);
+        final Pos c = BasicBrain.gatherSpot(center, 8, 9);
         assertNotEquals(a, b);
+        assertNotEquals(b, c);
         assertTrue(a.distance2d(center) < BasicBrain.WAVE_GATHER_RANGE);
         assertTrue(b.distance2d(center) < BasicBrain.WAVE_GATHER_RANGE);
         assertTrue(a.distance2d(b) > 40, "spots must not stack: " + a + " " + b);
@@ -84,11 +92,25 @@ class DefenseCommandsTest {
         h.run(8_000);
         assertTrue(w.partyCasts.stream().anyMatch(c -> c.startsWith("1068>")), "initial Might: " + w.partyCasts);
         final int before = w.partyCasts.size();
-        // Effect still has ~20 min left; blind 18-min partyBuffed would also block — «баф» must clear and renew by asked threshold.
-        w.putEffect(900, 1068, 30); // 30 s left < REBUFF_ASKED_SEC (5 min) when asked
+        // Effect still has time left under REBUFF_ASKED_SEC (45 s) — «баф» must renew.
+        w.putEffect(900, 1068, 30);
         w.chatFrom("PARTY", 900, "Gleb", "баф");
         h.run(8_000);
         assertTrue(w.partyCasts.size() > before, "rebuff after баф: " + w.partyCasts.subList(before, w.partyCasts.size()));
+    }
+
+    @Test
+    void buffCommandDoesNotRecastFreshBuff() {
+        final FakeWorld w = holdWorld(98);
+        w.addSkill(1068, SkillView.Kind.OTHER, 20, 2000);
+        final BrainHarness h = harness(w, 76);
+        w.setParty(player(beside(w, 100), 2));
+        w.setMp(w.maxMp());
+        w.putEffect(900, 1068, 90); // 90 s left > REBUFF_ASKED_SEC (45)
+        w.chatFrom("PARTY", 900, "Gleb", "баф");
+        h.run(8_000);
+        assertTrue(w.partyCasts.stream().noneMatch(c -> c.startsWith("1068>")),
+            "must not recast Might with 90 s left after баф: " + w.partyCasts);
     }
 
     @Test
@@ -105,16 +127,32 @@ class DefenseCommandsTest {
     }
 
     @Test
-    void gatherOnBuffWarnFromBladedancer() {
+    void gatherOnBoardBuffGatherNotChat() {
         final FakeWorld w = holdWorld(90); // Phoenix Knight — not the announcer
         final BrainHarness h = harness(w, 75);
         final Pos far = new Pos(HOLD.x() + 600, HOLD.y(), 0);
         w.setParty(new PartyMember(901, "BD", 107, 40, far, 600, 100, 100, false, 0, true, true, false));
-        w.chatFrom("PARTY", 901, "BD", BasicBrain.WAVE_BUFF_WARN);
+        // Live path: board gather, not BotEvent.Chat (bots never hear sayParty).
+        w.arenaBuffGather = new org.l2start.bots.arena.ArenaFight.BuffGather(901, w.now() + 5000, w.now() + 40_000);
         h.run(4_000);
         assertTrue(w.pos().distance2d(far) < 400, "must run toward BD for gather: " + w.pos() + " bd=" + far);
-        assertTrue(w.pos().distance2d(BasicBrain.gatherSpot(far, FakeWorld.SELF_ID, 901)) < 150
-            || w.pos().distance2d(far) < 350, "near gather spot: " + w.pos());
+        final Pos spot = BasicBrain.gatherSpot(far, BasicBrain.partyIndex(w.view(), FakeWorld.SELF_ID), BasicBrain.partySize(w.view()));
+        assertTrue(w.pos().distance2d(spot) < 150 || w.pos().distance2d(far) < 350, "near gather spot: " + w.pos());
+    }
+
+    @Test
+    void assistClosesOnFarTarget() {
+        final FakeWorld w = holdWorld(90);
+        w.arenaGo = true;
+        final Pos farMob = new Pos(HOLD.x() + 1500, HOLD.y(), 0);
+        final FakeWorld.Mob mob = w.addMob(50, 40, farMob);
+        w.arenaMobs.add(mob.objectId);
+        final BrainHarness h = harness(w, 77);
+        w.setParty(new PartyMember(900, "Gleb", 2, 40, beside(w, 80), 0, 100, 100, false, mob.objectId, true, false, false));
+        w.chatFrom("PARTY", 900, "Gleb", "атака");
+        h.run(6_000);
+        assertTrue(w.pos().distance2d(farMob) < 900,
+            "ASSIST must walk to far target, not mate: " + w.pos() + " mob=" + farMob);
     }
 
     private static FakeWorld holdWorld(int classId) {
@@ -122,6 +160,8 @@ class DefenseCommandsTest {
         w.teleport(HOLD);
         w.classId = classId;
         w.arenaPve = true;
+        w.arenaDefense = true;
+        w.arenaGameId = 42;
         w.arenaGo = false;
         w.setPeace(false);
         w.setLevel(40);

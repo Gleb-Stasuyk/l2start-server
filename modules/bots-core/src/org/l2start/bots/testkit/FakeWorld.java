@@ -178,6 +178,12 @@ public final class FakeWorld {
     public boolean arenaPve;
     /** Arena PvE: wave is fighting. False = hold (heal / party buffs between waves). */
     public boolean arenaGo;
+    /** Defense run mark (party commands + BD/SWS gather). */
+    public boolean arenaDefense;
+    /** Match id shared by bots of one Defense/arena instance. */
+    public int arenaGameId;
+    /** Shared BD/SWS buff-gather for tests (mirrors {@link org.l2start.bots.arena.ArenaFight.BuffGather}). */
+    public org.l2start.bots.arena.ArenaFight.BuffGather arenaBuffGather;
     /** Arena PvE: object ids of the living wave monsters. */
     public final java.util.Set<Integer> arenaMobs = new java.util.LinkedHashSet<>();
     /** Campaign: enemy player object ids an allied PvE bot may also fight. */
@@ -949,6 +955,50 @@ public final class FakeWorld {
             @Override
             public java.util.Set<Integer> arenaRivals() {
                 return java.util.Set.copyOf(arenaRivals);
+            }
+
+            @Override
+            public boolean arenaDefense() {
+                return arenaDefense;
+            }
+
+            @Override
+            public int arenaGameId() {
+                return arenaGameId;
+            }
+
+            @Override
+            public org.l2start.bots.arena.ArenaFight.BuffGather arenaBuffGather() {
+                return arenaBuffGather;
+            }
+
+            @Override
+            public boolean tryArenaBuffGather(int atObjectId, long warnUntil, long holdUntil) {
+                if (!arenaDefense || (arenaGameId <= 0)) {
+                    return false;
+                }
+                final long now = Math.min(warnUntil, holdUntil);
+                if ((arenaBuffGather != null) && (arenaBuffGather.holdUntil() > now)
+                        && (arenaBuffGather.atObjectId() != atObjectId)) {
+                    return false;
+                }
+                arenaBuffGather = new org.l2start.bots.arena.ArenaFight.BuffGather(atObjectId, warnUntil, holdUntil);
+                return true;
+            }
+
+            @Override
+            public void refreshArenaBuffGather(int atObjectId, long holdUntil) {
+                if ((arenaBuffGather != null) && (arenaBuffGather.atObjectId() == atObjectId)) {
+                    arenaBuffGather = new org.l2start.bots.arena.ArenaFight.BuffGather(atObjectId,
+                        arenaBuffGather.warnUntil(), Math.max(arenaBuffGather.holdUntil(), holdUntil));
+                }
+            }
+
+            @Override
+            public void endArenaBuffGather(int atObjectId) {
+                if ((arenaBuffGather != null) && (arenaBuffGather.atObjectId() == atObjectId)) {
+                    arenaBuffGather = null;
+                }
             }
         };
     }

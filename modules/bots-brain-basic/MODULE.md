@@ -143,7 +143,8 @@
 - **Бафает:** известные бафы из пати-списка (Wind Walk, Shield, Might, Bless the Body/Soul, Haste, Focus, Death
   Whisper, Acumen, Empower, Berserker Spirit, …) на напарника в 600 при MP ≥ 50 %, раз в 18 мин на каждый
   (companion/hunt). В Defense / Waves — по реальному остатку эффекта на цели (`buffSecondsLeft` / same abnormal);
-  BD/SWS перед нужным ребафом: «баф через 5 сек», пати сходится на разные точки; команды пати-чата — `DefenseCommands`.
+  BD/SWS перед циклом ребафа (hold и mid-wave): «баф через 5 сек» + gather через `ArenaFightBoard` (боты не слышат
+  чужой `sayParty`); слоты по индексу в пати; команды пати-чата — `DefenseCommands` (только `arenaDefense`).
 - **Вместе:** ведомые держатся у лидера (дальше 450 — бегут к нему) и бьют его цель; лидер ждёт отставшего до 30 с.
 - **Защищают друг друга (КТ8):** монстр на напарнике — это наш бой. Приоритет: моб на саппорте (хилер/бафер:
   Cleric/Bishop/Prophet/Oracle/Elder/Shaman/Overlord/Warcryer/Swordsinger/Bladedancer и их 3-и) → на другом

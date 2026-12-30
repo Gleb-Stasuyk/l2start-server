@@ -108,4 +108,33 @@ public interface WorldView {
     default java.util.Set<Integer> arenaRivals() {
         return java.util.Set.of();
     }
+
+    /** Defense run mark (party commands + BD/SWS gather). False for Dominion / Campaign / plain PvE. */
+    default boolean arenaDefense() {
+        return false;
+    }
+
+    /** Match id shared by bots of one Defense/arena instance (0 = none). */
+    default int arenaGameId() {
+        return 0;
+    }
+
+    /**
+     * Shared BD/SWS buff-gather for this bot's Defense match. Null when none / not Defense.
+     * Live bots cannot hear each other's {@code sayParty} (no OnPlayerChat), so gather is coordinated here.
+     */
+    default org.l2start.bots.arena.ArenaFight.BuffGather arenaBuffGather() {
+        return null;
+    }
+
+    /** Claim or refresh the buff-gather rally. See {@link org.l2start.bots.arena.ArenaFight#tryBuffGather}. */
+    default boolean tryArenaBuffGather(int atObjectId, long warnUntil, long holdUntil) {
+        return false;
+    }
+
+    default void refreshArenaBuffGather(int atObjectId, long holdUntil) {
+    }
+
+    default void endArenaBuffGather(int atObjectId) {
+    }
 }

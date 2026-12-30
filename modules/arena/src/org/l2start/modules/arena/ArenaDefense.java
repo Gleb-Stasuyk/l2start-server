@@ -1042,51 +1042,69 @@ final class ArenaDefense {
     }
 
     /**
-     * Drive approaching raiders along the same bridge anchors as wave mobs. While {@link Run#raidersApproaching}
-     * they hold ArenaFight with no rivals so the olympiad brain does not cancel MOVE_TO; once past the
-     * outer gate (or arrived at the last bridge anchor) they unlock and hunt defenders.
+     * Drive inbound raiders along the same anchors as wave mobs (bridge → yard → hall). While a raider
+     * is still inbound it holds ArenaFight with no rivals so the olympiad brain does not cancel MOVE_TO;
+     * once a defender is in {@link DefenseRaiders#ENGAGE_RANGE} (or the route ends) that raider unlocks.
+     * Unlock is per-raider so one bot stuck just outside an intermediate arrive radius cannot freeze the pack.
      * <p>
-     * Arrival uses {@link DefenseRaiders#approachDone}: the last anchor sits on the gate half-plane, and
-     * lateral pack spread can leave a bot slightly on the spawn side forever if we keyed only on
-     * {@link DefenseRaiders#onBridge}.
+     * Needed because after the outer gate the court is ~3800 away — past {@code OLYMPIAD_VIEW} (2200) —
+     * so unlocking at the gate left raiders idle with «olympiad: no rival».
      */
     private void marchRaiders(Run r) {
-        if (!r.raidersApproaching) {
-            return;
-        }
         if (r.raiders.isEmpty()) {
             r.raidersApproaching = false;
             return;
         }
-        boolean anyOnApproach = false;
+        if (!r.raidersApproaching && !raidersAlive(r)) {
+            return;
+        }
+        boolean anyInbound = false;
         for (Member m : r.raiders) {
             final Player p = World.getPlayer(m.id);
             if ((p == null) || !p.isOnline() || p.isDead() || (p.getInstanceId() != r.instanceId)) {
                 continue;
             }
             final int id = p.getObjectId();
+            final boolean nearDef = nearestDefenderRange(r, p) <= DefenseRaiders.ENGAGE_RANGE;
             final int prev = marched.getOrDefault(id, 1);
-            final int idx = DefenseRaiders.nextBridgeAnchor(p.getX(), p.getY(), prev);
+            final int idx = DefenseRaiders.nextInboundAnchor(p.getX(), p.getY(), prev);
             marched.put(id, idx);
-            // Past the gate line, or within range of the last bridge anchor (incl. lateral offset on the spawn side).
-            if (DefenseRaiders.approachDone(p.getX(), p.getY(), idx)) {
-                marched.put(id, DefenseRaiders.BRIDGE.length);
+            if (DefenseRaiders.inboundDone(idx, nearDef)) {
                 continue;
             }
-            anyOnApproach = true;
+            anyInbound = true;
             if (!p.isRunning()) {
                 p.setRunning();
             }
-            final int destIdx = Math.min(idx, DefenseRaiders.BRIDGE_LAST);
+            final int destIdx = Math.min(idx, DefenseRaiders.INBOUND.length - 1);
             if ((idx != prev) || !p.isMoving() || (p.getAI().getIntention() != Intention.MOVE_TO)) {
                 final Location dest = offsetAnchor(destIdx, lateralSpread.getOrDefault(id, 0), p.getZ(), r.instanceId);
                 p.getAI().setIntentionMoveTo(dest);
             }
         }
-        if (!anyOnApproach) {
-            r.raidersApproaching = false;
-            markRaiders(r);
+        r.raidersApproaching = anyInbound;
+        markRaiders(r);
+    }
+
+    /** 2D distance from raider to nearest living defender in this instance, or {@link Long#MAX_VALUE}. */
+    private long nearestDefenderRange(Run r, Player raider) {
+        long best = Long.MAX_VALUE;
+        for (Member m : r.members) {
+            final Player p = World.getPlayer(m.id);
+            if ((p == null) || !p.isOnline() || p.isDead() || (p.getInstanceId() != r.instanceId)) {
+                continue;
+            }
+            final long dx = (long) p.getX() - raider.getX();
+            final long dy = (long) p.getY() - raider.getY();
+            final long d2 = (dx * dx) + (dy * dy);
+            if (d2 < best) {
+                best = d2;
+            }
         }
+        if (best == Long.MAX_VALUE) {
+            return Long.MAX_VALUE;
+        }
+        return (long) Math.sqrt(best);
     }
 
     private int partyMaxLevel(Run r) {
@@ -1184,15 +1202,18 @@ final class ArenaDefense {
                 defenders.add(p.getObjectId());
             }
         }
-        // Approaching: started with no rivals so BasicBrain olympiad wait does not stop MOVE_TO.
-        final boolean approach = r.raidersApproaching;
-        final boolean go = !approach && (r.phase == Phase.FIGHT) && !defenders.isEmpty();
-        final Set<Integer> marks = approach ? Set.of() : defenders;
+        final boolean fight = (r.phase == Phase.FIGHT) && !defenders.isEmpty();
         for (Member m : r.raiders) {
             final Player p = World.getPlayer(m.id);
-            if ((p != null) && p.isOnline() && (p.getInstanceId() == r.instanceId) && !p.isDead()) {
-                supply.mark(p, r.instanceId, marks, approach || go);
+            if ((p == null) || !p.isOnline() || (p.getInstanceId() != r.instanceId) || p.isDead()) {
+                continue;
             }
+            // Per-raider unlock: empty rivals while still inbound so MOVE_TO is not cancelled by olympiad idle.
+            final int idx = marched.getOrDefault(p.getObjectId(), 1);
+            final boolean nearDef = nearestDefenderRange(r, p) <= DefenseRaiders.ENGAGE_RANGE;
+            final boolean inbound = !DefenseRaiders.inboundDone(idx, nearDef);
+            final Set<Integer> marks = inbound ? Set.of() : defenders;
+            supply.mark(p, r.instanceId, marks, inbound || fight);
         }
     }
 
@@ -2951,7 +2972,7 @@ final class ArenaDefense {
                         supply.despawn(b);
                         continue;
                     }
-                    supply.markPve(b, r.instanceId, Set.of(), false);
+                    supply.markDefense(b, r.instanceId, Set.of(), Set.of(), false);
                 }
                 makeParty(r, leader);
                 ctx.log().info("defense: " + list.size() + " bots joined " + r.name);
@@ -2988,7 +3009,10 @@ final class ArenaDefense {
         }
     }
 
-    /** Allied bots hunt wave mobs; when only raiders remain they switch to PvP marks against them. */
+    /**
+     * Allied bots stay on Defense marks (mobs and/or raider rivals) so party commands / gather survive when
+     * only raiders remain — switching to PvP {@link BotSupply#mark} dropped orders and cleared state.
+     */
     private void markBots(Run r) {
         final BotSupply supply = matches.bots;
         if (supply == null) {
@@ -3008,8 +3032,7 @@ final class ArenaDefense {
                 raiderIds.add(p.getObjectId());
             }
         }
-        final boolean fightWave = (r.phase == Phase.FIGHT) && !mobs.isEmpty();
-        final boolean fightRaiders = (r.phase == Phase.FIGHT) && mobs.isEmpty() && !raiderIds.isEmpty();
+        final boolean fight = (r.phase == Phase.FIGHT) && (!mobs.isEmpty() || !raiderIds.isEmpty());
         for (Member m : r.members) {
             if (!m.bot) {
                 continue;
@@ -3023,11 +3046,7 @@ final class ArenaDefense {
                     upgradeBotGear(m, p);
                     maintainBotConsumables(m, p);
                 }
-                if (fightRaiders && !p.isDead()) {
-                    supply.mark(p, r.instanceId, raiderIds, true);
-                } else {
-                    supply.markPve(p, r.instanceId, mobs, fightWave && !p.isDead());
-                }
+                supply.markDefense(p, r.instanceId, mobs, raiderIds, fight && !p.isDead());
             }
         }
     }

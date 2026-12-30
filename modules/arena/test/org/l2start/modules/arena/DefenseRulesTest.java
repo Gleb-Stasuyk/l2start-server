@@ -104,8 +104,9 @@ class DefenseRulesTest {
         assertTrue(srcNoSmithSpawn(), "Blacksmith must not spawn in a Defense run");
         assertTrue(srcRaidersUseWaveSpawnedNotLiving(), "mid-wave raiders must key off cumulative entries, not living mobs");
         assertTrue(srcRaidersSpawnOnBridgeRoute(), "raiders must spawn at DefenseRaiders.SPAWN / bridge, not DefenseCourt");
-        assertTrue(srcRaidersApproachDoneNotOnlyOnBridge(), "marchRaiders must end approach via approachDone, not onBridge alone");
+        assertTrue(srcRaidersInboundUntilEngage(), "marchRaiders must keep inbound march until engage / route end, per-raider");
         assertTrue(srcAdoptClearsBuffs(), "Defense adopt must clear leftover buffs at match start");
+        assertTrue(srcMarkBotsUsesDefenseMarks(), "allied bots must stay on markDefense so orders survive raider-only fights");
     }
 
     private static boolean srcNoBuffMenu() throws Exception {
@@ -186,10 +187,11 @@ class DefenseRulesTest {
     }
 
     /**
-     * Live bug: lateral spread at the outer-gate anchor keeps some raiders onBridge; march must unlock via
-     * {@code DefenseRaiders.approachDone}, not {@code onBridge} alone.
+     * Live bug: unlocking at the outer gate left raiders idle («olympiad: no rival») because the court is
+     * past OLYMPIAD_VIEW. March continues along {@code INBOUND} until engage range / route end; unlock is
+     * per-raider so one bot stuck outside an arrive radius cannot freeze the pack.
      */
-    private static boolean srcRaidersApproachDoneNotOnlyOnBridge() throws Exception {
+    private static boolean srcRaidersInboundUntilEngage() throws Exception {
         final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDefense.java"), StandardCharsets.UTF_8);
         final int march = src.indexOf("private void marchRaiders(");
         final int end = src.indexOf("private int partyMaxLevel(", march);
@@ -197,9 +199,22 @@ class DefenseRulesTest {
             return false;
         }
         final String body = src.substring(march, end);
-        return body.contains("DefenseRaiders.approachDone(")
-                && body.contains("DefenseRaiders.nextBridgeAnchor(")
+        return body.contains("DefenseRaiders.inboundDone(")
+                && body.contains("DefenseRaiders.nextInboundAnchor(")
+                && body.contains("DefenseRaiders.ENGAGE_RANGE")
                 && !body.contains("if (!DefenseRaiders.onBridge(");
+    }
+
+    /** When only raiders remain, allies must not flip to PvP {@code mark(...)} (that cleared Defense orders). */
+    private static boolean srcMarkBotsUsesDefenseMarks() throws Exception {
+        final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDefense.java"), StandardCharsets.UTF_8);
+        final int mark = src.indexOf("private void markBots(Run r)");
+        final int end = src.indexOf("private void releaseBot(", mark);
+        if ((mark < 0) || (end < 0)) {
+            return false;
+        }
+        final String body = src.substring(mark, end);
+        return body.contains("markDefense(") && !body.contains("supply.mark(");
     }
 
     /** adopt() clears effects so the run does not keep lobby buffs. */

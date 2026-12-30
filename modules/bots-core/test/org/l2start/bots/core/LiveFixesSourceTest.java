@@ -53,6 +53,27 @@ class LiveFixesSourceTest {
         assertTrue(view.contains("MobiusGeo.INSTANCE"));
     }
 
+    /**
+     * Live bots never receive OnPlayerChat from another bot's sayParty — Defense gather must use ArenaFightBoard,
+     * not BotEvent.Chat on the BD/SWS warn line.
+     */
+    @Test
+    void defenseBuffGatherUsesSharedBoardNotBotChat() throws Exception {
+        final String board = read("modules/bots-core/src/org/l2start/bots/core/ArenaFightBoard.java");
+        assertTrue(board.contains("BUFF_GATHERS"));
+        assertTrue(board.contains("tryBuffGather"));
+        final String brain = read("modules/bots-brain-basic/src/org/l2start/bots/brain/basic/BasicBrain.java");
+        assertTrue(brain.contains("tryArenaBuffGather"));
+        assertTrue(brain.contains("arenaBuffGather"));
+        assertFalse(brain.contains("WAVE_BUFF_WARN.equals(text)"));
+        final String say = read("modules/bots-core/src/org/l2start/bots/core/MobiusActuators.java");
+        assertTrue(say.contains("broadcastCreatureSay"));
+        assertTrue(say.contains("text.length() <= 100"));
+        final String cmds = read("modules/bots-brain-basic/src/org/l2start/bots/brain/basic/DefenseCommands.java");
+        assertTrue(cmds.contains("HELP_TEXT"));
+        assertTrue(cmds.indexOf("100") > 0 || cmds.contains("≤100") || cmds.contains("<=100") || cmds.contains(">100"));
+    }
+
     /** Hunter / RB prepare stocks class-skill reagents after cleanup; olympiad path is untouched. */
     @Test
     void hunterPrepareStocksSkillReagentsOlympiadDoesNot() throws Exception {

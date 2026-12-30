@@ -12,8 +12,7 @@ import org.l2start.bots.testkit.BrainHarness;
 import org.l2start.bots.testkit.FakeWorld;
 
 /**
- * Defense / Waves hold: BD dances, SWS songs and PP buffs run via partyCare while arenaGo is false
- * (no wave fight), without requiring a separate party-hunt assignment.
+ * Defense hold / mid-wave: BD dances, SWS songs and PP buffs via partyCare; gather is board-arbitrated.
  */
 class WaveHuntCareTest {
     /**
@@ -32,6 +31,7 @@ class WaveHuntCareTest {
         h.run(BasicBrain.WAVE_BUFF_WARN_MS - 200);
         assertEquals(1, w.chat.stream().filter(c -> c.equals("party:" + BasicBrain.WAVE_BUFF_WARN)).count(), "BD announces once: " + w.chat);
         assertTrue(w.partyCasts.isEmpty(), "no cast during the warning delay: " + w.partyCasts);
+        assertTrue(w.arenaBuffGather != null && w.arenaBuffGather.atObjectId() == FakeWorld.SELF_ID, "board gather claimed");
         h.run(8_000);
         assertTrue(w.partyCasts.stream().anyMatch(c -> c.startsWith("271>")), "BD dance after delay: " + w.partyCasts + " " + h.notes());
         assertEquals(1, w.chat.stream().filter(c -> c.equals("party:" + BasicBrain.WAVE_BUFF_WARN)).count(), "BD announces once: " + w.chat);
@@ -64,11 +64,46 @@ class WaveHuntCareTest {
         assertFalse(w.chat.stream().anyMatch(c -> c.equals("party:" + BasicBrain.WAVE_BUFF_WARN)), "PP does not announce: " + w.chat);
     }
 
+    @Test
+    void bladedancerWarnsMidWaveOncePerCycle() {
+        final FakeWorld w = holdWorld(107);
+        w.arenaGo = true;
+        w.addSkill(271, SkillView.Kind.OTHER, 20, 2000);
+        final BrainHarness h = harness(w, 64);
+        w.setParty(mate(beside(w, 100), 2));
+        w.setMp(w.maxMp());
+        h.run(BasicBrain.WAVE_BUFF_WARN_MS - 200);
+        assertEquals(1, w.chat.stream().filter(c -> c.equals("party:" + BasicBrain.WAVE_BUFF_WARN)).count(),
+            "mid-wave warn: " + w.chat);
+        assertTrue(w.partyCasts.isEmpty(), "no cast during mid-wave warn: " + w.partyCasts);
+        h.run(8_000);
+        assertTrue(w.partyCasts.stream().anyMatch(c -> c.startsWith("271>")), "dance mid-wave: " + w.partyCasts);
+        assertEquals(1, w.chat.stream().filter(c -> c.equals("party:" + BasicBrain.WAVE_BUFF_WARN)).count(),
+            "one warn per cycle: " + w.chat);
+    }
+
+    @Test
+    void bdAndSwsDoNotBothClaimGather() {
+        final FakeWorld shared = holdWorld(107);
+        shared.addSkill(271, SkillView.Kind.OTHER, 20, 2000);
+        final BrainHarness bd = harness(shared, 65);
+        shared.setParty(mate(beside(shared, 100), 2));
+        shared.setMp(shared.maxMp());
+        bd.run(500);
+        assertTrue(shared.arenaBuffGather != null, "BD claimed gather");
+        final int owner = shared.arenaBuffGather.atObjectId();
+        // Second claim from another id must fail while hold is active.
+        assertFalse(shared.view().tryArenaBuffGather(owner + 1, shared.now() + 5000, shared.now() + 40_000));
+        assertEquals(owner, shared.arenaBuffGather.atObjectId());
+    }
+
     private static FakeWorld holdWorld(int classId) {
         final FakeWorld w = new FakeWorld(classId, BasicBrainTest.TOWN, false);
         w.teleport(HOLD);
         w.classId = classId;
         w.arenaPve = true;
+        w.arenaDefense = true;
+        w.arenaGameId = 42;
         w.arenaGo = false; // hold between waves
         w.setPeace(false);
         w.setLevel(40);

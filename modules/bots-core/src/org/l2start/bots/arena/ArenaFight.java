@@ -30,5 +30,45 @@ public interface ArenaFight {
         setPve(objectId, gameId, mobs, started);
     }
 
+    /**
+     * Defense run: PvE hunt of {@code mobs} and/or PvP vs {@code rivals} (mid-wave raiders), with Defense party commands /
+     * BD-SWS gather. Stays on the PvE brain path so orders survive when only raiders remain.
+     */
+    default void setDefense(int objectId, int gameId, Set<Integer> mobs, Set<Integer> rivals, boolean started) {
+        if ((rivals == null) || rivals.isEmpty()) {
+            setPve(objectId, gameId, mobs, started);
+        } else {
+            setCampaign(objectId, gameId, mobs == null ? Set.of() : mobs, rivals, started);
+        }
+    }
+
+    /**
+     * Shared BD/SWS buff-gather for one Defense match ({@code gameId} = instance id).
+     * {@code warnUntil} = first cast allowed; {@code holdUntil} = allies keep gathering until then (cast cycle).
+     */
+    record BuffGather(int atObjectId, long warnUntil, long holdUntil) {
+    }
+
+    /**
+     * Claim the buff-gather rally for this match. Returns true when this bot owns the gather (first claim, or refresh of
+     * its own). False when another BD/SWS already holds an active gather — do not announce a second one.
+     */
+    default boolean tryBuffGather(int gameId, int atObjectId, long warnUntil, long holdUntil) {
+        return false;
+    }
+
+    /** Active gather for {@code gameId}, or null. */
+    default BuffGather buffGather(int gameId) {
+        return null;
+    }
+
+    /** Extend {@code holdUntil} while the owner is still casting the cycle (same {@code atObjectId} only). */
+    default void refreshBuffGather(int gameId, int atObjectId, long holdUntil) {
+    }
+
+    /** Clear gather when the owner finishes or leaves. */
+    default void endBuffGather(int gameId, int atObjectId) {
+    }
+
     void clear(int objectId);
 }

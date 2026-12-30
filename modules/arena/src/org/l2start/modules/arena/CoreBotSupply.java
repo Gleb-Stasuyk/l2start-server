@@ -128,6 +128,11 @@ final class CoreBotSupply implements BotSupply {
     }
 
     @Override
+    public void markDefense(Player bot, int gameId, Set<Integer> mobs, Set<Integer> rivals, boolean started) {
+        fight.setDefense(bot.getObjectId(), gameId, mobs, rivals, started);
+    }
+
+    @Override
     public void unmark(int objectId) {
         fight.clear(objectId);
     }

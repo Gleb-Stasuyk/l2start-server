@@ -19,6 +19,8 @@ class DefenseSupportCombatTest {
         w.teleport(HOLD);
         w.classId = 97;
         w.arenaPve = true;
+        w.arenaDefense = true;
+        w.arenaGameId = 1;
         w.arenaGo = true;
         w.setPeace(false);
         w.setLevel(40);

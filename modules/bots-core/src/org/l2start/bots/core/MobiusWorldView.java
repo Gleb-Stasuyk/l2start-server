@@ -156,6 +156,46 @@ final class MobiusWorldView implements WorldView {
         return ((arena != null) && arena.pve()) ? arena.rivals() : java.util.Set.of();
     }
 
+    @Override
+    public boolean arenaDefense() {
+        final ArenaFightBoard.Entry arena = ArenaFightBoard.get(p.getObjectId());
+        return (arena != null) && arena.defense();
+    }
+
+    @Override
+    public int arenaGameId() {
+        final ArenaFightBoard.Entry arena = ArenaFightBoard.get(p.getObjectId());
+        return arena == null ? 0 : arena.gameId();
+    }
+
+    @Override
+    public org.l2start.bots.arena.ArenaFight.BuffGather arenaBuffGather() {
+        final int gid = arenaGameId();
+        return gid <= 0 ? null : new ArenaFightBoard().buffGather(gid);
+    }
+
+    @Override
+    public boolean tryArenaBuffGather(int atObjectId, long warnUntil, long holdUntil) {
+        final int gid = arenaGameId();
+        return (gid > 0) && new ArenaFightBoard().tryBuffGather(gid, atObjectId, warnUntil, holdUntil);
+    }
+
+    @Override
+    public void refreshArenaBuffGather(int atObjectId, long holdUntil) {
+        final int gid = arenaGameId();
+        if (gid > 0) {
+            new ArenaFightBoard().refreshBuffGather(gid, atObjectId, holdUntil);
+        }
+    }
+
+    @Override
+    public void endArenaBuffGather(int atObjectId) {
+        final int gid = arenaGameId();
+        if (gid > 0) {
+            new ArenaFightBoard().endBuffGather(gid, atObjectId);
+        }
+    }
+
     NpcView view(Npc n) {
         boolean engaged = false;
         int targetId = 0;

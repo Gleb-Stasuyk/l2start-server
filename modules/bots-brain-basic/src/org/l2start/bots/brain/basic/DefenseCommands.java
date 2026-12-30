@@ -10,9 +10,12 @@ public final class DefenseCommands {
         NONE, FOLLOW, COME, HOLD, ASSIST, AUTO, BUFF, HELP
     }
 
-    /** Party-chat help line (Russian keys + English aliases). */
+    /**
+     * Party-chat help line (Russian keys + English aliases).
+     * Must stay ≤100 chars — {@code MobiusActuators.sayParty} rejects longer text.
+     */
     public static final String HELP_TEXT =
-        "команды: за мной/follow, ко мне/come, стой/hold, атака/assist, свободно/auto, баф/buff, помощь/help";
+        "команды: за мной, ко мне, стой, атака, свободно, баф, помощь (follow/come/hold/assist/auto/buff)";
 
     private DefenseCommands() {
     }
