@@ -136,8 +136,50 @@ class DefenseCommandsTest {
         w.arenaBuffGather = new org.l2start.bots.arena.ArenaFight.BuffGather(901, w.now() + 5000, w.now() + 40_000);
         h.run(4_000);
         assertTrue(w.pos().distance2d(far) < 400, "must run toward BD for gather: " + w.pos() + " bd=" + far);
-        final Pos spot = BasicBrain.gatherSpot(far, BasicBrain.partyIndex(w.view(), FakeWorld.SELF_ID), BasicBrain.partySize(w.view()));
+        final Pos spot = BasicBrain.gatherSpot(far, BasicBrain.gatherSlot(w.view(), FakeWorld.SELF_ID, FakeWorld.SELF_ID),
+            BasicBrain.gatherPartySize(w.view(), FakeWorld.SELF_ID));
         assertTrue(w.pos().distance2d(spot) < 150 || w.pos().distance2d(far) < 350, "near gather spot: " + w.pos());
+    }
+
+    @Test
+    void gatherSlotsIncludeSelfWhenPartyExcludesSelf() {
+        final FakeWorld w = holdWorld(90);
+        // Live MobiusWorldView.party() never lists self. Ids 1 and 10 collide on floorMod(id, 9).
+        w.setParty(new PartyMember(10, "Mate", 2, 40, beside(w, 80), 0, 100, 100, false, 0, true, true, false));
+        assertTrue(w.view().party().stream().noneMatch(m -> m.objectId() == FakeWorld.SELF_ID),
+            "FakeWorld.party() must exclude self like MobiusWorldView");
+        final int selfSlot = BasicBrain.gatherSlot(w.view(), FakeWorld.SELF_ID, FakeWorld.SELF_ID);
+        final int mateSlot = BasicBrain.gatherSlot(w.view(), FakeWorld.SELF_ID, 10);
+        assertTrue(selfSlot != mateSlot, "slots must differ: self=" + selfSlot + " mate=" + mateSlot);
+        final Pos center = HOLD;
+        assertTrue(BasicBrain.gatherSpot(center, selfSlot, BasicBrain.gatherPartySize(w.view(), FakeWorld.SELF_ID))
+            .distance2d(BasicBrain.gatherSpot(center, mateSlot, BasicBrain.gatherPartySize(w.view(), FakeWorld.SELF_ID))) > 40);
+    }
+
+    @Test
+    void holdStaysPutWhenNoTargetDuringWave() {
+        final FakeWorld w = holdWorld(90);
+        w.arenaGo = true;
+        final BrainHarness h = harness(w, 78);
+        final Pos start = w.pos();
+        w.setParty(player(new Pos(start.x() + 500, start.y(), 0), 2));
+        w.chatFrom("PARTY", 900, "Gleb", "стой");
+        h.run(2_500);
+        assertTrue(w.pos().distance2d(start) < 80, "HOLD must not walk to mate: " + start + " -> " + w.pos());
+    }
+
+    @Test
+    void blockedGatherSpotFallsBackNearOwner() {
+        final FakeWorld w = holdWorld(90);
+        final BrainHarness h = harness(w, 79);
+        final Pos bd = new Pos(HOLD.x() + 400, HOLD.y(), 0);
+        w.setParty(new PartyMember(901, "BD", 107, 40, bd, 400, 100, 100, false, 0, true, true, false));
+        w.arenaBuffGather = new org.l2start.bots.arena.ArenaFight.BuffGather(901, w.now() + 5000, w.now() + 12_000);
+        final int slot = BasicBrain.gatherSlot(w.view(), FakeWorld.SELF_ID, FakeWorld.SELF_ID);
+        final Pos blocked = BasicBrain.gatherSpot(bd, slot, BasicBrain.gatherPartySize(w.view(), FakeWorld.SELF_ID));
+        w.addWall(blocked.x() - 30, blocked.y() - 30, blocked.x() + 30, blocked.y() + 30);
+        h.run(5_000);
+        assertTrue(w.pos().distance2d(bd) < 280, "must reach a fallback near BD: " + w.pos() + " bd=" + bd);
     }
 
     @Test

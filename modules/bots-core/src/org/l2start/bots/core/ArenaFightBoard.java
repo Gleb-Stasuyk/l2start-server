@@ -101,7 +101,8 @@ final class ArenaFightBoard implements ArenaFight {
             if (cur.atObjectId() != atObjectId) {
                 return cur;
             }
-            return new BuffGather(atObjectId, cur.warnUntil(), Math.max(cur.holdUntil(), holdUntil));
+            // Rolling hold: owner sets the new until (capped by the caller). Do not only grow.
+            return new BuffGather(atObjectId, cur.warnUntil(), holdUntil);
         });
     }
 

@@ -245,6 +245,8 @@ public final class FakeWorld {
     public final Map<Integer, Map<Integer, Long>> effectUntil = new HashMap<>();
     /** Default remaining time of a newly applied party buff (Wind Walk and the rest last 20 min in Interlude). */
     public static final long BUFF_LASTS_MS = 20 * 60_000L;
+    /** Tests: cast succeeds but the effect never lands (buff slots full / blocked). */
+    public boolean buffCastsDoNotLand;
     /** RB party (iteration 2): a buff on a friend takes this long to go off (0 = at once); moving or stopping breaks it. */
     public long buffCastMs;
     /** Buff casts broken before they went off. */
@@ -837,7 +839,8 @@ public final class FakeWorld {
             }
         }
         for (Extra e : extras.values()) {
-            skills.add(new SkillView(e.id(), 1, e.kind(), e.mp(), e.kind() == SkillView.Kind.NUKE ? NUKE_RANGE : 40, now >= skillReadyAt.getOrDefault(e.id(), 0L), e.buffLeft(),
+            // OTHER = party buffs: live cast range is hundreds of units, not melee 40.
+            skills.add(new SkillView(e.id(), 1, e.kind(), e.mp(), e.kind() == SkillView.Kind.NUKE ? NUKE_RANGE : (e.kind() == SkillView.Kind.OTHER ? 600 : 40), now >= skillReadyAt.getOrDefault(e.id(), 0L), e.buffLeft(),
                 e.itemId(), e.itemCount()));
         }
         final boolean combat = mobs.values().stream().anyMatch(m -> !m.dead() && (m.targetId == SELF_ID));
@@ -990,7 +993,7 @@ public final class FakeWorld {
             public void refreshArenaBuffGather(int atObjectId, long holdUntil) {
                 if ((arenaBuffGather != null) && (arenaBuffGather.atObjectId() == atObjectId)) {
                     arenaBuffGather = new org.l2start.bots.arena.ArenaFight.BuffGather(atObjectId,
-                        arenaBuffGather.warnUntil(), Math.max(arenaBuffGather.holdUntil(), holdUntil));
+                        arenaBuffGather.warnUntil(), holdUntil);
                 }
             }
 
@@ -1652,6 +1655,9 @@ public final class FakeWorld {
 
     /** A buff on a friend: on it at once, or after {@link #buffCastMs} of standing still (the bot casts meanwhile). */
     private void friendBuff(int skillId, int objectId) {
+        if (buffCastsDoNotLand) {
+            return;
+        }
         if (buffCastMs <= 0) {
             putEffect(objectId, skillId, (int) (BUFF_LASTS_MS / 1000));
             return;

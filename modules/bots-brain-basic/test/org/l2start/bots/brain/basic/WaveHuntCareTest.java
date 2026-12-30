@@ -83,6 +83,95 @@ class WaveHuntCareTest {
     }
 
     @Test
+    void ownerFinishesCycleWithNearbyMob() {
+        final FakeWorld w = holdWorld(107);
+        w.arenaGo = true;
+        w.addSkill(271, SkillView.Kind.OTHER, 20, 2000);
+        w.addMob(2, 20, beside(w, 200));
+        w.arenaMobs.add(w.mobs().values().iterator().next().objectId);
+        final BrainHarness h = harness(w, 66);
+        w.setParty(mate(beside(w, 100), 2));
+        w.setMp(w.maxMp());
+        h.run(BasicBrain.WAVE_BUFF_WARN_MS + 6_000);
+        assertTrue(w.partyCasts.stream().anyMatch(c -> c.startsWith("271>")),
+            "owner must finish dance with mob nearby: " + w.partyCasts + " " + h.notes());
+    }
+
+    @Test
+    void gatherReleasesWhenOwnerCannotCast() {
+        final FakeWorld w = holdWorld(107);
+        w.addSkill(271, SkillView.Kind.OTHER, 20, 2000);
+        final BrainHarness h = harness(w, 67);
+        w.setParty(mate(beside(w, 100), 2));
+        w.setMp(w.maxMp());
+        h.run(800);
+        w.setMp(w.maxMp() * 0.2); // below 50% — cycle must not freeze the party
+        h.run(BasicBrain.WAVE_BUFF_WARN_MS + 3_000);
+        assertTrue((w.arenaBuffGather == null) || (w.arenaBuffGather.holdUntil() <= w.now()),
+            "gather must end when owner cannot cast: " + w.arenaBuffGather);
+    }
+
+    @Test
+    void secondDancerCastsDuringOwnerGather() {
+        final FakeWorld w = holdWorld(100); // SWS
+        w.addSkill(269, SkillView.Kind.OTHER, 20, 2000);
+        final BrainHarness h = harness(w, 68);
+        final Pos bd = beside(w, 80);
+        w.setParty(new PartyMember(901, "BD", 107, 40, bd, 80, 100, 100, false, 0, true, true, false));
+        w.setMp(w.maxMp());
+        w.arenaBuffGather = new org.l2start.bots.arena.ArenaFight.BuffGather(901, w.now() + 100, w.now() + 12_000);
+        h.run(6_000);
+        assertTrue(w.partyCasts.stream().anyMatch(c -> c.startsWith("269>")),
+            "second dancer must cast in the same window: " + w.partyCasts + " " + h.notes());
+    }
+
+    @Test
+    void prophetDoesNotBuffBeyondCastRange() {
+        final FakeWorld w = holdWorld(98);
+        w.addSkill(1068, SkillView.Kind.OTHER, 20, 2000); // FakeWorld OTHER range 600
+        final BrainHarness h = harness(w, 69);
+        w.setParty(mate(beside(w, 900), 2));
+        w.setMp(w.maxMp());
+        h.run(6_000);
+        assertTrue(w.partyCasts.stream().noneMatch(c -> c.startsWith("1068>")),
+            "PP must not cast Might at 900: " + w.partyCasts);
+    }
+
+    @Test
+    void failedCastDoesNotBlockLaterExpiry() {
+        final FakeWorld w = holdWorld(98);
+        w.addSkill(1068, SkillView.Kind.OTHER, 20, 2000);
+        final BrainHarness h = harness(w, 70);
+        w.setParty(player(beside(w, 100), 2));
+        w.setMp(w.maxMp());
+        w.buffCastsDoNotLand = true;
+        h.run(8_000);
+        assertTrue(w.partyCasts.stream().anyMatch(c -> c.startsWith("1068>")), "first attempt: " + w.partyCasts);
+        w.buffCastsDoNotLand = false;
+        // Long remaining time so the bot does not recast while we observe the landing.
+        w.putEffect(900, 1068, 20 * 60);
+        h.run(3_000);
+        w.effects.getOrDefault(900, java.util.Set.of()).remove(1068);
+        w.effectUntil.getOrDefault(900, java.util.Map.of()).remove(1068);
+        final int before = w.partyCasts.size();
+        h.run(8_000);
+        assertTrue(w.partyCasts.size() > before, "must recast after observed landing then expiry: " + w.partyCasts);
+    }
+
+    @Test
+    void songsDoNotAutoRenewAtSixtySecondsLeft() {
+        final FakeWorld w = holdWorld(107);
+        w.addSkill(271, SkillView.Kind.OTHER, 20, 2000);
+        final BrainHarness h = harness(w, 81);
+        w.setParty(mate(beside(w, 100), 2));
+        w.setMp(w.maxMp());
+        w.putEffect(900, 271, 60);
+        h.run(BasicBrain.WAVE_BUFF_WARN_MS + 6_000);
+        assertTrue(w.partyCasts.stream().noneMatch(c -> c.startsWith("271>")),
+            "60 s left must not trigger song renew: " + w.partyCasts);
+    }
+
+    @Test
     void bdAndSwsDoNotBothClaimGather() {
         final FakeWorld shared = holdWorld(107);
         shared.addSkill(271, SkillView.Kind.OTHER, 20, 2000);
@@ -117,6 +206,10 @@ class WaveHuntCareTest {
 
     private static PartyMember mate(Pos at, int classId) {
         return new PartyMember(900, "Mate", classId, 40, at, 0, 100, 100, false, 0, true);
+    }
+
+    private static PartyMember player(Pos at, int classId) {
+        return new PartyMember(900, "Gleb", classId, 40, at, 0, 100, 100, false, 0, true, false, false);
     }
 
     private static Pos beside(FakeWorld w, int dx) {
