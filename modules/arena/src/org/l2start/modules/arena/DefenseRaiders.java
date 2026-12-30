@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Hostile bot packs that join mid-wave: spawn timing, class lineups, and the bridge approach route.
+ * Hostile bot packs that join mid-wave: spawn timing, class lineups, and the inbound approach route.
  * Spawn and combat are applied by {@link ArenaDefense}.
  */
 final class DefenseRaiders {
@@ -29,18 +29,35 @@ final class DefenseRaiders {
         18, WAVE18);
 
     /**
-     * Bridge approach route — same points as {@code ArenaDefense.ANCHORS[0..BRIDGE_LAST]}.
-     * 0 spawn approach (south of the outer gates), 1 bridge entry, 2 outer gate / bridge exit.
+     * Full inbound route — same points as {@code ArenaDefense.ANCHORS}.
+     * 0 spawn approach, 1 bridge entry, 2 outer gate, 3 yard crystal, 4 inner gate, 5 hall crystal.
+     * Raiders keep marching this path after the outer gate until a defender is in {@link #ENGAGE_RANGE}
+     * (olympiad AI only sees rivals within ~2200; the court is ~3800 from the gate).
      */
-    static final int[][] BRIDGE = {
+    static final int[][] INBOUND = {
         { 86276, -19588, -1912 },
         { 86228, -19300, -1896 },
-        { 85420, -18294, -1792 }
+        { 85420, -18294, -1792 },
+        { 82800, -16000, -1888 },
+        { 81344, -15440, -1824 },
+        { 80150, -15440, -1800 }
+    };
+    /**
+     * Bridge segment only (spawn → outer gate). Kept for {@link #onBridge} geometry and older tests.
+     */
+    static final int[][] BRIDGE = {
+        INBOUND[0],
+        INBOUND[1],
+        INBOUND[2]
     };
     /** Same as {@code ArenaDefense.ANCHORS[0]} / {@link #BRIDGE}[0]. */
     static final int[] SPAWN = BRIDGE[0];
     /** Last bridge anchor index before the yard. */
     static final int BRIDGE_LAST = 2;
+    /** Soft arrive radius — 130 left one laterally-offset raider stuck and froze the pack unlock. */
+    static final int ARRIVE_RANGE = 200;
+    /** Unlock olympiad hunt once a defender is this close (inside stronghold, including inner hall). */
+    static final int ENGAGE_RANGE = 1200;
 
     private DefenseRaiders() {
     }
@@ -81,6 +98,10 @@ final class DefenseRaiders {
     /**
      * Still on the spawn side of the outer gate (same geometry as {@code ArenaDefense.onBridge}).
      * Unit vector points from the bridge exit back toward the spawn approach.
+     * <p>
+     * The last bridge point sits on this half-plane boundary. Lateral pack spread can leave a raider
+     * slightly on the spawn side even after arriving at that point — inbound march continues into
+     * the yard regardless; use {@link #inboundDone} to unlock fighting.
      */
     static boolean onBridge(int x, int y) {
         final long dx = (long) x - BRIDGE[BRIDGE_LAST][0];
@@ -89,20 +110,43 @@ final class DefenseRaiders {
     }
 
     /**
-     * Next bridge-route anchor index for a raider at ({@code x},{@code y}).
-     * Returns {@code BRIDGE.length} when past the last bridge point (ready to fight).
+     * Next inbound-route anchor index for a raider at ({@code x},{@code y}).
+     * Returns {@code INBOUND.length} when past the last point.
      */
-    static int nextBridgeAnchor(int x, int y, int prevIdx) {
-        final int cap = BRIDGE.length;
+    static int nextInboundAnchor(int x, int y, int prevIdx) {
+        final int cap = INBOUND.length;
         int idx = Math.max(1, Math.min(prevIdx, cap));
+        final long arrive2 = (long) ARRIVE_RANGE * ARRIVE_RANGE;
         while (idx < cap) {
-            final long dx = (long) BRIDGE[idx][0] - x;
-            final long dy = (long) BRIDGE[idx][1] - y;
-            if (((dx * dx) + (dy * dy)) > (130L * 130L)) {
+            final long dx = (long) INBOUND[idx][0] - x;
+            final long dy = (long) INBOUND[idx][1] - y;
+            if (((dx * dx) + (dy * dy)) > arrive2) {
                 break;
             }
             idx++;
         }
         return idx;
+    }
+
+    /** @deprecated use {@link #nextInboundAnchor}; kept for call sites / tests that still say bridge. */
+    @Deprecated
+    static int nextBridgeAnchor(int x, int y, int prevIdx) {
+        return nextInboundAnchor(x, y, prevIdx);
+    }
+
+    /**
+     * True when this raider may hunt defenders: a defender is in {@link #ENGAGE_RANGE}, or the inbound
+     * route is finished (hall crystal). One raider still short of an intermediate anchor must not block
+     * the others — unlock is per-raider.
+     */
+    static boolean inboundDone(int marchedIdx, boolean defenderInEngage) {
+        return defenderInEngage || (marchedIdx >= INBOUND.length);
+    }
+
+    /**
+     * Bridge-only arrival (outer gate). Prefer {@link #inboundDone} for live unlock.
+     */
+    static boolean approachDone(int x, int y, int marchedIdx) {
+        return (marchedIdx >= BRIDGE.length) || !onBridge(x, y);
     }
 }

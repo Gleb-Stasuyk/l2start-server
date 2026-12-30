@@ -100,6 +100,12 @@ public final class PartyBuffs {
         return SWORDSINGERS.contains(classId);
     }
 
+    /** Interlude dances / songs (AoE, ~120 s). */
+    public static boolean isSongOrDance(int skillId) {
+        return ((skillId >= 264) && (skillId <= 276)) || (skillId == 304) || (skillId == 305)
+            || (skillId == 349) || (skillId == 363) || (skillId == 364);
+    }
+
     /**
      * Buff ids to put on {@code targetClassId} from {@code casterClassId}. Caller keeps only skills the caster knows.
      * @param inPeace when true (town / peace zone) only Wind Walk (F4)

@@ -66,10 +66,53 @@ public final class BasicBrain implements Brain {
     private int fightId;
     /** Defense and waves: the monsters of the wave are ours. Do not drop them as someone else's, do not flee, do not give up. */
     private boolean waveHunt;
-    /** Defense / Waves hold: BD/SWS announce once per hold before the first party song/dance. */
+    /**
+     * Defense run only ({@link WorldView#arenaDefense()}): party commands, board gather, mid-wave warn.
+     * Waves may share hold buffs via {@link #waveHunt}; Campaign / Dominion stay out.
+     */
+    private boolean defenseRun;
+    /** Defense {@link WorldView#arenaWaveFight()} — songs/dances only while Phase.FIGHT. */
+    private boolean defenseWaveFight;
+    /** Defense: this BD/SWS already claimed the current buff-gather cycle (board arbitration). */
     private boolean waveBuffAnnounced;
-    /** Pause after «Сейчас буду бафать» before the first song/dance (Defense / Waves hold only). */
-    static final long WAVE_BUFF_WARN_MS = 3000;
+    /** Party line BD/SWS say before the first song/dance (Defense). */
+    static final String WAVE_BUFF_WARN = "баф через 5 сек";
+    /** Pause after {@link #WAVE_BUFF_WARN} before the first song/dance. */
+    static final long WAVE_BUFF_WARN_MS = 5000;
+    /** Hard cap for a buff-gather cycle (warn + casts). */
+    static final long WAVE_BUFF_HOLD_MS = 22_000L;
+    /** Rolling hold while the owner is still casting; expires if the owner abandons the cycle. */
+    static final long WAVE_BUFF_ROLL_MS = 4_000L;
+    /** Minimum gap between automatic (not «баф») gather cycles. */
+    static final long WAVE_BUFF_CYCLE_GAP_MS = 60_000L;
+    /** Stock song/dance {@code affectRange} (Interlude skill data). */
+    static final int WAVE_SONG_AFFECT_RANGE = 1000;
+    /**
+     * Safe margin inside {@link #WAVE_SONG_AFFECT_RANGE}: bots already within this of the dancer
+     * skip the gather run and may keep fighting; outsiders come to distinct spots.
+     */
+    static final int WAVE_GATHER_RANGE = 900;
+    /** Auto-renew songs/dances when this many seconds remain (~120 s duration). */
+    static final int WAVE_SONG_RENEW_SEC = 18;
+    /** HOLD: engage living wave/rival targets within this of the hold spot / self. */
+    static final int DEFENSE_HOLD_FIGHT = 600;
+    /** Wind Strike — Defense healers/buffers must never cast it. */
+    static final int WIND_STRIKE = 1177;
+    /** Defense: player asked for an immediate rebuff («баф» / «buff»). */
+    private boolean waveBuffAsked;
+    /** Clear {@link #waveBuffAsked} after this (do not leave it set forever). */
+    private long waveBuffAskedUntil;
+    /** Last successful party-buff cast time per key — detect casts that never land an effect. */
+    private final Map<String, Long> partyBuffCastAt = new HashMap<>();
+    /** When the last automatic Defense buff cycle started (0 = never). */
+    private long defenseCycleAt;
+    /** Defense party-chat order from a real player. */
+    private DefenseOrder defOrder = DefenseOrder.AUTO;
+    private int defOrderFrom;
+    private Pos defHoldAt;
+    private enum DefenseOrder {
+        AUTO, FOLLOW, COME, HOLD, ASSIST
+    }
     private String fightName = "";
     private long fightSince;
     private double fightHp = 101;
@@ -167,6 +210,9 @@ public final class BasicBrain implements Brain {
         if (w.arenaPve()) {
             return pveTick(ctx, w, me, now);
         }
+        if (waveHunt || defenseRun || (defOrder != DefenseOrder.AUTO) || waveBuffAsked || waveBuffAnnounced) {
+            clearDefenseState(); // left the run — do not keep hold/follow/gather across matches
+        }
         if (olyMatch && !OlympiadCombat.inMatch(me)) {
             leaveOlympiad(ctx, me, now);
         }
@@ -194,10 +240,27 @@ public final class BasicBrain implements Brain {
      */
     private long pveTick(BrainContext ctx, WorldView w, SelfView me, long now) {
         waveHunt = true;
+        defenseRun = w.arenaDefense();
+        defenseWaveFight = defenseRun && w.arenaWaveFight();
         try {
             started = true;
             standIfSitting(ctx, me);
+            if (defenseRun) {
+                defensePartyChat(ctx, w, me, now);
+                if (waveBuffAsked && (waveBuffAskedUntil > 0) && (now >= waveBuffAskedUntil)) {
+                    waveBuffAsked = false;
+                    waveBuffAskedUntil = 0;
+                }
+                // Wave ended (WAIT/BREAK): stop song/dance cycle and release the group.
+                if (!defenseWaveFight) {
+                    releaseSongCycle(w, me);
+                }
+            }
             if (me.dead()) {
+                if (defenseRun && waveBuffAnnounced) {
+                    w.endArenaBuffGather(me.objectId());
+                    waveBuffAnnounced = false;
+                }
                 endFight();
                 if (phase != Phase.DEAD) {
                     enter(ctx, Phase.DEAD, "waves");
@@ -210,11 +273,26 @@ public final class BasicBrain implements Brain {
             }
             if (!w.arenaGo()) {
                 endFight();
+                if (me.casting() && defenseRun) {
+                    // Long song/dance cast must keep the gather alive (same as mid-wave casting).
+                    final var g = w.arenaBuffGather();
+                    if (g != null) {
+                        defenseRollHold(w, g.atObjectId(), now);
+                    }
+                }
                 if (!me.casting()) {
-                    // Hold between waves: heal, then party dances/songs/buffs (BD/SWS/PP), then self buffs.
+                    // Hold between waves: heal first, gather for BD/SWS warn, then dances/songs/buffs, then self buffs.
                     final long cared = partyHealOnly(ctx, w, me, now);
                     if (cared > 0) {
                         return cared;
+                    }
+                    final long cycle = defenseBuffCycle(ctx, w, me, now);
+                    if (cycle > 0) {
+                        return cycle;
+                    }
+                    final long ordered = defenseHoldOrder(ctx, w, me, now);
+                    if (ordered > 0) {
+                        return ordered;
                     }
                     final long party = partyCare(ctx, w, me, now, null);
                     if (party > 0) {
@@ -229,8 +307,13 @@ public final class BasicBrain implements Brain {
                 detail = "waves: hold";
                 return 500;
             }
-            waveBuffAnnounced = false; // next hold may announce again
             if (me.casting()) {
+                if (defenseRun) {
+                    final var g = w.arenaBuffGather();
+                    if (g != null) {
+                        defenseRollHold(w, g.atObjectId(), now);
+                    }
+                }
                 return 400;
             }
             drink(ctx, w, me, now);
@@ -239,6 +322,18 @@ public final class BasicBrain implements Brain {
             if (cared > 0) {
                 return cared;
             }
+            // Defense: finish warn/gather/cast before target selection so a nearby mob cannot abort the cycle.
+            if (defenseRun) {
+                final long cycle = defenseBuffCycle(ctx, w, me, now);
+                if (cycle > 0) {
+                    return cycle;
+                }
+            } else {
+                final long gathered = defenseGather(ctx, w, me, now);
+                if (gathered > 0) {
+                    return gathered;
+                }
+            }
             final List<NpcView> living = new ArrayList<>();
             for (int id : w.arenaMobs()) {
                 final NpcView n = w.npc(id);
@@ -246,14 +341,46 @@ public final class BasicBrain implements Brain {
                     living.add(n);
                 }
             }
-            // Campaign: enemy bots are targets alongside monsters, objectives and gates (empty in other modes).
+            // Campaign / Defense: enemy bots are targets alongside monsters (empty in plain Waves).
             final java.util.Set<Integer> huntIds = new java.util.HashSet<>(w.arenaMobs());
             final int rival = campaignRival(w, me, living, huntIds);
-            final int id = rival != 0 ? rival : WaveTargets.pick(huntIds, living, fightId);
+            int id = rival != 0 ? rival : WaveTargets.pick(huntIds, living, fightId);
+            if (defenseRun && (defOrder == DefenseOrder.ASSIST)) {
+                final int assist = defenseAssistTarget(w, defOrderFrom, huntIds);
+                if (assist != 0) {
+                    id = assist;
+                }
+            } else if (defenseRun && (defOrder == DefenseOrder.HOLD)) {
+                id = defenseHoldTarget(w, me, living, huntIds);
+            } else if (defenseRun && (defOrder == DefenseOrder.FOLLOW)) {
+                final PartyMember lead = partyMember(w, defOrderFrom);
+                if (lead != null) {
+                    NpcView near = id == 0 ? null : w.npc(id);
+                    if ((near == null) || near.dead() || (near.pos().distance2d(lead.pos()) > 700)) {
+                        id = 0;
+                        for (NpcView n : living) {
+                            if (!n.dead() && (n.pos().distance2d(lead.pos()) <= 700)
+                                    && ((near == null) || (n.distance() < near.distance()))) {
+                                near = n;
+                                id = n.objectId();
+                            }
+                        }
+                    }
+                }
+            } else if (defenseRun && (defOrder == DefenseOrder.COME)) {
+                final long coming = defenseHoldOrder(ctx, w, me, now);
+                if (coming > 0) {
+                    return coming;
+                }
+            }
             final NpcView mob = id == 0 ? null : w.npc(id);
             if ((mob == null) || mob.dead() || (mob.distance() > 900)) {
                 endFight();
-                // Between packs: refresh party dances/songs/buffs without stalling the fight.
+                final long ordered = defenseHoldOrder(ctx, w, me, now);
+                if (ordered > 0) {
+                    return ordered;
+                }
+                // Between packs / mid-wave: refresh party dances/songs/buffs without stalling the fight.
                 final long party = partyCare(ctx, w, me, now, null);
                 if (party > 0) {
                     return party;
@@ -262,7 +389,23 @@ public final class BasicBrain implements Brain {
                 if (buffed > 0) {
                     return buffed;
                 }
-                final Pos dest = ((mob != null) && (mob.distance() <= 2500)) ? mob.pos() : nearMate(w, me);
+                Pos dest = null;
+                if ((mob != null) && !mob.dead()) {
+                    // ASSIST: always close on the player's target, even past 900.
+                    if (defenseRun && (defOrder == DefenseOrder.ASSIST) && (mob.distance() <= 4000)) {
+                        dest = mob.pos();
+                    } else if ((mob.distance() <= 2500) && (!defenseRun || (defOrder == DefenseOrder.AUTO))) {
+                        dest = mob.pos();
+                    }
+                }
+                if (dest == null) {
+                    if (defenseRun && (defOrder == DefenseOrder.HOLD)) {
+                        ctx.act().stop();
+                        detail = "waves: hold pos";
+                        return 400;
+                    }
+                    dest = nearMate(w, me);
+                }
                 detail = dest == null ? "waves: wait" : "waves: close";
                 return dest == null ? 400 : walk(ctx, w, me, dest, now);
             }
@@ -277,6 +420,453 @@ public final class BasicBrain implements Brain {
         } finally {
             waveHunt = false;
         }
+    }
+
+    private void clearDefenseState() {
+        waveHunt = false;
+        defenseRun = false;
+        defenseWaveFight = false;
+        waveBuffAnnounced = false;
+        waveBuffAsked = false;
+        waveBuffAskedUntil = 0;
+        partyBuffCastAt.clear();
+        defenseCycleAt = 0;
+        defOrder = DefenseOrder.AUTO;
+        defOrderFrom = 0;
+        defHoldAt = null;
+    }
+
+    /** End BD/SWS gather when the wave is over (WAIT/BREAK). */
+    private void releaseSongCycle(WorldView w, SelfView me) {
+        final var g = w.arenaBuffGather();
+        if (g != null) {
+            w.endArenaBuffGather(g.atObjectId());
+        }
+        waveBuffAnnounced = false;
+    }
+
+    /** Party chat from real players (commands). Gather is via {@link WorldView#arenaBuffGather()}, not bot chat. */
+    private void defensePartyChat(BrainContext ctx, WorldView w, SelfView me, long now) {
+        for (BotEvent e : w.events()) {
+            if (!(e instanceof BotEvent.Chat c) || !"PARTY".equals(c.channel()) || (c.fromId() == me.objectId())) {
+                continue;
+            }
+            final PartyMember from = partyMember(w, c.fromId());
+            if ((from == null) || from.bot()) {
+                continue; // only real players issue orders
+            }
+            final DefenseCommands.Command cmd = DefenseCommands.parse(c.text() == null ? "" : c.text().trim());
+            if (cmd == DefenseCommands.Command.NONE) {
+                continue;
+            }
+            applyDefenseCommand(ctx, w, me, from, cmd, now);
+        }
+    }
+
+    private void applyDefenseCommand(BrainContext ctx, WorldView w, SelfView me, PartyMember from, DefenseCommands.Command cmd, long now) {
+        String reply = "ок";
+        boolean buffCmd = false;
+        switch (cmd) {
+            case FOLLOW -> {
+                defOrder = DefenseOrder.FOLLOW;
+                defOrderFrom = from.objectId();
+                defHoldAt = null;
+            }
+            case COME -> {
+                defOrder = DefenseOrder.COME;
+                defOrderFrom = from.objectId();
+                defHoldAt = null;
+            }
+            case HOLD -> {
+                defOrder = DefenseOrder.HOLD;
+                defOrderFrom = from.objectId();
+                defHoldAt = me.pos();
+                // Keep fighting in range; do not endFight — HOLD defends the spot.
+                if (me.moving()) {
+                    ctx.act().stop();
+                }
+            }
+            case ASSIST -> {
+                defOrder = DefenseOrder.ASSIST;
+                defOrderFrom = from.objectId();
+                defHoldAt = null;
+            }
+            case AUTO -> {
+                defOrder = DefenseOrder.AUTO;
+                defOrderFrom = 0;
+                defHoldAt = null;
+            }
+            case BUFF -> {
+                buffCmd = true;
+                if (!canBuff(me) && !PartyBuffs.isBladedancer(me.classId()) && !PartyBuffs.isSwordsinger(me.classId())) {
+                    reply = null;
+                } else {
+                    waveBuffAsked = true;
+                    waveBuffAskedUntil = now + 90_000L;
+                    waveBuffAnnounced = false;
+                    partyBuffed.clear();
+                    partyBuffCastAt.clear();
+                    partyTried = 0;
+                }
+            }
+            case HELP -> reply = DefenseCommands.HELP_TEXT;
+            default -> reply = null;
+        }
+        if ((reply != null) && defenseSpeaker(w, me, buffCmd)) {
+            ctx.act().sayParty(reply);
+        }
+        ctx.note("defense command " + cmd + " from " + from.name());
+    }
+
+    /**
+     * One bot acknowledges: lowest living bot object id (stable). For BUFF, lowest living bot that can
+     * actually buff — otherwise the ack is lost when the lowest id is a tank/melee.
+     */
+    private static boolean defenseSpeaker(WorldView w, SelfView me, boolean buffOnly) {
+        int min = Integer.MAX_VALUE;
+        if (!buffOnly || canBuff(me)) {
+            min = me.objectId();
+        }
+        for (PartyMember m : w.party()) {
+            if (!m.bot() || m.dead()) {
+                continue;
+            }
+            if (buffOnly && !PartyBuffs.isBladedancer(m.classId()) && !PartyBuffs.isSwordsinger(m.classId()) && !support(m.classId())) {
+                continue;
+            }
+            min = Math.min(min, m.objectId());
+        }
+        return min == me.objectId();
+    }
+
+    private static PartyMember partyMember(WorldView w, int objectId) {
+        for (PartyMember m : w.party()) {
+            if (m.objectId() == objectId) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Defense buff cycle: gather, owner finishes casts before combat, second BD/SWS casts in the same window.
+     * Returns ms to wait, or 0 when the bot may fight / hold as usual.
+     * Fight is dropped only when a cycle or buff cast actually starts — never on a no-op tick.
+     */
+    private long defenseBuffCycle(BrainContext ctx, WorldView w, SelfView me, long now) {
+        if (!defenseRun) {
+            return 0;
+        }
+        // Songs/dances only during Phase.FIGHT — not WAIT/BREAK / pre-start, even on «баф».
+        if (!defenseWaveFight) {
+            return 0;
+        }
+        releaseStaleGather(w, me, now);
+        final var g = w.arenaBuffGather();
+        final boolean dancer = PartyBuffs.isBladedancer(me.classId()) || PartyBuffs.isSwordsinger(me.classId());
+        final boolean owner = (g != null) && (g.holdUntil() > now) && (g.atObjectId() == me.objectId());
+        if (owner) {
+            if (now < g.warnUntil()) {
+                // Do not roll during warn — rolling at warn start would shrink hold below warnUntil
+                // when the brain sleeps the full warn delay in one step.
+                detail = "buff warn wait";
+                return Math.max(200, g.warnUntil() - now);
+            }
+            if (!canCastWaveBuffNow(w, me, now)) {
+                markDefenseCycleGap(now);
+                // Do not roll hold just because another dancer exists — Defense always has BD+SWS,
+                // and that froze the party for the full 22 s. Leave the remaining window for a dancer
+                // that is casting / about to cast (they extend via defenseCastInCycle / casting ticks).
+                if (!partyHasOtherDancer(w, me.objectId())) {
+                    w.endArenaBuffGather(me.objectId());
+                }
+                waveBuffAnnounced = false;
+                return 0;
+            }
+            return defenseCastInCycle(ctx, w, me, now, g.atObjectId());
+        }
+        final long gathered = defenseGather(ctx, w, me, now);
+        if (gathered > 0) {
+            return gathered;
+        }
+        // Second BD/SWS (or «баф» buffers): cast in the gather window once past warn.
+        if ((g != null) && (g.holdUntil() > now) && (now >= g.warnUntil())
+                && (waveBuffAsked || dancer || canBuff(me))) {
+            if (!canCastWaveBuffNow(w, me, now)) {
+                markDefenseCycleGap(now);
+                return 0;
+            }
+            return defenseCastInCycle(ctx, w, me, now, g.atObjectId());
+        }
+        // «баф» / BD-SWS auto: start a cycle only when there is something to cast (or gather for).
+        final boolean open = (g == null) || (g.holdUntil() <= now);
+        if (open && ((waveBuffAsked && canBuff(me)) || dancer) && defenseShouldStartBuff(w, me, now)) {
+            return defenseCastInCycle(ctx, w, me, now, me.objectId());
+        }
+        return 0;
+    }
+
+    /**
+     * Soft-clear {@link #fightId} so {@link #partyCare} can buff, then fully drop the fight only when a
+     * warn/gather/cast actually started. A no-op restores fightId (claims stay held).
+     */
+    private long defenseCastInCycle(BrainContext ctx, WorldView w, SelfView me, long now, int gatherOwnerId) {
+        final int keepFight = fightId;
+        fightId = 0;
+        final long party = partyCare(ctx, w, me, now, null);
+        if (party > 0) {
+            if (keepFight != 0) {
+                claims.release(keepFight, botId);
+            }
+            lootUntil = 0;
+            markDefenseCycleGap(now);
+            final var g = w.arenaBuffGather();
+            // Extend hold only past warn — never shrink the initial warn window.
+            if ((g != null) && (now >= g.warnUntil())) {
+                defenseRollHold(w, gatherOwnerId, now);
+            }
+            return party;
+        }
+        fightId = keepFight;
+        return 0;
+    }
+
+    private void markDefenseCycleGap(long now) {
+        // now can be 0 at harness start; keep > 0 so the gap check (defenseCycleAt > 0) works.
+        defenseCycleAt = Math.max(1L, now);
+    }
+
+    private boolean defenseShouldStartBuff(WorldView w, SelfView me, long now) {
+        if (canCastWaveBuffNow(w, me, now)) {
+            return true;
+        }
+        // BD/SWS: party needs buffs but is out of song range — gather still starts.
+        if (!(PartyBuffs.isBladedancer(me.classId()) || PartyBuffs.isSwordsinger(me.classId())) || (me.mpPct() < 50)) {
+            return false;
+        }
+        boolean anyNeed = false;
+        boolean anyInSong = false;
+        for (PartyMember m : w.party()) {
+            if (m.dead()) {
+                continue;
+            }
+            if (m.distance() <= WAVE_GATHER_RANGE) {
+                anyInSong = true;
+            }
+            if (partyMemberNeedsBuffFrom(w, me, m, me.inPeaceZone())) {
+                anyNeed = true;
+            }
+        }
+        return anyNeed && !anyInSong;
+    }
+
+    private static boolean partyHasOtherDancer(WorldView w, int selfId) {
+        for (PartyMember m : w.party()) {
+            if (m.dead() || (m.objectId() == selfId)) {
+                continue;
+            }
+            if (PartyBuffs.isBladedancer(m.classId()) || PartyBuffs.isSwordsinger(m.classId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Extend gather hold (owner or second dancer). Capped by {@link #WAVE_BUFF_HOLD_MS} from warn start. */
+    private void defenseRollHold(WorldView w, int gatherOwnerId, long now) {
+        final var g = w.arenaBuffGather();
+        if ((g == null) || (g.atObjectId() != gatherOwnerId)) {
+            return;
+        }
+        final long cap = g.warnUntil() - WAVE_BUFF_WARN_MS + WAVE_BUFF_HOLD_MS;
+        final long next = Math.min(now + WAVE_BUFF_ROLL_MS, cap);
+        // Never shrink an existing hold (warn-window safety).
+        if (next <= g.holdUntil()) {
+            return;
+        }
+        w.refreshArenaBuffGather(gatherOwnerId, next);
+    }
+
+    /** Owner gone / gather expired: allies stop waiting. */
+    private void releaseStaleGather(WorldView w, SelfView me, long now) {
+        final var g = w.arenaBuffGather();
+        if (g == null) {
+            return;
+        }
+        if (g.holdUntil() <= now) {
+            w.endArenaBuffGather(g.atObjectId());
+            return;
+        }
+        if (g.atObjectId() == me.objectId()) {
+            return;
+        }
+        final PartyMember at = partyMember(w, g.atObjectId());
+        if ((at == null) || at.dead()) {
+            w.endArenaBuffGather(g.atObjectId());
+        }
+    }
+
+    /**
+     * During BD/SWS buff-gather (shared board state): allied bots run to distinct slots around
+     * the dancer/singer. Slots use the full member set including self (party() excludes self live).
+     */
+    private long defenseGather(BrainContext ctx, WorldView w, SelfView me, long now) {
+        if (!defenseRun || !defenseWaveFight) {
+            return 0;
+        }
+        final var g = w.arenaBuffGather();
+        if ((g == null) || (g.holdUntil() <= now) || (g.atObjectId() == me.objectId())) {
+            return 0;
+        }
+        final PartyMember at = partyMember(w, g.atObjectId());
+        if ((at == null) || at.dead()) {
+            return 0;
+        }
+        // Already inside song/dance radius — keep fighting / current action; only outsiders come in.
+        if (me.pos().distance2d(at.pos()) <= WAVE_GATHER_RANGE) {
+            return 0;
+        }
+        // Second BD/SWS past warn: stop gathering idle — cast in the same window.
+        if ((now >= g.warnUntil())
+                && (PartyBuffs.isBladedancer(me.classId()) || PartyBuffs.isSwordsinger(me.classId()))) {
+            final Pos ready = reachableGatherSpot(w, me, at.pos());
+            if (me.pos().distance2d(ready) <= 120) {
+                return 0;
+            }
+        }
+        final Pos spot = reachableGatherSpot(w, me, at.pos());
+        if (me.pos().distance2d(spot) > 70) {
+            detail = "waves: gather " + at.name();
+            return Math.min(800, walk(ctx, w, me, spot, now));
+        }
+        if (me.moving() || "MOVE_TO".equals(me.intention())) {
+            ctx.act().stop();
+        }
+        detail = "waves: gather ready";
+        return 300;
+    }
+
+    /**
+     * Distinct spot around {@code center} inside {@link #WAVE_GATHER_RANGE}.
+     * Slots are sorted object ids of the full party (self included).
+     */
+    static Pos gatherSpot(Pos center, int partyIndex, int partySize) {
+        final int n = Math.max(3, Math.min(partySize, 9));
+        final int slot = Math.floorMod(partyIndex, n);
+        final double ang = (slot * (2.0 * Math.PI / n)) + 0.12;
+        final int rad = 180 + ((slot % 3) * 40); // 180..260 — flat court, walkable
+        return new Pos(center.x() + (int) Math.round(Math.cos(ang) * rad),
+            center.y() + (int) Math.round(Math.sin(ang) * rad), center.z());
+    }
+
+    /** Slot of {@code objectId} among self + party(), sorted by object id (live party() excludes self). */
+    static int gatherSlot(WorldView w, int selfId, int objectId) {
+        final java.util.TreeSet<Integer> ids = new java.util.TreeSet<>();
+        ids.add(selfId);
+        for (PartyMember m : w.party()) {
+            if (!m.dead()) {
+                ids.add(m.objectId());
+            }
+        }
+        int i = 0;
+        for (int id : ids) {
+            if (id == objectId) {
+                return i;
+            }
+            i++;
+        }
+        return 0;
+    }
+
+    static int gatherPartySize(WorldView w, int selfId) {
+        int n = 1;
+        for (PartyMember m : w.party()) {
+            if (!m.dead() && (m.objectId() != selfId)) {
+                n++;
+            }
+        }
+        return Math.min(9, Math.max(1, n));
+    }
+
+    /** Assigned ring spot, or a reachable fallback near the owner if geometry blocks it. */
+    private Pos reachableGatherSpot(WorldView w, SelfView me, Pos owner) {
+        final Pos spot = gatherSpot(owner, gatherSlot(w, me.objectId(), me.objectId()), gatherPartySize(w, me.objectId()));
+        if (w.geo().canMoveTo(owner, spot) && w.geo().canMoveTo(me.pos(), spot)) {
+            return spot;
+        }
+        for (int i = 1; i < 8; i++) {
+            final Pos alt = gatherSpot(owner, gatherSlot(w, me.objectId(), me.objectId()) + i, gatherPartySize(w, me.objectId()));
+            if (w.geo().canMoveTo(owner, alt) && w.geo().canMoveTo(me.pos(), alt)) {
+                return alt;
+            }
+        }
+        final Pos near = owner.toward(me.pos(), 80);
+        if (w.geo().canMoveTo(me.pos(), near)) {
+            return near;
+        }
+        return owner;
+    }
+
+    /** HOLD / FOLLOW / COME while not in the middle of a wave fight gather. */
+    private long defenseHoldOrder(BrainContext ctx, WorldView w, SelfView me, long now) {
+        if (!defenseRun) {
+            return 0;
+        }
+        if (defOrder == DefenseOrder.HOLD) {
+            final Pos at = defHoldAt == null ? me.pos() : defHoldAt;
+            if (me.pos().distance2d(at) > 80) {
+                detail = "waves: hold pos";
+                return Math.min(800, walk(ctx, w, me, at, now));
+            }
+            if (me.moving() && (fightId == 0)) {
+                ctx.act().stop();
+            }
+            return 0;
+        }
+        if ((defOrder == DefenseOrder.FOLLOW) || (defOrder == DefenseOrder.COME)) {
+            final PartyMember lead = partyMember(w, defOrderFrom);
+            if ((lead == null) || lead.dead()) {
+                defOrder = DefenseOrder.AUTO;
+                return 0;
+            }
+            final Pos near = lead.pos().toward(me.pos(), 120);
+            if (me.pos().distance2d(lead.pos()) > 180) {
+                detail = defOrder == DefenseOrder.COME ? "waves: come" : "waves: follow";
+                return Math.min(800, walk(ctx, w, me, near, now));
+            }
+            if (defOrder == DefenseOrder.COME) {
+                defOrder = DefenseOrder.AUTO;
+                defOrderFrom = 0;
+            }
+        }
+        return 0;
+    }
+
+    /** ASSIST: player's current target if it is a living wave/rival mob (any distance). */
+    private static int defenseAssistTarget(WorldView w, int fromId, java.util.Set<Integer> huntIds) {
+        final PartyMember from = partyMember(w, fromId);
+        if ((from == null) || (from.targetId() == 0) || !huntIds.contains(from.targetId())) {
+            return 0;
+        }
+        return from.targetId();
+    }
+
+    /** HOLD: nearest living hunt target within {@link #DEFENSE_HOLD_FIGHT} of the hold spot (and of self). */
+    private int defenseHoldTarget(WorldView w, SelfView me, List<NpcView> living, java.util.Set<Integer> huntIds) {
+        final Pos at = defHoldAt == null ? me.pos() : defHoldAt;
+        NpcView best = null;
+        for (NpcView n : living) {
+            if ((n == null) || n.dead() || !huntIds.contains(n.objectId())) {
+                continue;
+            }
+            if ((n.pos().distance2d(at) > DEFENSE_HOLD_FIGHT) || (n.distance() > DEFENSE_HOLD_FIGHT)) {
+                continue;
+            }
+            if ((best == null) || (n.distance() < best.distance())) {
+                best = n;
+            }
+        }
+        return best == null ? 0 : best.objectId();
     }
 
     /**
@@ -2467,7 +3057,8 @@ public final class BasicBrain implements Brain {
                     }
                 }
             } else {
-                final SkillView nuke = nuke(me, mob.npcId(), badSkills, now, w);
+                final boolean noWind = waveHunt && support(me.classId());
+                final SkillView nuke = nuke(me, mob.npcId(), badSkills, now, w, noWind);
                 if (nuke != null) {
                     if (nuke.ready() && (nuke.mpCost() <= me.mp())) {
                         final ActionResult r = ctx.act().cast(nuke.id(), mob.objectId());
@@ -2547,7 +3138,15 @@ public final class BasicBrain implements Brain {
     }
 
     static SkillView nuke(SelfView me, int npcId, Map<Long, Long> bad, long now, WorldView w) {
+        return nuke(me, npcId, bad, now, w, false);
+    }
+
+    /** {@code skipWindStrike} — Defense healers/buffers must not fall back to Wind Strike. */
+    static SkillView nuke(SelfView me, int npcId, Map<Long, Long> bad, long now, WorldView w, boolean skipWindStrike) {
         for (SkillView s : me.skills()) {
+            if (skipWindStrike && (s.id() == WIND_STRIKE)) {
+                continue;
+            }
             if ((s.kind() == SkillView.Kind.NUKE) && (bad.getOrDefault(badKey(s.id(), npcId), 0L) <= now)
                 && ((w == null) || hasReagent(w, s))) {
                 return s;
@@ -2613,6 +3212,10 @@ public final class BasicBrain implements Brain {
         styleName = style == null ? "none" : style.name();
         final PlaystyleEngine.Pick pick = engine.pick(style, me, mob, w, badSkills, now);
         if (pick == null) {
+            return false;
+        }
+        // Defense healers/buffers: never Wind Strike — heal and buff only.
+        if (waveHunt && support(me.classId()) && (pick.skill().id() == WIND_STRIKE)) {
             return false;
         }
         // RB mage DD: only Hydro Blast / Hurricane / Death Spike. ROTATION must not fire Wind Strike, Ice Dagger, etc.
@@ -2847,8 +3450,31 @@ public final class BasicBrain implements Brain {
         if (rbInParty && (!"PROPHET".equals(rbRole) || !peace || rbBuffAsked)) {
             return 0; // RB party: only the prophet buffs — Wind Walk in town here; the full set on "баф" is rbBuffSession
         }
+        // Defense BD/SWS during Phase.FIGHT: if nobody is in song range, start a gather so outsiders close in.
+        final boolean dancer = defenseWaveFight && (PartyBuffs.isBladedancer(me.classId()) || PartyBuffs.isSwordsinger(me.classId()));
+        if (dancer) {
+            boolean anyInSongRange = false;
+            boolean anyNeed = false;
+            for (PartyMember m : pm) {
+                if (m.dead()) {
+                    continue;
+                }
+                if (m.distance() <= WAVE_GATHER_RANGE) {
+                    anyInSongRange = true;
+                }
+                if (partyMemberNeedsBuffFrom(w, me, m, peace)) {
+                    anyNeed = true;
+                }
+            }
+            if (anyNeed && !anyInSongRange) {
+                final long warned = defenseStartBuffGather(ctx, w, me, now);
+                if (warned > 0) {
+                    return warned;
+                }
+            }
+        }
         for (PartyMember m : pm) {
-            if (m.dead() || (m.distance() > 600)) {
+            if (m.dead()) {
                 continue;
             }
             final java.util.Set<Integer> known = new java.util.LinkedHashSet<>();
@@ -2862,31 +3488,263 @@ public final class BasicBrain implements Brain {
                 ? PartyBuffs.wanted(me.classId(), m.classId(), peace)
                 : PartyBuffs.filterLearnable(PartyBuffs.wanted(me.classId(), m.classId(), peace), known);
             for (int id : buffIds) {
+                // Songs/dances: Defense Phase.FIGHT only (not WAIT/BREAK), including on «баф».
+                if (defenseRun && PartyBuffs.isSongOrDance(id) && !defenseWaveFight) {
+                    continue;
+                }
                 final SkillView s = skill(me, id);
                 final String key = id + ">" + m.objectId();
+                final int range = defenseRun ? buffCastRange(s, id) : 600;
+                if (m.distance() > range) {
+                    continue;
+                }
+                if (waveHunt && (w.buffSecondsLeft(m.objectId(), id) != 0)) {
+                    if (partyBuffCastAt.remove(key) != null) {
+                        partyBuffed.remove(key); // landing observed — lift failed-cast backoff
+                    }
+                }
                 if (!usable(me, s, w) || (partyBuffed.getOrDefault(key, 0L) > now)) {
                     continue;
                 }
-                // Defense / Waves hold only: one party line, then wait before the first song/dance (not per buff).
-                if (waveHunt && !w.arenaGo() && !waveBuffAnnounced
-                        && (PartyBuffs.isBladedancer(me.classId()) || PartyBuffs.isSwordsinger(me.classId()))) {
-                    ctx.act().sayParty("Сейчас буду бафать");
-                    waveBuffAnnounced = true;
-                    partyTried = now + WAVE_BUFF_WARN_MS;
-                    detail = "buff warn";
-                    return WAVE_BUFF_WARN_MS;
+                // Defense / Waves: renew from real remaining time (NPC buffer / same abnormal type), not a blind 18 min timer.
+                if (waveHunt && !needsWaveRebuff(w, m.objectId(), id)) {
+                    continue;
+                }
+                // Cast succeeded earlier but effect never landed (slots full / blocked) — do not spam every 2.5 s.
+                if (waveHunt && effectCastFailed(w, key, m.objectId(), id, now)) {
+                    partyBuffed.put(key, now + 120_000L);
+                    continue;
+                }
+                // Defense: warn + gather before each buff cycle (hold or mid-wave), once per cycle via board.
+                if (dancer) {
+                    final long warned = defenseStartBuffGather(ctx, w, me, now);
+                    if (warned > 0) {
+                        return warned;
+                    }
                 }
                 final ActionResult r = ctx.act().cast(id, m.objectId());
-                partyBuffed.put(key, now + (r.ok() ? 18 * 60_000L : 60_000L));
+                // waveHunt: short anti-spam only — remaining time gates the next cast. Elsewhere: historical 18 min.
+                if (r.ok() && waveHunt) {
+                    partyBuffCastAt.put(key, now);
+                    partyBuffed.put(key, now + 3500L);
+                    if (defenseRun) {
+                        final var gather = w.arenaBuffGather();
+                        if (gather != null) {
+                            defenseRollHold(w, gather.atObjectId(), now);
+                        }
+                    }
+                } else {
+                    partyBuffed.put(key, now + (r.ok() ? 18 * 60_000L : 60_000L));
+                }
                 partyTried = now + 2500;
                 if (r.ok()) {
                     partyBuffs++;
                     detail = "buffs " + m.name();
+                    if (waveBuffAsked && !partyNeedsAnyWaveBuff(w, me, pm)) {
+                        waveBuffAsked = false;
+                        waveBuffAskedUntil = 0;
+                        // Do not end gather here if the other dancer still needs the window.
+                        if (defenseRun && (w.arenaBuffGather() != null)
+                                && (w.arenaBuffGather().atObjectId() == me.objectId())
+                                && !partyHasOtherDancer(w, me.objectId())) {
+                            w.endArenaBuffGather(me.objectId());
+                            waveBuffAnnounced = false;
+                        }
+                    }
                     return 2500;
                 }
             }
         }
+        if (defenseRun && waveBuffAnnounced && (w.arenaBuffGather() != null)
+                && (w.arenaBuffGather().atObjectId() == me.objectId())
+                && !canCastWaveBuffNow(w, me, ctx.now())) {
+            markDefenseCycleGap(ctx.now());
+            if (!partyHasOtherDancer(w, me.objectId())) {
+                w.endArenaBuffGather(me.objectId());
+            }
+            waveBuffAnnounced = false;
+            if (waveBuffAsked && !partyHasOtherDancer(w, me.objectId())) {
+                waveBuffAsked = false;
+                waveBuffAskedUntil = 0;
+            }
+        }
         return 0;
+    }
+
+    /** Defense only: single-target buffs stay in real cast range; songs/dances use gather range. */
+    private static int buffCastRange(SkillView s, int skillId) {
+        if (PartyBuffs.isSongOrDance(skillId)) {
+            return WAVE_GATHER_RANGE;
+        }
+        if ((s != null) && (s.castRange() > 40)) {
+            return s.castRange();
+        }
+        return 600;
+    }
+
+    /** True when this bot can actually cast a needed party buff right now (range, CD, MP, backoff). */
+    private boolean canCastWaveBuffNow(WorldView w, SelfView me, long now) {
+        if (me.mpPct() < 50) {
+            return false;
+        }
+        final boolean peace = me.inPeaceZone();
+        for (PartyMember m : w.party()) {
+            if (m.dead()) {
+                continue;
+            }
+            final java.util.Set<Integer> known = new java.util.LinkedHashSet<>();
+            for (SkillView s : me.skills()) {
+                if (s != null) {
+                    known.add(s.id());
+                }
+            }
+            final java.util.List<Integer> buffIds = known.isEmpty()
+                ? PartyBuffs.wanted(me.classId(), m.classId(), peace)
+                : PartyBuffs.filterLearnable(PartyBuffs.wanted(me.classId(), m.classId(), peace), known);
+            for (int id : buffIds) {
+                if (defenseRun && PartyBuffs.isSongOrDance(id) && !defenseWaveFight) {
+                    continue;
+                }
+                final SkillView s = skill(me, id);
+                final String key = id + ">" + m.objectId();
+                final int range = defenseRun ? buffCastRange(s, id) : 600;
+                if (m.distance() > range) {
+                    continue;
+                }
+                if (!usable(me, s, w) || (partyBuffed.getOrDefault(key, 0L) > now)) {
+                    continue;
+                }
+                if (!needsWaveRebuff(w, m.objectId(), id)) {
+                    continue;
+                }
+                if (effectCastFailed(w, key, m.objectId(), id, now)) {
+                    continue;
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Package/tests: current wave fight target (0 = none). */
+    int fightId() {
+        return fightId;
+    }
+
+    /** Package/tests: when the current fight was started (detects startFight churn). */
+    long fightSince() {
+        return fightSince;
+    }
+
+    /**
+     * Claim shared buff-gather on the board (arbitrates BD vs SWS), announce once, wait out the warn window.
+     * Returns ms to wait, or 0 when this bot should cast now / is not the owner.
+     */
+    private long defenseStartBuffGather(BrainContext ctx, WorldView w, SelfView me, long now) {
+        final var cur = w.arenaBuffGather();
+        if ((cur != null) && (cur.holdUntil() > now)) {
+            if (cur.atObjectId() != me.objectId()) {
+                return 0; // another BD/SWS owns the cycle — do not announce
+            }
+            if (now < cur.warnUntil()) {
+                partyTried = cur.warnUntil();
+                detail = "buff warn wait";
+                return Math.max(200, cur.warnUntil() - now);
+            }
+            return 0; // owner past warn — cast
+        }
+        if (waveBuffAnnounced && (cur != null) && (cur.atObjectId() == me.objectId())) {
+            return 0;
+        }
+        if (!waveBuffAsked && (defenseCycleAt > 0) && ((now - defenseCycleAt) < WAVE_BUFF_CYCLE_GAP_MS)) {
+            return 0; // automatic cycle cooldown
+        }
+        final long warnUntil = now + WAVE_BUFF_WARN_MS;
+        final long holdUntil = Math.min(now + WAVE_BUFF_WARN_MS + WAVE_BUFF_ROLL_MS, now + WAVE_BUFF_HOLD_MS);
+        if (!w.tryArenaBuffGather(me.objectId(), warnUntil, holdUntil)) {
+            return 0; // lost arbitration
+        }
+        ctx.act().sayParty(WAVE_BUFF_WARN);
+        waveBuffAnnounced = true;
+        defenseCycleAt = Math.max(1L, now);
+        partyTried = warnUntil;
+        detail = "buff warn";
+        return WAVE_BUFF_WARN_MS;
+    }
+
+    /** True when a prior successful cast never produced the effect on the target. */
+    private boolean effectCastFailed(WorldView w, String key, int objectId, int skillId, long now) {
+        final Long castAt = partyBuffCastAt.get(key);
+        if ((castAt == null) || (now < (castAt + 3500L))) {
+            return false;
+        }
+        final int left = w.buffSecondsLeft(objectId, skillId);
+        if (left != 0) {
+            partyBuffCastAt.remove(key);
+            return false;
+        }
+        return true;
+    }
+
+    private boolean partyMemberNeedsBuffFrom(WorldView w, SelfView me, PartyMember m, boolean peace) {
+        final java.util.Set<Integer> known = new java.util.LinkedHashSet<>();
+        for (SkillView s : me.skills()) {
+            if (s != null) {
+                known.add(s.id());
+            }
+        }
+        final java.util.List<Integer> buffIds = known.isEmpty()
+            ? PartyBuffs.wanted(me.classId(), m.classId(), peace)
+            : PartyBuffs.filterLearnable(PartyBuffs.wanted(me.classId(), m.classId(), peace), known);
+        for (int id : buffIds) {
+            if ((skill(me, id) != null) && needsWaveRebuff(w, m.objectId(), id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when the target is missing this buff or it is about to expire (Defense / Waves). */
+    private boolean needsWaveRebuff(WorldView w, int objectId, int skillId) {
+        final int left = w.buffSecondsLeft(objectId, skillId);
+        if (skillId == PartyBuffs.WIND_WALK) {
+            if (left < 0) {
+                return false; // on, duration unknown — keep
+            }
+            return left <= PartyBuffs.WW_KEEP_SEC;
+        }
+        final int auto = PartyBuffs.isSongOrDance(skillId) ? WAVE_SONG_RENEW_SEC : REBUFF_AUTO_SEC;
+        final int renew = waveBuffAsked ? WAVE_REBUFF_ASKED_SEC : auto;
+        if (left < 0) {
+            return waveBuffAsked; // unknown remaining: only refresh when the player asked
+        }
+        if (left == 0) {
+            return true;
+        }
+        return left < renew;
+    }
+
+    private boolean partyNeedsAnyWaveBuff(WorldView w, SelfView me, List<PartyMember> pm) {
+        final java.util.Set<Integer> known = new java.util.LinkedHashSet<>();
+        for (SkillView s : me.skills()) {
+            if (s != null) {
+                known.add(s.id());
+            }
+        }
+        for (PartyMember m : pm) {
+            if (m.dead()) {
+                continue;
+            }
+            final java.util.List<Integer> buffIds = known.isEmpty()
+                ? PartyBuffs.wanted(me.classId(), m.classId(), me.inPeaceZone())
+                : PartyBuffs.filterLearnable(PartyBuffs.wanted(me.classId(), m.classId(), me.inPeaceZone()), known);
+            for (int id : buffIds) {
+                if ((skill(me, id) != null) && needsWaveRebuff(w, m.objectId(), id)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -4624,7 +5482,10 @@ public final class BasicBrain implements Brain {
     static final java.util.concurrent.ConcurrentHashMap<Long, long[]> BUFF_CLAIMS = new java.util.concurrent.ConcurrentHashMap<>();
     /** Rebuff when less than this is left: on its own 1 min, after «баф» 5 min (Gleb 31.10). */
     static final int REBUFF_AUTO_SEC = 60;
+    /** «баф» / buff on RB parties: renew when under 5 min (Gleb 31.10). */
     static final int REBUFF_ASKED_SEC = 5 * 60;
+    /** Defense «баф»: renew when under this many seconds left — fits ~2 min songs, skips fresh buffs. */
+    static final int WAVE_REBUFF_ASKED_SEC = 45;
     /** «асист» from the caller: DDs hit his current target (switching with him) once the fight is on. */
     private boolean rbAssistOn;
     /** When this bot's raid fight started (DDs give the tank {@link #RB_TANK_FIRST_MS} to take aggro). */

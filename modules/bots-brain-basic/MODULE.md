@@ -131,7 +131,8 @@
   отзывает `bots-core` без сохранения «на потом». Некромант, гномьи големы/пушки и кубики — не вызываются.
 - **Хилеры и саппорты (наш блок в конце `playstyles.xml`):** Cleric/Bishop/Cardinal, Prophet/Hierophant, Oracle/Elder/
   Saint, Shillien Oracle/Elder/Saint — в бою лечит себя ниже 45 % (лучший известный хил первым), Turn Undead / Might of
-  Heaven / Disrupt Undead — только по нежити, Vampiric Touch когда ранен, Wind Strike пока MP > 50 %. Вне боя бот с
+  Heaven / Disrupt Undead — только по нежити, Vampiric Touch когда ранен, Wind Strike пока MP > 50 % (в Defense
+  хилеры/баферы Wind Strike не используют). Вне боя бот с
   хилом лечит себя ниже 70 % HP (при MP ≥ 30 %) вместо того чтобы садиться. Orc Shaman/Overlord/Warcryer — Freezing
   Flame на крепких, Life Drain когда ранен, Steal Essence / Chill Flame пока есть MP. Свои бафы — как в 4b.
 
@@ -140,7 +141,11 @@
 - **Лечит и ресает:** хил на напарника ниже 60 % HP (даже в бою), Resurrection (1016) на мёртвого напарника в 1200
   вне боя; мёртвый бот принимает рес сам (`bots-core`).
 - **Бафает:** известные бафы из пати-списка (Wind Walk, Shield, Might, Bless the Body/Soul, Haste, Focus, Death
-  Whisper, Acumen, Empower, Berserker Spirit, …) на напарника в 600 при MP ≥ 50 %, раз в 18 мин на каждый.
+  Whisper, Acumen, Empower, Berserker Spirit, …) на напарника в 600 при MP ≥ 50 %, раз в 18 мин на каждый
+  (companion/hunt). В Defense / Waves — по реальному остатку эффекта на цели (`buffSecondsLeft` / same abnormal);
+  BD/SWS перед циклом ребафа (hold и mid-wave): «баф через 5 сек» + gather через `ArenaFightBoard` (боты не слышат
+  чужой `sayParty`); слоты по sorted object id включая себя; rolling hold ~4 с, потолок ~22 с; песни/танцы
+  обновляются при <18 с; команды пати-чата — `DefenseCommands` (только `arenaDefense`).
 - **Вместе:** ведомые держатся у лидера (дальше 450 — бегут к нему) и бьют его цель; лидер ждёт отставшего до 30 с.
 - **Защищают друг друга (КТ8):** монстр на напарнике — это наш бой. Приоритет: моб на саппорте (хилер/бафер:
   Cleric/Bishop/Prophet/Oracle/Elder/Shaman/Overlord/Warcryer/Swordsinger/Bladedancer и их 3-и) → на другом

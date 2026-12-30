@@ -145,6 +145,12 @@ final class MobiusWorldView implements WorldView {
     }
 
     @Override
+    public boolean arenaWaveFight() {
+        final ArenaFightBoard.Entry arena = ArenaFightBoard.get(p.getObjectId());
+        return (arena != null) && arena.defense() && arena.waveFight();
+    }
+
+    @Override
     public java.util.Set<Integer> arenaMobs() {
         final ArenaFightBoard.Entry arena = ArenaFightBoard.get(p.getObjectId());
         return ((arena != null) && arena.pve()) ? arena.enemies() : java.util.Set.of();
@@ -154,6 +160,46 @@ final class MobiusWorldView implements WorldView {
     public java.util.Set<Integer> arenaRivals() {
         final ArenaFightBoard.Entry arena = ArenaFightBoard.get(p.getObjectId());
         return ((arena != null) && arena.pve()) ? arena.rivals() : java.util.Set.of();
+    }
+
+    @Override
+    public boolean arenaDefense() {
+        final ArenaFightBoard.Entry arena = ArenaFightBoard.get(p.getObjectId());
+        return (arena != null) && arena.defense();
+    }
+
+    @Override
+    public int arenaGameId() {
+        final ArenaFightBoard.Entry arena = ArenaFightBoard.get(p.getObjectId());
+        return arena == null ? 0 : arena.gameId();
+    }
+
+    @Override
+    public org.l2start.bots.arena.ArenaFight.BuffGather arenaBuffGather() {
+        final int gid = arenaGameId();
+        return gid <= 0 ? null : new ArenaFightBoard().buffGather(gid);
+    }
+
+    @Override
+    public boolean tryArenaBuffGather(int atObjectId, long warnUntil, long holdUntil) {
+        final int gid = arenaGameId();
+        return (gid > 0) && new ArenaFightBoard().tryBuffGather(gid, atObjectId, warnUntil, holdUntil);
+    }
+
+    @Override
+    public void refreshArenaBuffGather(int atObjectId, long holdUntil) {
+        final int gid = arenaGameId();
+        if (gid > 0) {
+            new ArenaFightBoard().refreshBuffGather(gid, atObjectId, holdUntil);
+        }
+    }
+
+    @Override
+    public void endArenaBuffGather(int atObjectId) {
+        final int gid = arenaGameId();
+        if (gid > 0) {
+            new ArenaFightBoard().endBuffGather(gid, atObjectId);
+        }
     }
 
     NpcView view(Npc n) {
@@ -288,7 +334,10 @@ final class MobiusWorldView implements WorldView {
 
     @Override
     public Geo geo() {
-        return MobiusGeo.INSTANCE;
+        // Use the bot's instance so door checks see open instance gates (Dominion/Defense/arena),
+        // not closed world copies of the same door id (MobiusGeo.INSTANCE is world/0 only).
+        final int iid = p.getInstanceId();
+        return iid > 0 ? new MobiusGeo(iid) : MobiusGeo.INSTANCE;
     }
 
     @Override

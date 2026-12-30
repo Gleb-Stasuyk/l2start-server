@@ -31,6 +31,22 @@ interface BotSupply {
         markPve(bot, gameId, mobs, started);
     }
 
+    /**
+     * Defense: hunt {@code mobs} and/or fight {@code rivals} (raiders) while keeping Defense party commands / gather.
+     * Default falls back to campaign marking.
+     */
+    default void markDefense(Player bot, int gameId, Set<Integer> mobs, Set<Integer> rivals, boolean started) {
+        markDefense(bot, gameId, mobs, rivals, started, started);
+    }
+
+    /**
+     * @param waveFight Defense {@code Phase.FIGHT} (songs/dances), independent of whether mobs/raiders are alive.
+     */
+    default void markDefense(Player bot, int gameId, Set<Integer> mobs, Set<Integer> rivals, boolean started,
+            boolean waveFight) {
+        markCampaign(bot, gameId, mobs, rivals, started);
+    }
+
     void unmark(int objectId);
 
     /** Arena bots in the world now. */

@@ -37,6 +37,43 @@ class LiveFixesSourceTest {
         assertTrue(s.contains("p.store(false);"));
     }
 
+    /**
+     * Instance doors (Defense / Dominion / arena): bot geo must use the bot's instance id, not world 0 —
+     * otherwise closed world copies of the same door template block path checks past open instance gates.
+     */
+    @Test
+    void mobiusGeoUsesBotInstanceForDoorChecks() throws Exception {
+        final String geo = read("modules/bots-core/src/org/l2start/bots/core/MobiusGeo.java");
+        assertTrue(geo.contains("MobiusGeo(int instanceId)"));
+        assertTrue(geo.contains("canMoveToTarget(a.x(), a.y(), a.z(), b.x(), b.y(), b.z(), instanceId)"));
+        assertFalse(geo.contains("canMoveToTarget(a.x(), a.y(), a.z(), b.x(), b.y(), b.z(), 0)"));
+        final String view = read("modules/bots-core/src/org/l2start/bots/core/MobiusWorldView.java");
+        assertTrue(view.contains("p.getInstanceId()"));
+        assertTrue(view.contains("new MobiusGeo(iid)"));
+        assertTrue(view.contains("MobiusGeo.INSTANCE"));
+    }
+
+    /**
+     * Live bots never receive OnPlayerChat from another bot's sayParty — Defense gather must use ArenaFightBoard,
+     * not BotEvent.Chat on the BD/SWS warn line.
+     */
+    @Test
+    void defenseBuffGatherUsesSharedBoardNotBotChat() throws Exception {
+        final String board = read("modules/bots-core/src/org/l2start/bots/core/ArenaFightBoard.java");
+        assertTrue(board.contains("BUFF_GATHERS"));
+        assertTrue(board.contains("tryBuffGather"));
+        final String brain = read("modules/bots-brain-basic/src/org/l2start/bots/brain/basic/BasicBrain.java");
+        assertTrue(brain.contains("tryArenaBuffGather"));
+        assertTrue(brain.contains("arenaBuffGather"));
+        assertFalse(brain.contains("WAVE_BUFF_WARN.equals(text)"));
+        final String say = read("modules/bots-core/src/org/l2start/bots/core/MobiusActuators.java");
+        assertTrue(say.contains("broadcastCreatureSay"));
+        assertTrue(say.contains("text.length() <= 100"));
+        final String cmds = read("modules/bots-brain-basic/src/org/l2start/bots/brain/basic/DefenseCommands.java");
+        assertTrue(cmds.contains("HELP_TEXT"));
+        assertTrue(cmds.indexOf("100") > 0 || cmds.contains("≤100") || cmds.contains("<=100") || cmds.contains(">100"));
+    }
+
     /** Hunter / RB prepare stocks class-skill reagents after cleanup; olympiad path is untouched. */
     @Test
     void hunterPrepareStocksSkillReagentsOlympiadDoesNot() throws Exception {

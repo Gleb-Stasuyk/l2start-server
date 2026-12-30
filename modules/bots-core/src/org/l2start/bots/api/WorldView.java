@@ -94,9 +94,17 @@ public interface WorldView {
         return false;
     }
 
-    /** Arena PvE: the wave is on. False = hold still. */
+    /** Arena PvE: living targets to engage. False = no mobs/raiders right now (may still be mid-wave). */
     default boolean arenaGo() {
         return false;
+    }
+
+    /**
+     * Defense: run is in {@code Phase.FIGHT} (not WAIT/BREAK). True even when {@link #arenaGo()} is false
+     * because spawns are empty mid-wave. Songs/dances use this; ordinary long buffs do not need it.
+     */
+    default boolean arenaWaveFight() {
+        return arenaGo();
     }
 
     /** Arena PvE: npc object ids of the living monsters of this wave. */
@@ -107,5 +115,34 @@ public interface WorldView {
     /** Campaign: enemy player object ids an allied PvE bot may fight alongside {@link #arenaMobs()}. Empty elsewhere. */
     default java.util.Set<Integer> arenaRivals() {
         return java.util.Set.of();
+    }
+
+    /** Defense run mark (party commands + BD/SWS gather). False for Dominion / Campaign / plain PvE. */
+    default boolean arenaDefense() {
+        return false;
+    }
+
+    /** Match id shared by bots of one Defense/arena instance (0 = none). */
+    default int arenaGameId() {
+        return 0;
+    }
+
+    /**
+     * Shared BD/SWS buff-gather for this bot's Defense match. Null when none / not Defense.
+     * Live bots cannot hear each other's {@code sayParty} (no OnPlayerChat), so gather is coordinated here.
+     */
+    default org.l2start.bots.arena.ArenaFight.BuffGather arenaBuffGather() {
+        return null;
+    }
+
+    /** Claim or refresh the buff-gather rally. See {@link org.l2start.bots.arena.ArenaFight#tryBuffGather}. */
+    default boolean tryArenaBuffGather(int atObjectId, long warnUntil, long holdUntil) {
+        return false;
+    }
+
+    default void refreshArenaBuffGather(int atObjectId, long holdUntil) {
+    }
+
+    default void endArenaBuffGather(int atObjectId) {
     }
 }

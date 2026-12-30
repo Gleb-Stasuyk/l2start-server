@@ -176,8 +176,19 @@ public final class FakeWorld {
     public int classId = -1;
     /** Arena / Defense PvE: when true, BasicBrain uses {@link #arenaGo} and {@link #arenaMobs} instead of world hunt. */
     public boolean arenaPve;
-    /** Arena PvE: wave is fighting. False = hold (heal / party buffs between waves). */
+    /** Arena PvE: living targets to engage. False = no mobs/raiders right now (may still be mid-wave). */
     public boolean arenaGo;
+    /**
+     * Defense {@code Phase.FIGHT}. Independent of {@link #arenaGo}: true mid-wave even with empty spawns.
+     * Songs/dances require this; ordinary long buffs do not.
+     */
+    public boolean arenaWaveFight;
+    /** Defense run mark (party commands + BD/SWS gather). */
+    public boolean arenaDefense;
+    /** Match id shared by bots of one Defense/arena instance. */
+    public int arenaGameId;
+    /** Shared BD/SWS buff-gather for tests (mirrors {@link org.l2start.bots.arena.ArenaFight.BuffGather}). */
+    public org.l2start.bots.arena.ArenaFight.BuffGather arenaBuffGather;
     /** Arena PvE: object ids of the living wave monsters. */
     public final java.util.Set<Integer> arenaMobs = new java.util.LinkedHashSet<>();
     /** Campaign: enemy player object ids an allied PvE bot may also fight. */
@@ -239,6 +250,8 @@ public final class FakeWorld {
     public final Map<Integer, Map<Integer, Long>> effectUntil = new HashMap<>();
     /** Default remaining time of a newly applied party buff (Wind Walk and the rest last 20 min in Interlude). */
     public static final long BUFF_LASTS_MS = 20 * 60_000L;
+    /** Tests: cast succeeds but the effect never lands (buff slots full / blocked). */
+    public boolean buffCastsDoNotLand;
     /** RB party (iteration 2): a buff on a friend takes this long to go off (0 = at once); moving or stopping breaks it. */
     public long buffCastMs;
     /** Buff casts broken before they went off. */
@@ -831,7 +844,8 @@ public final class FakeWorld {
             }
         }
         for (Extra e : extras.values()) {
-            skills.add(new SkillView(e.id(), 1, e.kind(), e.mp(), e.kind() == SkillView.Kind.NUKE ? NUKE_RANGE : 40, now >= skillReadyAt.getOrDefault(e.id(), 0L), e.buffLeft(),
+            // OTHER = party buffs: live cast range is hundreds of units, not melee 40.
+            skills.add(new SkillView(e.id(), 1, e.kind(), e.mp(), e.kind() == SkillView.Kind.NUKE ? NUKE_RANGE : (e.kind() == SkillView.Kind.OTHER ? 600 : 40), now >= skillReadyAt.getOrDefault(e.id(), 0L), e.buffLeft(),
                 e.itemId(), e.itemCount()));
         }
         final boolean combat = mobs.values().stream().anyMatch(m -> !m.dead() && (m.targetId == SELF_ID));
@@ -942,6 +956,11 @@ public final class FakeWorld {
             }
 
             @Override
+            public boolean arenaWaveFight() {
+                return arenaWaveFight;
+            }
+
+            @Override
             public java.util.Set<Integer> arenaMobs() {
                 return java.util.Set.copyOf(arenaMobs);
             }
@@ -949,6 +968,50 @@ public final class FakeWorld {
             @Override
             public java.util.Set<Integer> arenaRivals() {
                 return java.util.Set.copyOf(arenaRivals);
+            }
+
+            @Override
+            public boolean arenaDefense() {
+                return arenaDefense;
+            }
+
+            @Override
+            public int arenaGameId() {
+                return arenaGameId;
+            }
+
+            @Override
+            public org.l2start.bots.arena.ArenaFight.BuffGather arenaBuffGather() {
+                return arenaBuffGather;
+            }
+
+            @Override
+            public boolean tryArenaBuffGather(int atObjectId, long warnUntil, long holdUntil) {
+                if (!arenaDefense || (arenaGameId <= 0)) {
+                    return false;
+                }
+                final long now = Math.min(warnUntil, holdUntil);
+                if ((arenaBuffGather != null) && (arenaBuffGather.holdUntil() > now)
+                        && (arenaBuffGather.atObjectId() != atObjectId)) {
+                    return false;
+                }
+                arenaBuffGather = new org.l2start.bots.arena.ArenaFight.BuffGather(atObjectId, warnUntil, holdUntil);
+                return true;
+            }
+
+            @Override
+            public void refreshArenaBuffGather(int atObjectId, long holdUntil) {
+                if ((arenaBuffGather != null) && (arenaBuffGather.atObjectId() == atObjectId)) {
+                    arenaBuffGather = new org.l2start.bots.arena.ArenaFight.BuffGather(atObjectId,
+                        arenaBuffGather.warnUntil(), holdUntil);
+                }
+            }
+
+            @Override
+            public void endArenaBuffGather(int atObjectId) {
+                if ((arenaBuffGather != null) && (arenaBuffGather.atObjectId() == atObjectId)) {
+                    arenaBuffGather = null;
+                }
             }
         };
     }
@@ -1602,6 +1665,9 @@ public final class FakeWorld {
 
     /** A buff on a friend: on it at once, or after {@link #buffCastMs} of standing still (the bot casts meanwhile). */
     private void friendBuff(int skillId, int objectId) {
+        if (buffCastsDoNotLand) {
+            return;
+        }
         if (buffCastMs <= 0) {
             putEffect(objectId, skillId, (int) (BUFF_LASTS_MS / 1000));
             return;

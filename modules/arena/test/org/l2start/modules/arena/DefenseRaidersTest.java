@@ -109,12 +109,18 @@ class DefenseRaidersTest {
         assertEquals(-19588, DefenseRaiders.SPAWN[1]);
         assertEquals(-1912, DefenseRaiders.SPAWN[2]);
         assertEquals(3, DefenseRaiders.BRIDGE.length);
+        assertEquals(6, DefenseRaiders.INBOUND.length);
         assertEquals(DefenseRaiders.SPAWN[0], DefenseRaiders.BRIDGE[0][0]);
         assertEquals(86228, DefenseRaiders.BRIDGE[1][0]);
         assertEquals(-19300, DefenseRaiders.BRIDGE[1][1]);
         assertEquals(85420, DefenseRaiders.BRIDGE[2][0]);
         assertEquals(-18294, DefenseRaiders.BRIDGE[2][1]);
         assertEquals(2, DefenseRaiders.BRIDGE_LAST);
+        // Full inbound continues through yard and hall (court is ~3800 from the gate).
+        assertEquals(82800, DefenseRaiders.INBOUND[3][0]);
+        assertEquals(80150, DefenseRaiders.INBOUND[5][0]);
+        assertEquals(200, DefenseRaiders.ARRIVE_RANGE);
+        assertEquals(1200, DefenseRaiders.ENGAGE_RANGE);
     }
 
     @Test
@@ -127,14 +133,56 @@ class DefenseRaidersTest {
     }
 
     @Test
-    void nextBridgeAnchorAdvancesAlongRoute() {
-        assertEquals(1, DefenseRaiders.nextBridgeAnchor(DefenseRaiders.SPAWN[0], DefenseRaiders.SPAWN[1], 1));
+    void nextInboundAnchorAdvancesAlongFullRoute() {
+        assertEquals(1, DefenseRaiders.nextInboundAnchor(DefenseRaiders.SPAWN[0], DefenseRaiders.SPAWN[1], 1));
         // Standing on bridge entry → advance toward outer gate.
-        assertEquals(2, DefenseRaiders.nextBridgeAnchor(86228, -19300, 1));
-        // Standing on outer gate exit → past the last bridge index.
-        assertEquals(3, DefenseRaiders.nextBridgeAnchor(85420, -18294, 2));
-        // Far into the yard is off-bridge by onBridge(); nextBridgeAnchor alone still aims at exit.
-        assertEquals(2, DefenseRaiders.nextBridgeAnchor(82800, -16000, 2));
+        assertEquals(2, DefenseRaiders.nextInboundAnchor(86228, -19300, 1));
+        // Standing on outer gate exit → yard crystal (continues past bridge).
+        assertEquals(3, DefenseRaiders.nextInboundAnchor(85420, -18294, 2));
+        // Yard crystal → inner gate.
+        assertEquals(4, DefenseRaiders.nextInboundAnchor(82800, -16000, 3));
         assertFalse(DefenseRaiders.onBridge(82800, -16000));
+        // Soft arrive (200) unlocks a bot slightly outside the old 130 radius so one stuck raider cannot freeze the pack.
+        assertEquals(3, DefenseRaiders.nextInboundAnchor(85300, -18350, 2));
+    }
+
+    @Test
+    void inboundDonePerRaiderNotWholePack() {
+        assertFalse(DefenseRaiders.inboundDone(2, false));
+        assertTrue(DefenseRaiders.inboundDone(2, true)); // defender in engage range
+        assertTrue(DefenseRaiders.inboundDone(DefenseRaiders.INBOUND.length, false));
+        assertFalse(DefenseRaiders.inboundDone(3, false)); // mid-yard still marches unless engaged
+    }
+
+    /**
+     * Live bug: lateral pack spread at the outer-gate anchor leaves some raiders on the spawn side of
+     * {@link DefenseRaiders#onBridge}, so approach must end on arrived index, not the half-plane alone.
+     * Positions match {@code ArenaDefense.offsetAnchor} at BRIDGE_LAST with spreads ±36 / ±72.
+     */
+    @Test
+    void approachDoneAtGateDespiteLateralSpreadOnSpawnSide() {
+        // Exact last anchor: on the half-plane boundary (not onBridge) and arrived.
+        assertFalse(DefenseRaiders.onBridge(85420, -18294));
+        assertTrue(DefenseRaiders.approachDone(85420, -18294, DefenseRaiders.BRIDGE.length));
+        assertEquals(DefenseRaiders.BRIDGE.length, DefenseRaiders.nextBridgeAnchor(85420, -18294, 2));
+
+        // +36 / +72: still onBridge, but within 130 of the last anchor → approachDone.
+        assertTrue(DefenseRaiders.onBridge(85396, -18319));
+        assertEquals(DefenseRaiders.BRIDGE.length, DefenseRaiders.nextBridgeAnchor(85396, -18319, 2));
+        assertTrue(DefenseRaiders.approachDone(85396, -18319, DefenseRaiders.BRIDGE.length));
+        assertTrue(DefenseRaiders.onBridge(85371, -18345));
+        assertEquals(DefenseRaiders.BRIDGE.length, DefenseRaiders.nextBridgeAnchor(85371, -18345, 2));
+        assertTrue(DefenseRaiders.approachDone(85371, -18345, DefenseRaiders.BRIDGE.length));
+
+        // −36 / −72: already past the half-plane.
+        assertFalse(DefenseRaiders.onBridge(85444, -18269));
+        assertTrue(DefenseRaiders.approachDone(85444, -18269, 2));
+        assertFalse(DefenseRaiders.onBridge(85469, -18243));
+        assertTrue(DefenseRaiders.approachDone(85469, -18243, 2));
+
+        // Mid-bridge: still approaching.
+        assertTrue(DefenseRaiders.onBridge(86228, -19300));
+        assertFalse(DefenseRaiders.approachDone(86228, -19300, 1));
+        assertFalse(DefenseRaiders.approachDone(86228, -19300, 2));
     }
 }
