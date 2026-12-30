@@ -137,6 +137,8 @@ public final class ArenaModule implements GameModule {
                 }
             });
         }
+        ctx.events().<OnNpcFirstTalk> onNpc(ArenaDefense.BUFFER_NPC_ID, EventType.ON_NPC_FIRST_TALK,
+            e -> defense.shop(e.getNpc(), e.getPlayer(), "defense"));
         ctx.events().<OnNpcFirstTalk> onNpc(DefenseCommand.COMMANDANT, EventType.ON_NPC_FIRST_TALK, e -> defense.command(e.getNpc(), e.getPlayer(), "defense"));
         ctx.handlers().bypass(new DefenseBypass());
         ctx.handlers().bypass(new DominionBypass());
@@ -628,8 +630,8 @@ public final class ArenaModule implements GameModule {
                 return false;
             }
             final int id = origin.asNpc().getId();
-            if ((id == ArenaDefense.MERCHANT_NPC_ID) || (id == ArenaDefense.MASTER_NPC_ID)) {
-                if ((dominion != null) && dominion.active(player)) {
+            if ((id == ArenaDefense.MERCHANT_NPC_ID) || (id == ArenaDefense.MASTER_NPC_ID) || (id == ArenaDefense.BUFFER_NPC_ID)) {
+                if ((id != ArenaDefense.BUFFER_NPC_ID) && (dominion != null) && dominion.active(player)) {
                     dominion.shop(origin.asNpc(), player, command.startsWith("dominion") ? command : ("dominion " + command));
                 } else {
                     defense.shop(origin.asNpc(), player, command);
@@ -646,11 +648,31 @@ public final class ArenaModule implements GameModule {
             final String[] a = command.trim().split("\\s+");
             final String what = a.length > 1 ? a[1] : "show";
             switch (what) {
-                case "go" -> defense.start(player, (a.length < 3) || !a[2].equalsIgnoreCase("solo"));
+                case "go" -> defense.start(player, parseDefenseBots(a), parseDefenseBuffer(a));
                 case "leave" -> defense.leave(player);
                 default -> defense.show(origin.asNpc(), player);
             }
             return true;
+        }
+
+        /** {@code go} / {@code go buffer} = with bots; {@code go solo} / {@code go solo buffer} = no bots. */
+        private static boolean parseDefenseBots(String[] a) {
+            for (int i = 2; i < a.length; i++) {
+                if (a[i].equalsIgnoreCase("solo")) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /** {@code go buffer} / {@code go solo buffer} = spawn buffer; bare {@code go}/{@code go solo} = none. */
+        private static boolean parseDefenseBuffer(String[] a) {
+            for (int i = 2; i < a.length; i++) {
+                if (a[i].equalsIgnoreCase("buffer") || a[i].equalsIgnoreCase("buff")) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         @Override
@@ -757,6 +779,23 @@ public final class ArenaModule implements GameModule {
                 }
             } else if (command.equalsIgnoreCase("ffa")) {
                 ffa.join(player);
+            } else if (command.equalsIgnoreCase("defense")) {
+                // .defense [solo] [buffer] — same options as Torvald (default: bots, no buffer)
+                boolean withBots = true;
+                boolean withBuffer = false;
+                if (params != null) {
+                    for (String token : params.trim().toLowerCase().split("\\s+")) {
+                        if (token.isEmpty()) {
+                            continue;
+                        }
+                        if (token.equals("solo")) {
+                            withBots = false;
+                        } else if (token.equals("buffer") || token.equals("buff")) {
+                            withBuffer = true;
+                        }
+                    }
+                }
+                defense.start(player, withBots, withBuffer);
             } else if (command.equalsIgnoreCase("shop")) {
                 if (arenaMode) {
                     shop.handle(player, "arenashop");
@@ -777,7 +816,7 @@ public final class ArenaModule implements GameModule {
 
         @Override
         public String[] getCommandList() {
-            return new String[] { "1x1", "party", "leave", "rating", "shop", "waves", "ffa", "dominion" };
+            return new String[] { "1x1", "party", "leave", "rating", "shop", "waves", "ffa", "dominion", "defense" };
         }
     }
 

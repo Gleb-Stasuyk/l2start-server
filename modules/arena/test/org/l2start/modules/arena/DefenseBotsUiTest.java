@@ -18,10 +18,14 @@ class DefenseBotsUiTest {
         final String defense = Files.readString(ARENA.resolve("ArenaDefense.java"), StandardCharsets.UTF_8);
         final String module = Files.readString(ARENA.resolve("ArenaModule.java"), StandardCharsets.UTF_8);
         assertTrue(defense.contains("goBots") && defense.contains("goSolo"));
+        assertTrue(defense.contains("goBotsBuffer") && defense.contains("goSoloBuffer"));
         assertTrue(defense.contains("go solo"));
+        assertTrue(defense.contains("go buffer") && defense.contains("go solo buffer"));
         assertTrue(defense.contains("start(Player p, boolean withBots)"));
+        assertTrue(defense.contains("start(Player p, boolean withBots, boolean withBuffer)"));
         assertTrue(defense.contains("withBots ? fillBots"));
-        assertTrue(module.contains("go solo") || module.contains("equalsIgnoreCase(\"solo\")"));
+        assertTrue(module.contains("parseDefenseBuffer") && module.contains("parseDefenseBots"));
+        assertTrue(module.contains("\"defense\""));
         assertTrue(defense.contains("BotRules.defensePool("));
         assertTrue(defense.contains("defenseBots("));
         assertFalse(defense.contains("BotRules.pool(ctx.config().getString(\"BotClasses\"), Loadouts.classes())"),

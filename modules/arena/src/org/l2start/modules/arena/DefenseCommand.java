@@ -50,9 +50,26 @@ final class DefenseCommand {
         return Math.max(100, percent[row]) / 100.0;
     }
 
-    /** A new guard fits while fewer than {@code limit} are still alive. */
+    /**
+     * A new guard fits while fewer than {@code limit} hired guards are still alive.
+     * {@code limit <= 0} refuses hire (config {@code DefenseGuardLimit=0}). Use
+     * {@link #hireLimit} so a buffer run passes {@link Integer#MAX_VALUE} (no cap).
+     */
     static boolean canHire(int living, int limit) {
         return (living >= 0) && (limit > 0) && (living < limit);
+    }
+
+    /**
+     * Hire cap for this run. With the optional buffer NPC there is no cap
+     * ({@link Integer#MAX_VALUE}); otherwise the configured {@code DefenseGuardLimit}.
+     */
+    static int hireLimit(int configLimit, boolean bufferNpc) {
+        return bufferNpc ? Integer.MAX_VALUE : Math.max(0, configLimit);
+    }
+
+    /** True when this run has no guard hire cap (buffer NPC was chosen at start). */
+    static boolean unlimitedGuards(boolean bufferNpc) {
+        return bufferNpc;
     }
 
     /** The commandant works for the whole run, and not for a dead player. */

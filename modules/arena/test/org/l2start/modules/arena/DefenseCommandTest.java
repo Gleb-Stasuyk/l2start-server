@@ -30,6 +30,7 @@ class DefenseCommandTest {
         assertTrue(DefenseCommand.canHire(3, 4));
         assertFalse(DefenseCommand.canHire(4, 4));
         assertFalse(DefenseCommand.canHire(5, 4));
+        assertFalse(DefenseCommand.canHire(0, 0), "config limit 0 still blocks hire");
         assertTrue(DefenseCommand.open(false));
         assertFalse(DefenseCommand.open(true));
         assertEquals(95110, DefenseCommand.guardId(0, DefenseCommand.TANK));
@@ -38,6 +39,22 @@ class DefenseCommandTest {
         assertFalse(DefenseCommand.guard(95108));
         assertEquals(DefenseCommand.ARCHER, DefenseCommand.roleOf(95115));
         assertEquals(1, DefenseCommand.tierOf(95115));
+    }
+
+    @Test
+    void bufferRunLiftsGuardCapWithoutHiddenReplacement() {
+        assertEquals(4, DefenseCommand.hireLimit(4, false));
+        assertEquals(0, DefenseCommand.hireLimit(0, false), "no buffer: config 0 stays 0");
+        assertEquals(Integer.MAX_VALUE, DefenseCommand.hireLimit(4, true));
+        assertEquals(Integer.MAX_VALUE, DefenseCommand.hireLimit(0, true), "buffer lifts even a zero config");
+        assertTrue(DefenseCommand.unlimitedGuards(true));
+        assertFalse(DefenseCommand.unlimitedGuards(false));
+        final int open = DefenseCommand.hireLimit(4, true);
+        assertTrue(DefenseCommand.canHire(0, open));
+        assertTrue(DefenseCommand.canHire(4, open));
+        assertTrue(DefenseCommand.canHire(40, open), "no secondary cap beyond Integer.MAX_VALUE");
+        assertTrue(DefenseCommand.canHire(Integer.MAX_VALUE - 1, open));
+        assertFalse(DefenseCommand.canHire(Integer.MAX_VALUE, open));
     }
 
     @Test
