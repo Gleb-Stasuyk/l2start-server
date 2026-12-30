@@ -142,7 +142,16 @@ class CampaignRulesTest {
         for (int id = 95130; id <= 95145; id++) {
             assertTrue(npcs.contains("id=\"" + id + "\""), "missing campaign NPC " + id);
         }
-        assertFalse(npcs.contains("id=\"95127\""), "must not collide with PR #69 Dominion buffer NPC 95127");
+        final org.w3c.dom.NodeList definitions = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder().parse(MOD.resolve("data/npcs/95100-arena.xml").toFile()).getElementsByTagName("npc");
+        final java.util.Map<String, String> names = new java.util.HashMap<>();
+        for (int i = 0; i < definitions.getLength(); i++) {
+            final org.w3c.dom.Element npc = (org.w3c.dom.Element) definitions.item(i);
+            final String id = npc.getAttribute("id");
+            assertFalse(names.containsKey(id), "duplicate arena NPC " + id);
+            names.put(id, npc.getAttribute("name"));
+        }
+        assertEquals("Buffer", names.get(String.valueOf(ArenaDominion.BUFFER_NPC_ID)), "NPC 95127 must remain the Dominion buffer");
 
         final String spawns = Files.readString(MOD.resolve("data/spawns/arena.xml"), StandardCharsets.UTF_8);
         assertTrue(spawns.contains("id=\"95130\""), "Keeper of the Seals must be spawned in Giran");

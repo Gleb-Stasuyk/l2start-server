@@ -128,6 +128,11 @@ public final class ArenaModule implements GameModule {
         ctx.events().<OnNpcFirstTalk> onNpc(DOMINION_NPC_ID, EventType.ON_NPC_FIRST_TALK, e -> dominion.show(e.getNpc(), e.getPlayer()));
         ctx.events().<OnNpcFirstTalk> onNpc(CAMPAIGN_NPC_ID, EventType.ON_NPC_FIRST_TALK, e -> campaign.show(e.getNpc(), e.getPlayer()));
         ctx.events().<OnNpcFirstTalk> onNpc(ArenaCampaign.PRISONER_NPC_ID, EventType.ON_NPC_FIRST_TALK, e -> campaign.talkPrisoner(e.getNpc(), e.getPlayer()));
+        ctx.events().<OnNpcFirstTalk> onNpc(ArenaDominion.BUFFER_NPC_ID, EventType.ON_NPC_FIRST_TALK, e -> {
+            if ((dominion != null) && dominion.active(e.getPlayer())) {
+                dominion.shop(e.getNpc(), e.getPlayer(), "dominion");
+            }
+        });
         for (int shopId : new int[] { ArenaDefense.MERCHANT_NPC_ID, ArenaDefense.MASTER_NPC_ID }) {
             ctx.events().<OnNpcFirstTalk> onNpc(shopId, EventType.ON_NPC_FIRST_TALK, e -> {
                 if ((dominion != null) && dominion.active(e.getPlayer())) {
@@ -659,7 +664,7 @@ public final class ArenaModule implements GameModule {
         }
     }
 
-    /** npc_<id>_dominion blue|red|auto|start|leave|buff — Herald Dominus and in-match master. */
+    /** npc_<id>_dominion blue|red|auto|start|leave|buff — Herald Dominus and in-match buffer/merchant. */
     private final class DominionBypass implements IBypassHandler {
         @Override
         public boolean onCommand(String command, Player player, Creature origin) {
@@ -668,7 +673,7 @@ public final class ArenaModule implements GameModule {
             }
             if ((origin != null) && origin.isNpc()) {
                 final int id = origin.asNpc().getId();
-                if ((id == ArenaDefense.MERCHANT_NPC_ID) || (id == ArenaDefense.MASTER_NPC_ID)) {
+                if ((id == ArenaDefense.MERCHANT_NPC_ID) || (id == ArenaDefense.MASTER_NPC_ID) || (id == ArenaDominion.BUFFER_NPC_ID)) {
                     dominion.shop(origin.asNpc(), player, command);
                     return true;
                 }
