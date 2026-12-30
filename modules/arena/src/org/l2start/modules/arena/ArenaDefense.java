@@ -74,6 +74,11 @@ final class ArenaDefense {
     static final int MASTER_NPC_ID = 95106;
     /** Reserved NPC id (blacksmith); not spawned — enchant scrolls are sold in the GM Shop. */
     static final int SMITH_NPC_ID = 95107;
+    /**
+     * Optional Defense buffer (Priest look). Spawned only when chosen at registration.
+     * Id 95128: clear of Dominion 95122–95127 and campaign 95130–95145.
+     */
+    static final int BUFFER_NPC_ID = 95128;
     /** The standard Mobius GM shop, paid with run adena inside a run (merchant NPC only; not Alt+B). */
     ArenaShop gmShop;
 
@@ -103,6 +108,11 @@ final class ArenaDefense {
         int innerLevel;
         Npc crystal;
         Npc yard;
+        /**
+         * Optional buffer NPC was chosen at Torvald / {@code .defense}. Spawns {@link #BUFFER_NPC_ID}
+         * and lifts the hired-guard cap for this run only.
+         */
+        boolean hasBuffer;
         /** Yard crystal already dropped reinforcements this run. */
         boolean yardReinforced;
         final List<Pending> coming = new ArrayList<>();
@@ -264,7 +274,9 @@ final class ArenaDefense {
             sb.append("<a action=\"").append(bp).append("leave\">").append(t(p, "arena.defense.leave")).append("</a>");
         } else {
             sb.append("<a action=\"").append(bp).append("go\">").append(t(p, "arena.defense.goBots")).append("</a><br>");
-            sb.append("<a action=\"").append(bp).append("go solo\">").append(t(p, "arena.defense.goSolo")).append("</a>");
+            sb.append("<a action=\"").append(bp).append("go buffer\">").append(t(p, "arena.defense.goBotsBuffer")).append("</a><br>");
+            sb.append("<a action=\"").append(bp).append("go solo\">").append(t(p, "arena.defense.goSolo")).append("</a><br>");
+            sb.append("<a action=\"").append(bp).append("go solo buffer\">").append(t(p, "arena.defense.goSoloBuffer")).append("</a>");
         }
         sb.append("<br><a action=\"bypass _bbsdefense top\">Рекорды Обороны</a>");
         sb.append("</body></html>");
@@ -273,9 +285,9 @@ final class ArenaDefense {
         p.sendPacket(msg);
     }
 
-    /** Start a Defense run and fill empty seats with bots (default). */
+    /** Start a Defense run and fill empty seats with bots (default). No buffer NPC. */
     synchronized void start(Player p) {
-        start(p, true);
+        start(p, true, false);
     }
 
     /**
@@ -283,6 +295,14 @@ final class ArenaDefense {
      *                 false = live players only, no hired hands
      */
     synchronized void start(Player p, boolean withBots) {
+        start(p, withBots, false);
+    }
+
+    /**
+     * @param withBots   fill empty seats with arena bots when allowed
+     * @param withBuffer spawn the optional buffer NPC and lift {@code DefenseGuardLimit} for this run
+     */
+    synchronized void start(Player p, boolean withBots, boolean withBuffer) {
         if (!ctx.config().getBoolean("DefenseEnabled")) {
             p.sendMessage(t(p, "arena.defense.off"));
             return;
@@ -358,6 +378,7 @@ final class ArenaDefense {
         final Run r = new Run(p, instance.getId());
         r.crystal = crystal;
         r.yard = yard;
+        r.hasBuffer = withBuffer;
         final int mid = doorIds.size() / 2;
         r.outer.addAll(doorIds.subList(0, mid));
         r.inner.addAll(doorIds.subList(mid, doorIds.size()));
@@ -388,7 +409,10 @@ final class ArenaDefense {
         }
         final int seats = Math.min(max, ctx.config().getInt("DefensePartySize"));
         final int bots = withBots ? fillBots(r, p, Math.max(0, seats - team.size())) : 0;
-        ctx.log().info("defense start: " + p.getName() + " with " + team.size() + " player(s)" + (bots > 0 ? " + " + bots + " bots" : " (no bots)") + " in instance " + r.instanceId);
+        ctx.log().info("defense start: " + p.getName() + " with " + team.size() + " player(s)"
+            + (bots > 0 ? " + " + bots + " bots" : " (no bots)")
+            + (withBuffer ? " + buffer" : " (no buffer)")
+            + " in instance " + r.instanceId);
         ctx.metrics().counter("defenseRuns").inc();
     }
 
@@ -2232,11 +2256,19 @@ final class ArenaDefense {
     private void spawnShops(Run r) {
         final ArenaRules.Point at = ArenaRules.parsePoint(ctx.config().getString("DefenseShop"));
         final int step = ctx.config().getInt("DefenseShopStep");
-        final int[] ids = { MERCHANT_NPC_ID, MASTER_NPC_ID, DefenseCommand.COMMANDANT };
-        for (int i = 0; i < ids.length; i++) {
-            final Npc n = Quest.addSpawn(ids[i], at.x() + (i * step), at.y(), at.z(), at.heading(), false, 0, false, r.instanceId);
+        // Merchant, master, optional buffer, commandant — step along X so all stay reachable.
+        final List<Integer> ids = new ArrayList<>();
+        ids.add(MERCHANT_NPC_ID);
+        ids.add(MASTER_NPC_ID);
+        if (r.hasBuffer) {
+            ids.add(BUFFER_NPC_ID);
+        }
+        ids.add(DefenseCommand.COMMANDANT);
+        for (int i = 0; i < ids.size(); i++) {
+            final int npcId = ids.get(i);
+            final Npc n = Quest.addSpawn(npcId, at.x() + (i * step), at.y(), at.z(), at.heading(), false, 0, false, r.instanceId);
             if (n == null) {
-                ctx.log().warn("defense shop npc did not spawn: " + ids[i]);
+                ctx.log().warn("defense shop npc did not spawn: " + npcId);
                 continue;
             }
             n.setRandomWalking(false);
@@ -2244,7 +2276,7 @@ final class ArenaDefense {
         }
     }
 
-    /** Merchant (GM Shop) and class master. Open for the whole run, including a wave. */
+    /** Merchant (GM Shop), class master, and optional buffer. Open for the whole run, including a wave. */
     synchronized void shop(Npc npc, Player p, String command) {
         final Run r = runs.get(p.getObjectId());
         if ((r == null) || (p.getInstanceId() != r.instanceId) || (npc == null)) {
@@ -2252,6 +2284,13 @@ final class ArenaDefense {
         }
         if (p.isDead()) {
             p.sendMessage(t(p, "arena.defense.shop.dead"));
+            return;
+        }
+        if (npc.getId() == BUFFER_NPC_ID) {
+            if (!r.hasBuffer) {
+                return;
+            }
+            buffer(npc, p, r, command);
             return;
         }
         final String[] a = command.trim().split("\\s+");
@@ -2265,6 +2304,9 @@ final class ArenaDefense {
                         classPage(npc, p);
                     }
                 }
+                case "buff" -> {
+                    // Master no longer buffs; only the optional buffer NPC. Ignore stray bypasses.
+                }
                 default -> page(npc, p, a);
             }
         } catch (RuntimeException e) {
@@ -2277,7 +2319,65 @@ final class ArenaDefense {
             classPage(npc, p);
             return;
         }
+        if (npc.getId() == BUFFER_NPC_ID) {
+            return;
+        }
         merchantMain(npc, p);
+    }
+
+    /** Optional buffer NPC: free Loadouts packs for {@code DefenseBuffSeconds} (default 1 hour). */
+    private void buffer(Npc npc, Player p, Run r, String command) {
+        if ((npc == null) || (npc.getId() != BUFFER_NPC_ID) || !r.hasBuffer) {
+            return;
+        }
+        final String[] a = command.trim().split("\\s+");
+        final String what = a.length > 1 ? a[1] : "main";
+        if ("buff".equals(what) && (a.length >= 3)) {
+            buffFromBuffer(npc, p, a[2]);
+            return;
+        }
+        bufferPage(npc, p);
+    }
+
+    private void bufferPage(Npc npc, Player p) {
+        final StringBuilder sb = html(t(p, "arena.defense.buffer"));
+        sb.append(t(p, "arena.defense.buffer.help")).append("<br><br>");
+        final String bp = bp(npc);
+        link(sb, bp, "buff WARRIOR", t(p, "arena.defense.shop.warrior"));
+        link(sb, bp, "buff DAGGER_ARCHER", t(p, "arena.defense.shop.archer"));
+        link(sb, bp, "buff MAGE", t(p, "arena.defense.shop.mage"));
+        send(npc, p, sb);
+    }
+
+    private void buffFromBuffer(Npc npc, Player p, String profile) {
+        if (npc.getId() != BUFFER_NPC_ID) {
+            return;
+        }
+        final Loadouts.Profile pr;
+        try {
+            pr = Loadouts.Profile.valueOf(profile);
+        } catch (IllegalArgumentException e) {
+            return;
+        }
+        applyBuff(npc, p, Loadouts.buffs(pr), ArenaBuffs.seconds(ctx.config().getInt("DefenseBuffSeconds")));
+        p.sendMessage(t(p, "arena.defense.shop.buff"));
+        bufferPage(npc, p);
+    }
+
+    /** Loadouts pack via Mobius {@code applyEffects(..., abnormalTime)}. */
+    private static void applyBuff(Creature caster, Creature target, int[][] pack, int seconds) {
+        if ((caster == null) || (target == null) || (pack == null)) {
+            return;
+        }
+        for (int[] b : pack) {
+            if ((b == null) || (b.length < 2)) {
+                continue;
+            }
+            final Skill s = SkillData.getInstance().getSkill(b[0], b[1]);
+            if (s != null) {
+                s.applyEffects(caster, target, false, seconds);
+            }
+        }
     }
 
     /** The merchant is the standard Mobius GM shop, paid with run adena (ArenaShop.handleDefense). */
@@ -2630,8 +2730,17 @@ final class ArenaDefense {
         sb.append(t(p, "arena.defense.yard.greet")).append("<br><br>");
         final String bp = bp(npc);
         link(sb, bp, "crystal", t(p, "arena.defense.yard.crystal", money(ctx.config().getInt("DefenseCrystalRepair"))));
-        link(sb, bp, "hire", t(p, "arena.defense.yard.hire", livingGuards(r), ctx.config().getInt("DefenseGuardLimit")));
+        link(sb, bp, "hire", hireLabel(p, r));
         send(npc, p, sb);
+    }
+
+    /** Hire line: "{n} of {limit}" or "{n} (no limit)" when the run has the buffer NPC. */
+    private String hireLabel(Player p, Run r) {
+        final int living = livingGuards(r);
+        if (DefenseCommand.unlimitedGuards(r.hasBuffer)) {
+            return t(p, "arena.defense.yard.hireOpen", living);
+        }
+        return t(p, "arena.defense.yard.hire", living, ctx.config().getInt("DefenseGuardLimit"));
     }
 
     private void repairCrystal(Npc npc, Player p, Run r) {
@@ -2652,7 +2761,7 @@ final class ArenaDefense {
 
     private void hirePage(Npc npc, Player p, Run r) {
         final StringBuilder sb = html(t(p, "arena.defense.yard.hireTitle"));
-        sb.append(t(p, "arena.defense.yard.hire", livingGuards(r), ctx.config().getInt("DefenseGuardLimit"))).append("<br><br>");
+        sb.append(hireLabel(p, r)).append("<br><br>");
         final String bp = bp(npc);
         final int[] price = ints("DefenseGuardPrice", 3);
         final String[] roles = { "arena.defense.yard.tank", "arena.defense.yard.archer", "arena.defense.yard.mage", "arena.defense.yard.healer" };
@@ -2670,7 +2779,8 @@ final class ArenaDefense {
         if ((tier < 0) || (tier > 2) || (role < 0) || (role >= DefenseCommand.ROLES)) {
             return;
         }
-        if (!DefenseCommand.canHire(livingGuards(r), ctx.config().getInt("DefenseGuardLimit"))) {
+        final int limit = DefenseCommand.hireLimit(ctx.config().getInt("DefenseGuardLimit"), r.hasBuffer);
+        if (!DefenseCommand.canHire(livingGuards(r), limit)) {
             p.sendMessage(t(p, "arena.defense.yard.limit", ctx.config().getInt("DefenseGuardLimit")));
             hirePage(npc, p, r);
             return;
@@ -2681,8 +2791,11 @@ final class ArenaDefense {
             return;
         }
         final ArenaRules.Point at = ArenaRules.parsePoint(ctx.config().getString("DefenseShop"));
+        // Spread posts in a grid so many hires (buffer run, no cap) do not stack on one tile.
         final int slot = livingGuards(r);
-        final Npc hired = spawnGuard(r, DefenseCommand.guardId(tier, role), at.x() + 40 + (slot * 30), at.y() + 40, at.z(), at.heading(), tier, false);
+        final int col = slot % 10;
+        final int row = slot / 10;
+        final Npc hired = spawnGuard(r, DefenseCommand.guardId(tier, role), at.x() + 40 + (col * 30), at.y() + 40 + (row * 40), at.z(), at.heading(), tier, false);
         if (hired == null) {
             p.addAdena(ItemProcessType.REWARD, cost, npc, false);
             p.sendMessage(t(p, "arena.defense.fail"));
@@ -3147,13 +3260,17 @@ final class ArenaDefense {
 
     // ==================== Alt+B Community Board (Оборона) ====================
 
-    /** NPC HTML bypasses (master / merchant / commandant) from inside the run — not Alt+B. */
+    /** NPC HTML bypasses (master / merchant / buffer / commandant) from inside the run — not Alt+B. */
     synchronized void remote(Player p, int npcId, String subCommand) {
         if ((p == null) || !p.isOnline()) {
             return;
         }
         final Run r = runs.get(p.getObjectId());
         if ((r == null) || (p.getInstanceId() != r.instanceId)) {
+            return;
+        }
+        // Buff bypasses only work when this run spawned the buffer NPC.
+        if ((npcId == BUFFER_NPC_ID) && !r.hasBuffer) {
             return;
         }
         final Npc target = findShop(r, npcId);

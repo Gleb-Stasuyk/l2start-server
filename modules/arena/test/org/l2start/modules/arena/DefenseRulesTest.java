@@ -87,10 +87,12 @@ class DefenseRulesTest {
         assertTrue(json.contains("\"default\": \"21347\"") && json.contains("Ketra Prophet"));
         final String npcs = Files.readString(MOD.resolve("data/npcs/95100-arena.xml"), StandardCharsets.UTF_8);
         assertTrue(npcs.contains("id=\"95104\"") && npcs.contains("id=\"95109\"") && npcs.contains("id=\"95105\"") && npcs.contains("id=\"95108\"") && npcs.contains("id=\"95110\"") && npcs.contains("id=\"95121\""));
+        assertTrue(npcs.contains("id=\"95128\"") && npcs.contains("usingServerSideName=\"true\""), "optional Defense buffer 95128");
+        assertFalse(npcs.contains("id=\"95127\""), "must not claim Dominion buffer id 95127");
         assertTrue(Files.readString(MOD.resolve("data/spawns/arena.xml"), StandardCharsets.UTF_8).contains("id=\"95109\""));
         for (String lang : List.of("ru", "en")) {
             final String text = Files.readString(MOD.resolve("i18n/messages_" + lang + ".properties"), StandardCharsets.UTF_8);
-            for (String k : List.of("arena.defense.title", "arena.defense.menu", "arena.defense.go", "arena.defense.goBots", "arena.defense.goSolo", "arena.defense.start", "arena.defense.back", "arena.defense.end", "arena.defense.busy", "arena.defense.notLobby", "arena.defense.wave", "arena.defense.raiders", "arena.defense.crystal", "arena.defense.win", "arena.defense.dead", "arena.defense.subclass", "arena.defense.level", "arena.defense.noElixir", "arena.defense.shop.broke", "arena.defense.merchant", "arena.defense.commandant", "arena.defense.yard.limit", "arena.defense.noBots", "arena.defense.shop.greet", "arena.defense.yard.greet", "arena.defense.yard.down", "arena.defense.yard.reinforce", "arena.defense.yard.crystal", "arena.defense.yard.hire")) {
+            for (String k : List.of("arena.defense.title", "arena.defense.menu", "arena.defense.go", "arena.defense.goBots", "arena.defense.goBotsBuffer", "arena.defense.goSolo", "arena.defense.goSoloBuffer", "arena.defense.start", "arena.defense.back", "arena.defense.end", "arena.defense.busy", "arena.defense.notLobby", "arena.defense.wave", "arena.defense.raiders", "arena.defense.crystal", "arena.defense.win", "arena.defense.dead", "arena.defense.subclass", "arena.defense.level", "arena.defense.noElixir", "arena.defense.shop.broke", "arena.defense.merchant", "arena.defense.commandant", "arena.defense.buffer", "arena.defense.buffer.help", "arena.defense.yard.limit", "arena.defense.noBots", "arena.defense.shop.greet", "arena.defense.yard.greet", "arena.defense.yard.down", "arena.defense.yard.reinforce", "arena.defense.yard.crystal", "arena.defense.yard.hire", "arena.defense.yard.hireOpen")) {
                 assertTrue(text.contains(k + "="), lang + " " + k);
             }
             assertTrue(text.contains("arena.defense.goBots="));
@@ -107,7 +109,14 @@ class DefenseRulesTest {
 
     private static boolean srcNoBuffMenu() throws Exception {
         final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDefense.java"), StandardCharsets.UTF_8);
-        return !src.contains("buff WARRIOR") && !src.contains("case \"buff\" -> buff(") && !src.contains("buffDefenders");
+        final int classPage = src.indexOf("private void classPage(");
+        final int classEnd = src.indexOf("private void changeRunClass(", classPage);
+        if ((classPage < 0) || (classEnd < 0)) {
+            return false;
+        }
+        final String classBody = src.substring(classPage, classEnd);
+        // Master keeps profession only; buff links live on the optional buffer NPC.
+        return !classBody.contains("buff WARRIOR") && !src.contains("case \"buff\" -> buff(") && !src.contains("buffDefenders");
     }
 
     private static boolean srcCommandantOnlyCrystalAndHire() throws Exception {
@@ -146,7 +155,8 @@ class DefenseRulesTest {
         }
         final String body = src.substring(spawn, end);
         return body.contains("MERCHANT_NPC_ID") && body.contains("MASTER_NPC_ID")
-                && body.contains("COMMANDANT") && !body.contains("SMITH_NPC_ID");
+                && body.contains("COMMANDANT") && body.contains("BUFFER_NPC_ID")
+                && body.contains("r.hasBuffer") && !body.contains("SMITH_NPC_ID");
     }
 
     /** Mid-wave raiders must use waveSpawned (entered), not r.mobs.size() (living). */
