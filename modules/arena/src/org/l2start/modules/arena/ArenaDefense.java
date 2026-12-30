@@ -1044,7 +1044,11 @@ final class ArenaDefense {
     /**
      * Drive approaching raiders along the same bridge anchors as wave mobs. While {@link Run#raidersApproaching}
      * they hold ArenaFight with no rivals so the olympiad brain does not cancel MOVE_TO; once past the
-     * outer gate they unlock and hunt defenders.
+     * outer gate (or arrived at the last bridge anchor) they unlock and hunt defenders.
+     * <p>
+     * Arrival uses {@link DefenseRaiders#approachDone}: the last anchor sits on the gate half-plane, and
+     * lateral pack spread can leave a bot slightly on the spawn side forever if we keyed only on
+     * {@link DefenseRaiders#onBridge}.
      */
     private void marchRaiders(Run r) {
         if (!r.raidersApproaching) {
@@ -1061,14 +1065,14 @@ final class ArenaDefense {
                 continue;
             }
             final int id = p.getObjectId();
-            // Defender side of the outer-gate line: approach is done (even if still far from the last anchor).
-            if (!DefenseRaiders.onBridge(p.getX(), p.getY())) {
-                marched.put(id, DefenseRaiders.BRIDGE.length);
-                continue;
-            }
             final int prev = marched.getOrDefault(id, 1);
             final int idx = DefenseRaiders.nextBridgeAnchor(p.getX(), p.getY(), prev);
             marched.put(id, idx);
+            // Past the gate line, or within range of the last bridge anchor (incl. lateral offset on the spawn side).
+            if (DefenseRaiders.approachDone(p.getX(), p.getY(), idx)) {
+                marched.put(id, DefenseRaiders.BRIDGE.length);
+                continue;
+            }
             anyOnApproach = true;
             if (!p.isRunning()) {
                 p.setRunning();

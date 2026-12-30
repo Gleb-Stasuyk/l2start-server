@@ -81,6 +81,10 @@ final class DefenseRaiders {
     /**
      * Still on the spawn side of the outer gate (same geometry as {@code ArenaDefense.onBridge}).
      * Unit vector points from the bridge exit back toward the spawn approach.
+     * <p>
+     * The last route point sits on this half-plane boundary. Lateral pack spread can leave a raider
+     * slightly on the spawn side even after arriving at that point — use {@link #approachDone} to
+     * end the approach, not {@code onBridge} alone.
      */
     static boolean onBridge(int x, int y) {
         final long dx = (long) x - BRIDGE[BRIDGE_LAST][0];
@@ -104,5 +108,15 @@ final class DefenseRaiders {
             idx++;
         }
         return idx;
+    }
+
+    /**
+     * True when this raider has finished the bridge approach and may hunt defenders.
+     * Arrival at the last anchor ({@code marchedIdx >= BRIDGE.length}) counts even if lateral
+     * spread still leaves the bot on the spawn side of {@link #onBridge} — otherwise the pack
+     * never unlocks and stalls the wave at the outer gate.
+     */
+    static boolean approachDone(int x, int y, int marchedIdx) {
+        return (marchedIdx >= BRIDGE.length) || !onBridge(x, y);
     }
 }

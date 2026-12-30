@@ -37,6 +37,22 @@ class LiveFixesSourceTest {
         assertTrue(s.contains("p.store(false);"));
     }
 
+    /**
+     * Instance doors (Defense / Dominion / arena): bot geo must use the bot's instance id, not world 0 —
+     * otherwise closed world copies of the same door template block path checks past open instance gates.
+     */
+    @Test
+    void mobiusGeoUsesBotInstanceForDoorChecks() throws Exception {
+        final String geo = read("modules/bots-core/src/org/l2start/bots/core/MobiusGeo.java");
+        assertTrue(geo.contains("MobiusGeo(int instanceId)"));
+        assertTrue(geo.contains("canMoveToTarget(a.x(), a.y(), a.z(), b.x(), b.y(), b.z(), instanceId)"));
+        assertFalse(geo.contains("canMoveToTarget(a.x(), a.y(), a.z(), b.x(), b.y(), b.z(), 0)"));
+        final String view = read("modules/bots-core/src/org/l2start/bots/core/MobiusWorldView.java");
+        assertTrue(view.contains("p.getInstanceId()"));
+        assertTrue(view.contains("new MobiusGeo(iid)"));
+        assertTrue(view.contains("MobiusGeo.INSTANCE"));
+    }
+
     /** Hunter / RB prepare stocks class-skill reagents after cleanup; olympiad path is untouched. */
     @Test
     void hunterPrepareStocksSkillReagentsOlympiadDoesNot() throws Exception {

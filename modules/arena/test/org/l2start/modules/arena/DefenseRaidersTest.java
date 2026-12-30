@@ -137,4 +137,36 @@ class DefenseRaidersTest {
         assertEquals(2, DefenseRaiders.nextBridgeAnchor(82800, -16000, 2));
         assertFalse(DefenseRaiders.onBridge(82800, -16000));
     }
+
+    /**
+     * Live bug: lateral pack spread at the outer-gate anchor leaves some raiders on the spawn side of
+     * {@link DefenseRaiders#onBridge}, so approach must end on arrived index, not the half-plane alone.
+     * Positions match {@code ArenaDefense.offsetAnchor} at BRIDGE_LAST with spreads ±36 / ±72.
+     */
+    @Test
+    void approachDoneAtGateDespiteLateralSpreadOnSpawnSide() {
+        // Exact last anchor: on the half-plane boundary (not onBridge) and arrived.
+        assertFalse(DefenseRaiders.onBridge(85420, -18294));
+        assertTrue(DefenseRaiders.approachDone(85420, -18294, DefenseRaiders.BRIDGE.length));
+        assertEquals(DefenseRaiders.BRIDGE.length, DefenseRaiders.nextBridgeAnchor(85420, -18294, 2));
+
+        // +36 / +72: still onBridge, but within 130 of the last anchor → approachDone.
+        assertTrue(DefenseRaiders.onBridge(85396, -18319));
+        assertEquals(DefenseRaiders.BRIDGE.length, DefenseRaiders.nextBridgeAnchor(85396, -18319, 2));
+        assertTrue(DefenseRaiders.approachDone(85396, -18319, DefenseRaiders.BRIDGE.length));
+        assertTrue(DefenseRaiders.onBridge(85371, -18345));
+        assertEquals(DefenseRaiders.BRIDGE.length, DefenseRaiders.nextBridgeAnchor(85371, -18345, 2));
+        assertTrue(DefenseRaiders.approachDone(85371, -18345, DefenseRaiders.BRIDGE.length));
+
+        // −36 / −72: already past the half-plane.
+        assertFalse(DefenseRaiders.onBridge(85444, -18269));
+        assertTrue(DefenseRaiders.approachDone(85444, -18269, 2));
+        assertFalse(DefenseRaiders.onBridge(85469, -18243));
+        assertTrue(DefenseRaiders.approachDone(85469, -18243, 2));
+
+        // Mid-bridge: still approaching.
+        assertTrue(DefenseRaiders.onBridge(86228, -19300));
+        assertFalse(DefenseRaiders.approachDone(86228, -19300, 1));
+        assertFalse(DefenseRaiders.approachDone(86228, -19300, 2));
+    }
 }

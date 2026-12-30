@@ -104,6 +104,7 @@ class DefenseRulesTest {
         assertTrue(srcNoSmithSpawn(), "Blacksmith must not spawn in a Defense run");
         assertTrue(srcRaidersUseWaveSpawnedNotLiving(), "mid-wave raiders must key off cumulative entries, not living mobs");
         assertTrue(srcRaidersSpawnOnBridgeRoute(), "raiders must spawn at DefenseRaiders.SPAWN / bridge, not DefenseCourt");
+        assertTrue(srcRaidersApproachDoneNotOnlyOnBridge(), "marchRaiders must end approach via approachDone, not onBridge alone");
         assertTrue(srcAdoptClearsBuffs(), "Defense adopt must clear leftover buffs at match start");
     }
 
@@ -182,6 +183,23 @@ class DefenseRulesTest {
         final String body = src.substring(maybe, end);
         return body.contains("DefenseRaiders.SPAWN") && body.contains("offsetAnchor(0")
                 && !body.contains("DefenseCourt") && src.contains("raidersApproaching");
+    }
+
+    /**
+     * Live bug: lateral spread at the outer-gate anchor keeps some raiders onBridge; march must unlock via
+     * {@code DefenseRaiders.approachDone}, not {@code onBridge} alone.
+     */
+    private static boolean srcRaidersApproachDoneNotOnlyOnBridge() throws Exception {
+        final String src = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDefense.java"), StandardCharsets.UTF_8);
+        final int march = src.indexOf("private void marchRaiders(");
+        final int end = src.indexOf("private int partyMaxLevel(", march);
+        if ((march < 0) || (end < 0)) {
+            return false;
+        }
+        final String body = src.substring(march, end);
+        return body.contains("DefenseRaiders.approachDone(")
+                && body.contains("DefenseRaiders.nextBridgeAnchor(")
+                && !body.contains("if (!DefenseRaiders.onBridge(");
     }
 
     /** adopt() clears effects so the run does not keep lobby buffs. */

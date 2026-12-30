@@ -7,13 +7,24 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2start.bots.api.Geo;
 import org.l2start.bots.api.Pos;
 
-/** {@link Geo} on the stock GeoEngine (without geodata it answers "yes, flat"). */
+/**
+ * {@link Geo} on the stock GeoEngine (without geodata it answers "yes, flat").
+ * Door/fence checks use {@link #instanceId}: world = 0; arena/Dominion/Defense matches use the
+ * bot's instance so open instance doors are not blocked by closed world copies of the same template.
+ */
 final class MobiusGeo implements Geo {
-    static final MobiusGeo INSTANCE = new MobiusGeo();
+    /** World (instance 0) geo — villages, hunting, director scatter. */
+    static final MobiusGeo INSTANCE = new MobiusGeo(0);
+
+    private final int instanceId;
+
+    MobiusGeo(int instanceId) {
+        this.instanceId = Math.max(0, instanceId);
+    }
 
     @Override
     public boolean canMoveTo(Pos a, Pos b) {
-        return GeoEngine.getInstance().canMoveToTarget(a.x(), a.y(), a.z(), b.x(), b.y(), b.z(), 0);
+        return GeoEngine.getInstance().canMoveToTarget(a.x(), a.y(), a.z(), b.x(), b.y(), b.z(), instanceId);
     }
 
     @Override
@@ -50,7 +61,8 @@ final class MobiusGeo implements Geo {
             final int x = center.x() + (int) (Math.cos(a) * d);
             final int y = center.y() + (int) (Math.sin(a) * d);
             final int z = geo.getHeight(x, y, center.z());
-            if ((Math.abs(z - center.z()) < 500) && !water(x, y, z) && geo.canMoveToTarget(center.x(), center.y(), center.z(), x, y, z, 0)) {
+            if ((Math.abs(z - center.z()) < 500) && !water(x, y, z)
+                    && geo.canMoveToTarget(center.x(), center.y(), center.z(), x, y, z, instanceId)) {
                 return Optional.of(new Pos(x, y, z));
             }
         }
