@@ -261,6 +261,13 @@ public final class BasicBrain implements Brain {
             }
             if (!w.arenaGo()) {
                 endFight();
+                if (me.casting() && defenseRun) {
+                    // Long song/dance cast must keep the gather alive (same as mid-wave casting).
+                    final var g = w.arenaBuffGather();
+                    if (g != null) {
+                        defenseRollHold(w, g.atObjectId(), now);
+                    }
+                }
                 if (!me.casting()) {
                     // Hold between waves: heal first, gather for BD/SWS warn, then dances/songs/buffs, then self buffs.
                     final long cared = partyHealOnly(ctx, w, me, now);
@@ -541,10 +548,10 @@ public final class BasicBrain implements Brain {
             }
             if (!canCastWaveBuffNow(w, me, now)) {
                 markDefenseCycleGap(now);
-                // Keep gather for the other BD/SWS (within hard cap); they extend the rolling hold.
-                if (partyHasOtherDancer(w, me.objectId())) {
-                    defenseRollHold(w, me.objectId(), now);
-                } else {
+                // Do not roll hold just because another dancer exists — Defense always has BD+SWS,
+                // and that froze the party for the full 22 s. Leave the remaining window for a dancer
+                // that is casting / about to cast (they extend via defenseCastInCycle / casting ticks).
+                if (!partyHasOtherDancer(w, me.objectId())) {
                     w.endArenaBuffGather(me.objectId());
                 }
                 waveBuffAnnounced = false;

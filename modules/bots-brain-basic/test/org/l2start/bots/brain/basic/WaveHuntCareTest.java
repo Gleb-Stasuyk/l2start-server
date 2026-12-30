@@ -209,18 +209,21 @@ class WaveHuntCareTest {
     }
 
     @Test
-    void gatherStaysWhenOwnerDoneButOtherDancerPresent() {
-        final FakeWorld w = holdWorld(107);
+    void gatherEndsSoonAfterBothDancersDone() {
+        final FakeWorld w = holdWorld(107); // BD owner
         w.addSkill(271, SkillView.Kind.OTHER, 20, 2000);
         final BrainHarness h = harness(w, 84);
+        // SWS mate present (typical Defense) — owner must not roll hold merely because they exist
         w.setParty(new PartyMember(901, "SWS", 100, 40, beside(w, 100), 100, 100, 100, false, 0, true, true, false));
         w.setMp(w.maxMp());
-        w.putEffect(901, 271, 120); // owner has nothing left to cast
+        w.putEffect(901, 271, 120); // both dancers done (owner knows only 271; mate already has it)
+        final long holdLeft = 3_000;
         w.arenaBuffGather = new org.l2start.bots.arena.ArenaFight.BuffGather(
-            FakeWorld.SELF_ID, w.now() + 50, w.now() + 12_000);
-        h.run(2_000);
-        assertTrue((w.arenaBuffGather != null) && (w.arenaBuffGather.holdUntil() > w.now()),
-            "gather must stay for the other dancer: " + w.arenaBuffGather);
+            FakeWorld.SELF_ID, w.now() - 100, w.now() + holdLeft);
+        h.run(holdLeft + 1_500);
+        assertTrue((w.arenaBuffGather == null) || (w.arenaBuffGather.holdUntil() <= w.now()),
+            "gather must end after both dancers are done, not freeze to 22s: " + w.arenaBuffGather
+                + " now=" + w.now());
     }
 
     private static FakeWorld holdWorld(int classId) {
