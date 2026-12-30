@@ -26,6 +26,11 @@ interface BotSupply {
     /** Hunt these monsters. {@code started} false = stand still. */
     void markPve(Player bot, int gameId, Set<Integer> mobs, boolean started);
 
+    /** Campaign: hunt {@code mobs} and fight enemy players {@code rivals} at the same time. */
+    default void markCampaign(Player bot, int gameId, Set<Integer> mobs, Set<Integer> rivals, boolean started) {
+        markPve(bot, gameId, mobs, started);
+    }
+
     void unmark(int objectId);
 
     /** Arena bots in the world now. */

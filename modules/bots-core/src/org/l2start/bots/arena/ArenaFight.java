@@ -21,5 +21,14 @@ public interface ArenaFight {
      */
     void setPve(int objectId, int gameId, Set<Integer> mobs, boolean started);
 
+    /**
+     * Campaign: PvE hunt of {@code mobs} (monsters, objectives, closed gates) while the same bot may also fight the enemy
+     * players {@code rivals}. Both sets are live at once, so allied campaign bots answer enemy bots while monsters remain.
+     * Other modes keep {@link #setPve} / {@link #set}.
+     */
+    default void setCampaign(int objectId, int gameId, Set<Integer> mobs, Set<Integer> rivals, boolean started) {
+        setPve(objectId, gameId, mobs, started);
+    }
+
     void clear(int objectId);
 }

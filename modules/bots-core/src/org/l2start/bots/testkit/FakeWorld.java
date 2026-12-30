@@ -180,6 +180,8 @@ public final class FakeWorld {
     public boolean arenaGo;
     /** Arena PvE: object ids of the living wave monsters. */
     public final java.util.Set<Integer> arenaMobs = new java.util.LinkedHashSet<>();
+    /** Campaign: enemy player object ids an allied PvE bot may also fight. */
+    public final java.util.Set<Integer> arenaRivals = new java.util.LinkedHashSet<>();
     public int charges;
     public int petId;
     public double petHp;
@@ -942,6 +944,11 @@ public final class FakeWorld {
             @Override
             public java.util.Set<Integer> arenaMobs() {
                 return java.util.Set.copyOf(arenaMobs);
+            }
+
+            @Override
+            public java.util.Set<Integer> arenaRivals() {
+                return java.util.Set.copyOf(arenaRivals);
             }
         };
     }

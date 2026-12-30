@@ -177,6 +177,7 @@ final class ArenaDominion {
     ArenaWaves waves;
     ArenaFfa ffa;
     ArenaDefense defense;
+    ArenaCampaign campaign;
     ArenaShop gmShop;
 
     private final Map<Integer, Queued> queue = new LinkedHashMap<>();
@@ -221,7 +222,7 @@ final class ArenaDominion {
     /** Busy for launching: active Dominion match or another arena mode — not mere presence in this queue. */
     private boolean busyOutsideQueue(Player p) {
         return active(p) || matches.inMatch(p) || matches.queuedAnywhere(p) || waves.active(p) || ffa.involved(p)
-            || ((defense != null) && defense.active(p));
+            || ((defense != null) && defense.active(p)) || ((campaign != null) && campaign.active(p));
     }
 
     private DominionRules.Zone zone() {

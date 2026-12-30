@@ -40,6 +40,7 @@ public final class ArenaModule implements GameModule {
     static final int MANAGER_NPC_ID = 95100;
     static final int DEFENSE_NPC_ID = 95109;
     static final int DOMINION_NPC_ID = ArenaDominion.HERALD_NPC_ID;
+    static final int CAMPAIGN_NPC_ID = ArenaCampaign.KEEPER_NPC_ID;
 
     private ModuleContext ctx;
     private volatile boolean arenaMode;
@@ -56,6 +57,7 @@ public final class ArenaModule implements GameModule {
     private ArenaFfa ffa;
     private ArenaDefense defense;
     private ArenaDominion dominion;
+    private ArenaCampaign campaign;
     private ArenaRating rating;
 
     @Override
@@ -78,7 +80,7 @@ public final class ArenaModule implements GameModule {
         ctx.events().<OnNpcFirstTalk> onNpc(MANAGER_NPC_ID, EventType.ON_NPC_FIRST_TALK, e -> loadout.main(e.getNpc(), e.getPlayer()));
         ctx.handlers().bypass(new ManagerBypass());
         // E2: arena items stay with their owner; no potions outside the lobby; summons per match mode (E4: allowed by default).
-        ctx.lockItems(item -> arenaMode && (ArenaLoadout.ISSUED.contains(item.getId()) || ((defense != null) && defense.locked(item)) || ((dominion != null) && dominion.locked(item))));
+        ctx.lockItems(item -> arenaMode && (ArenaLoadout.ISSUED.contains(item.getId()) || ((defense != null) && defense.locked(item)) || ((dominion != null) && dominion.locked(item)) || ((campaign != null) && campaign.locked(item))));
         ctx.onItemUse(this::allowItem);
         ctx.events().<OnCreatureSkillUse> vetoPlayers(EventType.ON_CREATURE_SKILL_USE, e -> vetoSkill(e.getCaster(), e.getSkill()));
         // E3: 1x1 queue and matches
@@ -89,29 +91,43 @@ public final class ArenaModule implements GameModule {
         ffa = new ArenaFfa(ctx, loadout, this);
         defense = new ArenaDefense(ctx, this);
         dominion = new ArenaDominion(ctx, this);
+        campaign = new ArenaCampaign(ctx, this);
         defense.matches = matches;
         defense.waves = waves;
         defense.ffa = ffa;
         shop.defense = defense;
         shop.dominion = dominion;
+        shop.campaign = campaign;
         defense.gmShop = shop;
         dominion.matches = matches;
         dominion.waves = waves;
         dominion.ffa = ffa;
         dominion.defense = defense;
         dominion.gmShop = shop;
+        dominion.campaign = campaign;
+        campaign.matches = matches;
+        campaign.waves = waves;
+        campaign.ffa = ffa;
+        campaign.defense = defense;
+        campaign.dominion = dominion;
+        campaign.gmShop = shop;
         defense.dominion = dominion;
+        defense.campaign = campaign;
         waves.matches = matches;
         waves.ffa = ffa;
         waves.defense = defense;
         waves.dominion = dominion;
+        waves.campaign = campaign;
         ffa.matches = matches;
         ffa.waves = waves;
         ffa.defense = defense;
         ffa.dominion = dominion;
-        matches.otherMode = p -> waves.active(p) || ffa.involved(p) || defense.active(p) || dominion.active(p) || dominion.queued(p);
+        ffa.campaign = campaign;
+        matches.otherMode = p -> waves.active(p) || ffa.involved(p) || defense.active(p) || dominion.active(p) || dominion.queued(p) || campaign.active(p);
         ctx.events().<OnNpcFirstTalk> onNpc(DEFENSE_NPC_ID, EventType.ON_NPC_FIRST_TALK, e -> defense.show(e.getNpc(), e.getPlayer()));
         ctx.events().<OnNpcFirstTalk> onNpc(DOMINION_NPC_ID, EventType.ON_NPC_FIRST_TALK, e -> dominion.show(e.getNpc(), e.getPlayer()));
+        ctx.events().<OnNpcFirstTalk> onNpc(CAMPAIGN_NPC_ID, EventType.ON_NPC_FIRST_TALK, e -> campaign.show(e.getNpc(), e.getPlayer()));
+        ctx.events().<OnNpcFirstTalk> onNpc(ArenaCampaign.PRISONER_NPC_ID, EventType.ON_NPC_FIRST_TALK, e -> campaign.talkPrisoner(e.getNpc(), e.getPlayer()));
         ctx.events().<OnNpcFirstTalk> onNpc(ArenaDominion.BUFFER_NPC_ID, EventType.ON_NPC_FIRST_TALK, e -> {
             if ((dominion != null) && dominion.active(e.getPlayer())) {
                 dominion.shop(e.getNpc(), e.getPlayer(), "dominion");
@@ -129,6 +145,7 @@ public final class ArenaModule implements GameModule {
         ctx.events().<OnNpcFirstTalk> onNpc(DefenseCommand.COMMANDANT, EventType.ON_NPC_FIRST_TALK, e -> defense.command(e.getNpc(), e.getPlayer(), "defense"));
         ctx.handlers().bypass(new DefenseBypass());
         ctx.handlers().bypass(new DominionBypass());
+        ctx.handlers().bypass(new CampaignBypass());
         ctx.handlers().bypass(new ShopBypass());
         // fixes2: the standard Mobius GM shop; buying from a list it opened goes through hook P15-BUYLIST (no merchant)
         ctx.allowBuyList(new org.l2start.platform.api.BuyListFilter() {
@@ -148,7 +165,7 @@ public final class ArenaModule implements GameModule {
             }
         });
         ctx.allowNpcDoorAttack(defense::allowGate);
-        ctx.allowNpcFight((target, attacker) -> defense.allowFight(target, attacker) || dominion.allowFight(target, attacker));
+        ctx.allowNpcFight((target, attacker) -> defense.allowFight(target, attacker) || dominion.allowFight(target, attacker) || campaign.allowFight(target, attacker));
         ctx.onBotAttackable(defense::allowRaiderAttack);
         ctx.onDrops((spoil, victim, killer, roll) -> {
             final var d = defense.swallow(victim);
@@ -160,6 +177,7 @@ public final class ArenaModule implements GameModule {
         ctx.events().<OnCreatureDeath> onGlobal(EventType.ON_CREATURE_DEATH, e -> {
             defense.onWorldDeath(e);
             dominion.onWorldDeath(e);
+            campaign.onWorldDeath(e);
         });
         ctx.events().<org.l2jmobius.gameserver.mechanics.events.holders.actor.creature.OnCreatureDamageDealt> onGlobal(EventType.ON_CREATURE_DAMAGE_DEALT, defense::onDamageDealt);
         // E5: Elo, anti-feed, titles, .rating
@@ -177,6 +195,7 @@ public final class ArenaModule implements GameModule {
                 ffa.onDeath(e.getTarget().asPlayer(), e.getAttacker());
                 defense.onDeath(e.getTarget().asPlayer());
                 dominion.onDeath(e.getTarget().asPlayer(), e.getAttacker());
+                campaign.onDeath(e.getTarget().asPlayer());
             }
         });
         ctx.events().<OnPlayerLogout> onPlayers(EventType.ON_PLAYER_LOGOUT, e -> {
@@ -186,12 +205,13 @@ public final class ArenaModule implements GameModule {
             ffa.onLogout(e.getPlayer());
             defense.onLogout(e.getPlayer());
             dominion.onLogout(e.getPlayer());
+            campaign.onLogout(e.getPlayer());
             rating.forget(e.getPlayer().getObjectId());
         });
         // E4: no friendly fire in team matches (auto/forced attacks and offensive skills on a teammate or his summon)
         ctx.events().<OnCreatureAttack> vetoPlayers(EventType.ON_CREATURE_ATTACK, e -> (e.getAttacker() != null) && e.getAttacker().isPlayer() && matches.teammate(e.getAttacker().asPlayer(), e.getTarget()));
         // E4: no damage to the own team in a match (players and summons, attacks, skills, DoT): hook P14-DAMAGE-BLOCK
-        ctx.onDamage((target, attacker) -> matches.friendly(attacker, target) || matches.botMiss(attacker) || defense.protectCrystal(target, attacker) || dominion.friendly(attacker, target));
+        ctx.onDamage((target, attacker) -> matches.friendly(attacker, target) || matches.botMiss(attacker) || defense.protectCrystal(target, attacker) || dominion.friendly(attacker, target) || campaign.protectCart(target, attacker));
         // E6: bot opponents from bots-core (olympiad nobles + their fight AI); none when bots-core is off
         try {
             final BotSupply supply = CoreBotSupply.start(ctx);
@@ -223,6 +243,7 @@ public final class ArenaModule implements GameModule {
             ffa.tick();
             defense.tick();
             dominion.tick();
+            campaign.tick();
         });
         // CommunityBoardHandler.getHandler() scans every registered handler by prefix, so the stock HomeBoard (still
         // registered under _bbstop, _bbsbuff, ...) kept answering _bbshome. Take HomeBoard out entirely and register one
@@ -245,6 +266,7 @@ public final class ArenaModule implements GameModule {
         }
         cmds.add("_bbsdefense");
         cmds.add("_bbsdominion");
+        cmds.add("_bbscampaign");
         final String[] cmdArray = cmds.toArray(new String[0]);
         final IParseBoardHandler defenseBbs = new IParseBoardHandler() {
             @Override
@@ -257,12 +279,20 @@ public final class ArenaModule implements GameModule {
                     dominion.bbs(player, command);
                     return true;
                 }
+                if (lc.startsWith("_bbscampaign")) {
+                    campaign.bbs(player, command);
+                    return true;
+                }
                 if (lc.startsWith("_bbsdefense")) {
                     defense.bbs(player, command);
                     return true;
                 }
                 if (dominion.active(player) && (lc.equals("_bbshome") || lc.startsWith("_bbstop"))) {
                     dominion.bbs(player, "_bbsdominion main");
+                    return true;
+                }
+                if (campaign.active(player) && (lc.equals("_bbshome") || lc.startsWith("_bbstop"))) {
+                    campaign.bbs(player, "_bbscampaign main");
                     return true;
                 }
                 if (defense.active(player) && (lc.equals("_bbshome") || lc.startsWith("_bbstop"))) {
@@ -289,6 +319,7 @@ public final class ArenaModule implements GameModule {
             ffa.stopAll();
             defense.stopAll();
             dominion.stopAll();
+            campaign.stopAll();
         });
         ctx.log().info("waves: " + (ctx.config().getBoolean("WavesEnabled") ? "on" : "off") + ", npcs " + ctx.config().getList("WavesNpcs") + ", " + ctx.config().getInt("WavesBaseCount") + "+" + ctx.config().getInt("WavesCountStep") + "/wave (max " + ctx.config().getInt("WavesMaxMobs") + "), stats +" + ctx.config().getInt("WavesStatStepPercent") + "%/wave, " + ctx.config().getInt("WavesSeconds") + "s per wave, break " + ctx.config().getInt("WavesBreakSeconds") + "s, map " + ctx.config().getString("WavesMap")
             + "; ffa: " + (ctx.config().getBoolean("FfaEnabled") ? "on" : "off") + ", " + ctx.config().getInt("FfaMin") + ".." + ctx.config().getInt("FfaMax") + " fighters, bots after " + ctx.config().getInt("FfaFillSeconds") + "s, " + ctx.config().getInt("FfaSeconds") + "s, respawn " + ctx.config().getInt("FfaRespawnSeconds") + "s, map " + ctx.config().getString("FfaMap"));
@@ -313,6 +344,9 @@ public final class ArenaModule implements GameModule {
         }
         if (dominion != null) {
             dominion.stopAll();
+        }
+        if (campaign != null) {
+            campaign.stopAll();
         }
     }
 
@@ -379,6 +413,9 @@ public final class ArenaModule implements GameModule {
         if (dominion != null) {
             dominion.recoverOnLogin(p);
         }
+        if (campaign != null) {
+            campaign.recoverOnLogin(p);
+        }
         check(p, "login");
         if (arenaMode && ArenaLoadout.thirdClass(p) && !p.isSubClassActive()) {
             // repairs characters that changed class before the skill fix (spellbook skills were missing)
@@ -410,7 +447,7 @@ public final class ArenaModule implements GameModule {
         for (Player p : World.getPlayers()) {
             if (p.isOnline() && !p.isTeleporting()) {
                 check(p, "outside");
-                if (((defense == null) || !defense.active(p)) && ((dominion == null) || !dominion.active(p))) {
+                if (((defense == null) || !defense.active(p)) && ((dominion == null) || !dominion.active(p)) && ((campaign == null) || !campaign.active(p))) {
                     loadout.shots(p, false);
                 }
                 if (p.hasSummon() && !matches.summonsAllowed(p) && !(p.isGM() && gmFree)) {
@@ -433,7 +470,7 @@ public final class ArenaModule implements GameModule {
         if ((matches != null) && matches.inMatch(p)) {
             return; // the match engine owns its players (forfeit when they leave the match zone)
         }
-        if (((waves != null) && waves.active(p)) || ((ffa != null) && ffa.inGame(p)) || ((defense != null) && defense.active(p)) || ((dominion != null) && dominion.active(p))) {
+        if (((waves != null) && waves.active(p)) || ((ffa != null) && ffa.inGame(p)) || ((defense != null) && defense.active(p)) || ((dominion != null) && dominion.active(p)) || ((campaign != null) && campaign.inInstance(p))) {
             return; // the missions own their players (they leave the run/game when they leave its instance)
         }
         if (ArenaRules.decide(arenaMode, p.isGM(), gmFree, inside(p) && (p.getInstanceId() == 0)) != ArenaRules.Action.RETURN_TO_LOBBY) {
@@ -482,7 +519,7 @@ public final class ArenaModule implements GameModule {
             return true;
         }
         if (blockPotions && (item.isPotion() || item.isElixir())) {
-            final boolean inSession = ((defense != null) && defense.active(p)) || ((dominion != null) && dominion.active(p));
+            final boolean inSession = ((defense != null) && defense.active(p)) || ((dominion != null) && dominion.active(p)) || ((campaign != null) && campaign.active(p));
             if (DefenseShop.allowConsumable(false, inSession, item.isPotion(), item.isElixir())) {
                 return true;
             }
@@ -542,7 +579,7 @@ public final class ArenaModule implements GameModule {
                     case "heal" -> loadout.heal(npc, player);
                     case "queue" -> matches.join(player);
                     case "leave" -> {
-                        if (!dominion.leave(player) && !defense.leave(player) && !waves.leave(player) && !ffa.leave(player)) {
+                        if (!campaign.leave(player) && !dominion.leave(player) && !defense.leave(player) && !waves.leave(player) && !ffa.leave(player)) {
                             matches.leave(player);
                         }
                     }
@@ -674,6 +711,27 @@ public final class ArenaModule implements GameModule {
         }
     }
 
+    /** npc_<id>_campaign ... — Keeper of the Seals (Seven Seals campaign). */
+    private final class CampaignBypass implements IBypassHandler {
+        @Override
+        public boolean onCommand(String command, Player player, Creature origin) {
+            if ((campaign == null) || (origin == null) || !origin.isNpc()) {
+                return false;
+            }
+            final int id = origin.asNpc().getId();
+            if (id != CAMPAIGN_NPC_ID) {
+                return false;
+            }
+            campaign.handleNpcCommand(origin.asNpc(), player, command);
+            return true;
+        }
+
+        @Override
+        public String[] getCommandList() {
+            return new String[] { "campaign" };
+        }
+    }
+
     /** .1x1 = join the 1x1 queue, .leave = leave it. */
     private final class QueueCommands implements IVoicedCommandHandler {
         @Override
@@ -681,7 +739,7 @@ public final class ArenaModule implements GameModule {
             if (command.equalsIgnoreCase("rating")) {
                 rating.show(player, 0);
             } else if (command.equalsIgnoreCase("leave")) {
-                if (!dominion.leave(player) && !defense.leave(player) && !waves.leave(player) && !ffa.leave(player)) {
+                if (!campaign.leave(player) && !dominion.leave(player) && !defense.leave(player) && !waves.leave(player) && !ffa.leave(player)) {
                     matches.leave(player);
                 }
             } else if (command.equalsIgnoreCase("dominion")) {
@@ -848,7 +906,7 @@ public final class ArenaModule implements GameModule {
             player.sendMessage("Arena: mode=" + arenaMode + ", stock spawns=" + ctx.config().getBoolean("StockSpawns") + ", zones=" + zones.size() + "/" + zoneNames.size()
                 + ", lobby=" + lobby.x() + "," + lobby.y() + "," + lobby.z() + ", players " + in + "/" + online + " inside, you inside=" + inside(player));
             player.sendMessage("Arena 1x1: " + matches.status());
-            player.sendMessage("Arena missions: waves runs=" + waves.running() + ", " + ffa.status() + ", defense runs=" + defense.running() + ", dominion matches=" + dominion.running());
+            player.sendMessage("Arena missions: waves runs=" + waves.running() + ", " + ffa.status() + ", defense runs=" + defense.running() + ", dominion matches=" + dominion.running() + ", campaign runs=" + campaign.running());
             return true;
         }
 

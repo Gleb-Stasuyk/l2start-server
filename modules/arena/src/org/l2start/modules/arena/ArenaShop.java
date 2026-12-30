@@ -46,6 +46,7 @@ final class ArenaShop {
     private final ArenaMatches matches;
     ArenaDefense defense;
     ArenaDominion dominion;
+    ArenaCampaign campaign;
     /** Lists of the stock GM shop pages (admin_buy ids found in gmshops.htm and gmstore/**). */
     private final Set<Integer> lists = ConcurrentHashMap.newKeySet();
     /** Strict whitelist of buylists allowed in Defense GM Shop (C/B/A/S SA weapons, C/B/A/S armor, top jewels, spell consumables, scrolls; no D/NG, no non-SA weapons). */
@@ -95,11 +96,11 @@ final class ArenaShop {
     }
 
     private boolean lobby(Player p) {
-        return !p.isDead() && (p.getInstanceId() == 0) && ArenaLoadout.inLobby(p) && !matches.inMatch(p) && ((defense == null) || !defense.active(p)) && ((dominion == null) || !dominion.active(p));
+        return !p.isDead() && (p.getInstanceId() == 0) && ArenaLoadout.inLobby(p) && !matches.inMatch(p) && ((defense == null) || !defense.active(p)) && ((dominion == null) || !dominion.active(p)) && ((campaign == null) || !campaign.active(p));
     }
 
     private boolean inDefense(Player p) {
-        return ((defense != null) && defense.shopOpen(p)) || ((dominion != null) && dominion.shopOpen(p));
+        return ((defense != null) && defense.shopOpen(p)) || ((dominion != null) && dominion.shopOpen(p)) || ((campaign != null) && campaign.shopOpen(p));
     }
 
     /** Hook P15-BUYLIST: the player may buy from a GM shop list this shop opened for him, in the lobby (free) or in his run (paid). */
@@ -119,9 +120,13 @@ final class ArenaShop {
         };
     }
 
-    /** Clean HTML pages for Defense GM Shop (C/B/A/S, SA weapons only, top jewels, spell consumables). */
+    /** Clean HTML pages for paid session GM Shop (C/B/A/S, SA weapons only, top jewels, spell consumables). */
     static String defensePageHtml(String clean) {
-        final String head = "<html><title>GM Shop</title><body><center><table width=270><tr><td align=center><font color=\"LEVEL\">GM Shop - Оборона</font></td></tr></table><br>";
+        return defensePageHtml(clean, "GM Shop - Оборона");
+    }
+
+    static String defensePageHtml(String clean, String title) {
+        final String head = "<html><title>GM Shop</title><body><center><table width=270><tr><td align=center><font color=\"LEVEL\">" + title + "</font></td></tr></table><br>";
         final String back = "<br><table width=260><tr>" + btn("Back", "defenseshop") + "</tr></table></center></body></html>";
         return switch (clean) {
             case "gmstore/gear/weapons.htm" -> head + "<font color=\"B09979\">Оружие с SA (C / B / A / S)</font><br><table width=260>"
@@ -154,14 +159,18 @@ final class ArenaShop {
             case "gmstore/scrolls.htm" -> head + "<font color=\"B09979\">Свитки</font><br><table width=260>"
                 + "<tr>" + btn("Enchant Scrolls", "defenseshop buy 9931") + btn("Misc Scrolls", "defenseshop buy 9930") + "</tr>"
                 + "</table>" + back;
-            default -> defenseRootHtml();
+            default -> defenseRootHtml(title);
         };
     }
 
-    /** Clean main menu for Defense GM Shop with only the 5 allowed sections. Stock gmshops.htm is untouched for admin / lobby .shop. */
+    /** Clean main menu for paid session GM Shop with only the 5 allowed sections. Stock gmshops.htm is untouched for admin / lobby .shop. */
     static String defenseRootHtml() {
+        return defenseRootHtml("GM Shop - Оборона");
+    }
+
+    static String defenseRootHtml(String title) {
         return "<html><title>GM Shop</title><body><center>"
-            + "<table width=270><tr><td align=center><font color=\"LEVEL\">GM Shop - Оборона</font></td></tr></table>"
+            + "<table width=270><tr><td align=center><font color=\"LEVEL\">" + title + "</font></td></tr></table>"
             + "<br><table width=260>"
             + "<tr>" + btn("Weapons (SA)", "defenseshop html gmstore/gear/weapons.htm") + btn("Armor (C-S)", "defenseshop html gmstore/gear/armor.htm") + "</tr>"
             + "<tr>" + btn("Top Jewels", "defenseshop buy 95150") + btn("Consumables", "defenseshop html gmstore/consumables.htm") + "</tr>"
@@ -190,7 +199,19 @@ final class ArenaShop {
             defense.markBought(p, item);
         } else if ((dominion != null) && dominion.shopOpen(p)) {
             dominion.markBought(p, item);
+        } else if ((campaign != null) && campaign.shopOpen(p)) {
+            campaign.markBought(p, item);
         }
+    }
+
+    private String paidShopTitle(Player p) {
+        if ((campaign != null) && campaign.shopOpen(p)) {
+            return "GM Shop - Кампания";
+        }
+        if ((dominion != null) && dominion.shopOpen(p)) {
+            return "GM Shop - Доминион";
+        }
+        return "GM Shop - Оборона";
     }
 
     private int paidRatePercent(Player p) {
@@ -285,7 +306,7 @@ final class ArenaShop {
     /** defenseshop ...: the paid GM shop of the Defense (run merchant NPC), inside the player's run only. */
     void handleDefense(Player p, String command) {
         if (!inDefense(p)) {
-            p.sendMessage("Платный GM-магазин доступен только внутри сессии Обороны или Доминиона.");
+            p.sendMessage("Платный GM-магазин доступен только в Обороне, Доминионе или лагере Кампании.");
             return;
         }
         open(p, command.trim().split("\\s+"), PAID, true);
@@ -323,7 +344,7 @@ final class ArenaShop {
         }
         if (def) {
             final NpcHtmlMessage msg = new NpcHtmlMessage(0);
-            msg.setHtml(defensePageHtml(clean));
+            msg.setHtml(defensePageHtml(clean, paidShopTitle(p)));
             p.sendPacket(msg);
             return;
         }
