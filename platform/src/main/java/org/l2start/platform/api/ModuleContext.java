@@ -180,4 +180,13 @@ public interface ModuleContext {
     default void allowNpcFight(NpcFight fight) {
         throw new UnsupportedOperationException("allowNpcFight needs platform API 1.19");
     }
+
+    /**
+     * Since API 1.22. Level-up vitals filter (hook P18-LEVEL-VITALS): when {@code filter.keep} returns true for a player,
+     * stock does not refill HP/MP/CP to max on level-up — current values stay, clamped to the new max. Removed when the
+     * module is disabled.
+     */
+    default void onLevelUpVitals(LevelUpVitalsFilter filter) {
+        throw new UnsupportedOperationException("onLevelUpVitals needs platform API 1.22");
+    }
 }

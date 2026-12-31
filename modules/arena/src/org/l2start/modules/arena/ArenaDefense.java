@@ -248,6 +248,14 @@ final class ArenaDefense {
         return (p != null) && runs.containsKey(p.getObjectId());
     }
 
+    /**
+     * Hook P18-LEVEL-VITALS: Defense participants keep current HP/MP/CP on level-up (clamped to new max).
+     * Wave-start {@link #restoreTeamVitals} and revive {@link #raise} still full-restore.
+     */
+    boolean keepVitalsOnLevelUp(Player p) {
+        return active(p);
+    }
+
     int running() {
         return all.size();
     }
@@ -2944,7 +2952,23 @@ final class ArenaDefense {
             return 0;
         }
         r.botsComing = true;
-        final List<Integer> classes = BotRules.defenseBots(n, r.members.size() + n, BotRules.defensePool(ctx.config().getString("BotClasses"), Loadouts.classes()), ThreadLocalRandom.current());
+        final Set<Integer> taken = new HashSet<>();
+        for (Member m : r.members) {
+            if (m.bot) {
+                if (m.goal > 0) {
+                    taken.add(m.goal);
+                }
+                continue;
+            }
+            final Player o = World.getPlayer(m.id);
+            if (o != null) {
+                final int goal = DefenseShop.thirdClassGoal(o.getPlayerClass().getId());
+                if (goal > 0) {
+                    taken.add(goal);
+                }
+            }
+        }
+        final List<Integer> classes = BotRules.defenseBots(n, r.members.size() + n, BotRules.defensePool(ctx.config().getString("BotClasses"), Loadouts.classes()), taken, ThreadLocalRandom.current());
         final ArenaRules.Point court = ArenaRules.parsePoint(ctx.config().getString("DefenseCourt"));
         supply.spawn(classes, court.x(), court.y(), court.z(), ctx.config().getInt("BotLevel"), bot -> {
         }, list -> {

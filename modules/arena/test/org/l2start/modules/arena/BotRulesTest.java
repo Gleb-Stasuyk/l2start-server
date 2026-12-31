@@ -93,6 +93,7 @@ class BotRulesTest {
         assertTrue(full.stream().anyMatch(BotRules.TANKS::contains));
         assertTrue(full.stream().anyMatch(BotRules.DEFENSE_CASTERS::contains));
         assertTrue(full.stream().noneMatch(BotRules.SUMMONERS::contains));
+        assertEquals(full.size(), full.stream().distinct().count(), "bot goals must be unique: " + full);
         assertTrue(BotRules.defenseBots(0, 9, pool, rnd).isEmpty());
         assertEquals(97, BotRules.CARDINAL);
         assertEquals(107, BotRules.SPECTRAL_DANCER);
@@ -101,6 +102,24 @@ class BotRulesTest {
         assertTrue(Loadouts.classes().containsAll(List.of(97, 107, 100, 98)));
         assertTrue(Loadouts.kits(BotRules.CARDINAL).stream().allMatch(k -> k.armor() == Loadouts.Armor.ROBE));
         assertTrue(Loadouts.kits(BotRules.HIEROPHANT).stream().allMatch(k -> k.armor() == Loadouts.Armor.ROBE));
+    }
+
+    @Test
+    void defenseBotsSkipTakenPlayerGoalsAndStayUnique() {
+        final List<Integer> pool = BotRules.defensePool("", Loadouts.classes());
+        final Random rnd = new Random(19);
+        final List<Integer> withoutCardinal = BotRules.defenseBots(4, 5, pool, Set.of(BotRules.CARDINAL), rnd);
+        assertEquals(4, withoutCardinal.size());
+        assertFalse(withoutCardinal.contains(BotRules.CARDINAL), "player Cardinal → skip bot Cardinal: " + withoutCardinal);
+        assertEquals(BotRules.SPECTRAL_DANCER, withoutCardinal.get(0));
+        assertEquals(withoutCardinal.size(), withoutCardinal.stream().distinct().count());
+        for (int seed = 0; seed < 40; seed++) {
+            final List<Integer> t = BotRules.defenseBots(8, 9, pool, Set.of(BotRules.CARDINAL, 90), new Random(seed));
+            assertEquals(t.size(), t.stream().distinct().count(), "seed " + seed + " " + t);
+            assertFalse(t.contains(BotRules.CARDINAL), "seed " + seed);
+            assertFalse(t.contains(90), "seed " + seed + " tank taken by player");
+            assertTrue(t.stream().noneMatch(BotRules.SUMMONERS::contains));
+        }
     }
 
     private static boolean contains(int[] ids, int id) {

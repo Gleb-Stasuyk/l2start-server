@@ -131,10 +131,15 @@
   отзывает `bots-core` без сохранения «на потом». Некромант, гномьи големы/пушки и кубики — не вызываются.
 - **Хилеры и саппорты (наш блок в конце `playstyles.xml`):** Cleric/Bishop/Cardinal, Prophet/Hierophant, Oracle/Elder/
   Saint, Shillien Oracle/Elder/Saint — в бою лечит себя ниже 45 % (лучший известный хил первым), Turn Undead / Might of
-  Heaven / Disrupt Undead — только по нежити, Vampiric Touch когда ранен, Wind Strike пока MP > 50 % (в Defense
-  хилеры/баферы Wind Strike не используют). Вне боя бот с
-  хилом лечит себя ниже 70 % HP (при MP ≥ 30 %) вместо того чтобы садиться. Orc Shaman/Overlord/Warcryer — Freezing
-  Flame на крепких, Life Drain когда ранен, Steal Essence / Chill Flame пока есть MP. Свои бафы — как в 4b.
+  Heaven / Disrupt Undead — только по нежити, Vampiric Touch когда ранен, Wind Strike пока MP > 50 %. В **Defense**
+  (`arenaDefense`) хилеры/баферы и orc support (`defenseSupportCombat`: Cleric/Bishop/Cardinal, Prophet/Hierophant,
+  Oracle/Elder/Saint, Shillien-линии, Overlord/Warcryer — **без** BD/SWS): без автоатаки и прочих дамаг-скиллов;
+  цели — только нежить волны; по ней — Turn Undead (1400) / Might of Heaven (1028) / Disrupt Undead (1031); иначе
+  держатся у пати (heal/buff в приоритете). BD/SWS остаются в `support()` для peel/приоритета, но бьют в мили и
+  крутят songs/dances как раньше. Вне боя бот с
+  хилом лечит себя ниже 70 % HP (при MP ≥ 30 %) вместо того чтобы садиться. Orc Shaman/Overlord/Warcryer вне Defense —
+  Freezing Flame на крепких, Life Drain когда ранен, Steal Essence / Chill Flame пока есть MP. Свои бафы — как в 4b.
+  Юнит: `DefenseSupportCombatTest`.
 
 ## Пары и тройки (этап 4g, правка по КТ8)
 - **Видит пати:** `WorldView.party()` — остальные члены (класс, уровень, позиция, HP/MP, мёртв ли, цель, лидер ли).

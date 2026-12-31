@@ -107,6 +107,17 @@ class DefenseRulesTest {
         assertTrue(srcRaidersInboundUntilEngage(), "marchRaiders must keep inbound march until engage / route end, per-raider");
         assertTrue(srcAdoptClearsBuffs(), "Defense adopt must clear leftover buffs at match start");
         assertTrue(srcMarkBotsUsesDefenseMarks(), "allied bots must stay on markDefense so orders survive raider-only fights");
+        assertTrue(srcKeepVitalsOnLevelUp(), "Defense must keep HP/MP/CP on level-up via P18-LEVEL-VITALS");
+    }
+
+    private static boolean srcKeepVitalsOnLevelUp() throws Exception {
+        final String defense = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaDefense.java"), StandardCharsets.UTF_8);
+        final String module = Files.readString(MOD.resolve("src/org/l2start/modules/arena/ArenaModule.java"), StandardCharsets.UTF_8);
+        final String playable = Files.readString(Path.of("core/java/org/l2jmobius/gameserver/entity/actor/stat/PlayableStat.java"), StandardCharsets.UTF_8);
+        final String playerStat = Files.readString(Path.of("core/java/org/l2jmobius/gameserver/entity/actor/stat/PlayerStat.java"), StandardCharsets.UTF_8);
+        return defense.contains("keepVitalsOnLevelUp") && defense.contains("restoreTeamVitals")
+            && module.contains("onLevelUpVitals(defense::keepVitalsOnLevelUp)")
+            && playable.contains("[HOOK:P18-LEVEL-VITALS]") && playerStat.contains("[HOOK:P18-LEVEL-VITALS]");
     }
 
     private static boolean srcNoBuffMenu() throws Exception {

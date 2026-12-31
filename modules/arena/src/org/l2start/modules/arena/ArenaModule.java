@@ -163,6 +163,8 @@ public final class ArenaModule implements GameModule {
         });
         ctx.allowNpcDoorAttack(defense::allowGate);
         ctx.allowNpcFight((target, attacker) -> defense.allowFight(target, attacker) || dominion.allowFight(target, attacker) || campaign.allowFight(target, attacker));
+        // Defense: stock addLevel refills HP/MP/CP; keep current vitals mid-fight (wave restore still uses restoreTeamVitals).
+        ctx.onLevelUpVitals(defense::keepVitalsOnLevelUp);
         ctx.onBotAttackable(defense::allowRaiderAttack);
         ctx.onDrops((spoil, victim, killer, roll) -> {
             final var d = defense.swallow(victim);

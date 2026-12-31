@@ -328,6 +328,41 @@ final class DefenseShop {
         return out;
     }
 
+    /** True when {@code classId} is an Interlude 3rd profession (88..118). */
+    static boolean isThird(int classId) {
+        return (classId >= 88) && (classId <= 118);
+    }
+
+    /**
+     * Unique 3rd-class goal reachable from {@code classId}, or {@code classId} itself when already 3rd.
+     * 0 when the line still branches (root / 1st with several 2nds) — caller should not treat it as taken.
+     */
+    static int thirdClassGoal(int classId) {
+        if (isThird(classId)) {
+            return classId;
+        }
+        final java.util.LinkedHashSet<Integer> thirds = new java.util.LinkedHashSet<>();
+        collectThirds(classId, thirds);
+        return thirds.size() == 1 ? thirds.iterator().next() : 0;
+    }
+
+    private static void collectThirds(int from, java.util.Set<Integer> out) {
+        if (isThird(from)) {
+            out.add(from);
+            return;
+        }
+        boolean child = false;
+        for (int[] e : EDGES) {
+            if (e[0] == from) {
+                child = true;
+                collectThirds(e[1], out);
+            }
+        }
+        if (!child && isThird(from)) {
+            out.add(from);
+        }
+    }
+
     /**
      * The next class from {@code current} toward {@code goal}, once {@code level} allows that step. 0 when there is no step.
      */

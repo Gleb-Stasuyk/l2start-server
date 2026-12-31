@@ -185,8 +185,18 @@ public class PlayableStat extends CreatureStat
 			return false;
 		}
 		
-		playable.getStatus().setCurrentHp(playable.getStat().getMaxHp());
-		playable.getStatus().setCurrentMp(playable.getStat().getMaxMp());
+		// >>> [HOOK:P18-LEVEL-VITALS]
+		if (playable.isPlayer() && org.l2start.platform.hooks.CoreHooks.keepVitalsOnLevelUp(playable.asPlayer()))
+		{
+			playable.getStatus().setCurrentHp(Math.min(playable.getStatus().getCurrentHp(), playable.getStat().getMaxHp()));
+			playable.getStatus().setCurrentMp(Math.min(playable.getStatus().getCurrentMp(), playable.getStat().getMaxMp()));
+		}
+		else
+		{
+			playable.getStatus().setCurrentHp(playable.getStat().getMaxHp());
+			playable.getStatus().setCurrentMp(playable.getStat().getMaxMp());
+		}
+		// <<< [HOOK:P18-LEVEL-VITALS]
 		
 		return true;
 	}

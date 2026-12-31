@@ -410,4 +410,18 @@ public final class CoreHooks {
             return false;
         }
     }
+
+    /**
+     * [HOOK:P18-LEVEL-VITALS] PlayableStat.addLevel / PlayerStat.addLevel: true when a module filter
+     * ({@code ctx.onLevelUpVitals}, API 1.22) asks to keep current HP/MP/CP instead of the stock full restore. Any
+     * platform error: stock restore.
+     */
+    public static boolean keepVitalsOnLevelUp(org.l2jmobius.gameserver.entity.actor.Player player) {
+        try {
+            return LevelUpVitalsHooks.keep(player);
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Platform: level-up vitals filter failed, stock restore", t);
+            return false;
+        }
+    }
 }

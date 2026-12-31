@@ -61,5 +61,11 @@ class DefenseShopTest {
         assertEquals(16, DefenseShop.stepToward(15, 97, 40));
         assertEquals(97, DefenseShop.stepToward(16, 97, 76));
         assertEquals(0, DefenseShop.stepToward(88, 88, 80));
+        assertEquals(97, DefenseShop.thirdClassGoal(97));
+        assertEquals(97, DefenseShop.thirdClassGoal(16)); // Bishop → Cardinal
+        assertEquals(0, DefenseShop.thirdClassGoal(10)); // Human Mystic still branches
+        assertEquals(0, DefenseShop.thirdClassGoal(15)); // Cleric → Bishop or Prophet
+        assertTrue(DefenseShop.isThird(97));
+        assertFalse(DefenseShop.isThird(16));
     }
 }
