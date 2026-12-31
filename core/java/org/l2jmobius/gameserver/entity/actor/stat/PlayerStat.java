@@ -244,13 +244,14 @@ public class PlayerStat extends PlayableStat
 			}
 			
 			// >>> [HOOK:P18-LEVEL-VITALS]
-			if (org.l2start.platform.hooks.CoreHooks.keepVitalsOnLevelUp(player))
+			final double hookKeepCp = player.getCurrentCp();
+			final boolean hookKeepVitalsCp = org.l2start.platform.hooks.CoreHooks.keepVitalsOnLevelUp(player);
+			// <<< [HOOK:P18-LEVEL-VITALS]
+			player.setCurrentCp(getMaxCp());
+			// >>> [HOOK:P18-LEVEL-VITALS]
+			if (hookKeepVitalsCp)
 			{
-				player.setCurrentCp(Math.min(player.getCurrentCp(), getMaxCp()));
-			}
-			else
-			{
-				player.setCurrentCp(getMaxCp());
+				player.setCurrentCp(Math.min(hookKeepCp, getMaxCp()));
 			}
 			// <<< [HOOK:P18-LEVEL-VITALS]
 			player.broadcastPacket(new SocialAction(player.getObjectId(), SocialAction.LEVEL_UP));
@@ -282,15 +283,17 @@ public class PlayerStat extends PlayableStat
 				pet.getStat().setLevel(availableLevel);
 				pet.getStat().getExpForLevel(availableLevel);
 				// >>> [HOOK:P18-LEVEL-VITALS]
-				if (org.l2start.platform.hooks.CoreHooks.keepVitalsOnLevelUp(player))
+				final double hookKeepPetHp = pet.getCurrentHp();
+				final double hookKeepPetMp = pet.getCurrentMp();
+				final boolean hookKeepPetVitals = org.l2start.platform.hooks.CoreHooks.keepVitalsOnLevelUp(player);
+				// <<< [HOOK:P18-LEVEL-VITALS]
+				pet.setCurrentHp(pet.getMaxHp());
+				pet.setCurrentMp(pet.getMaxMp());
+				// >>> [HOOK:P18-LEVEL-VITALS]
+				if (hookKeepPetVitals)
 				{
-					pet.setCurrentHp(Math.min(pet.getCurrentHp(), pet.getMaxHp()));
-					pet.setCurrentMp(Math.min(pet.getCurrentMp(), pet.getMaxMp()));
-				}
-				else
-				{
-					pet.setCurrentHp(pet.getMaxHp());
-					pet.setCurrentMp(pet.getMaxMp());
+					pet.setCurrentHp(Math.min(hookKeepPetHp, pet.getMaxHp()));
+					pet.setCurrentMp(Math.min(hookKeepPetMp, pet.getMaxMp()));
 				}
 				// <<< [HOOK:P18-LEVEL-VITALS]
 				pet.broadcastPacket(new SocialAction(player.getObjectId(), SocialAction.LEVEL_UP));

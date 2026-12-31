@@ -186,15 +186,17 @@ public class PlayableStat extends CreatureStat
 		}
 		
 		// >>> [HOOK:P18-LEVEL-VITALS]
-		if (playable.isPlayer() && org.l2start.platform.hooks.CoreHooks.keepVitalsOnLevelUp(playable.asPlayer()))
+		final double hookKeepHp = playable.getStatus().getCurrentHp();
+		final double hookKeepMp = playable.getStatus().getCurrentMp();
+		final boolean hookKeepVitals = playable.isPlayer() && org.l2start.platform.hooks.CoreHooks.keepVitalsOnLevelUp(playable.asPlayer());
+		// <<< [HOOK:P18-LEVEL-VITALS]
+		playable.getStatus().setCurrentHp(playable.getStat().getMaxHp());
+		playable.getStatus().setCurrentMp(playable.getStat().getMaxMp());
+		// >>> [HOOK:P18-LEVEL-VITALS]
+		if (hookKeepVitals)
 		{
-			playable.getStatus().setCurrentHp(Math.min(playable.getStatus().getCurrentHp(), playable.getStat().getMaxHp()));
-			playable.getStatus().setCurrentMp(Math.min(playable.getStatus().getCurrentMp(), playable.getStat().getMaxMp()));
-		}
-		else
-		{
-			playable.getStatus().setCurrentHp(playable.getStat().getMaxHp());
-			playable.getStatus().setCurrentMp(playable.getStat().getMaxMp());
+			playable.getStatus().setCurrentHp(Math.min(hookKeepHp, playable.getStat().getMaxHp()));
+			playable.getStatus().setCurrentMp(Math.min(hookKeepMp, playable.getStat().getMaxMp()));
 		}
 		// <<< [HOOK:P18-LEVEL-VITALS]
 		
