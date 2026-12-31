@@ -303,6 +303,18 @@ public final class ModuleRuntime implements ModuleContext {
     }
 
     @Override
+    public void onLevelUpVitals(org.l2start.platform.api.LevelUpVitalsFilter filter) {
+        java.util.Objects.requireNonNull(filter, "filter");
+        final org.l2start.platform.api.LevelUpVitalsFilter guarded = player -> {
+            final boolean[] out = { false };
+            guard.run("level-up vitals", () -> out[0] = filter.keep(player));
+            return out[0];
+        };
+        org.l2start.platform.hooks.LevelUpVitalsHooks.add(entry.id(), guarded);
+        ownership.add("levelUpVitals", entry.id(), () -> org.l2start.platform.hooks.LevelUpVitalsHooks.remove(entry.id(), guarded));
+    }
+
+    @Override
     public void onBotPledgeRequest(org.l2start.platform.api.BotPledgeListener listener) {
         java.util.Objects.requireNonNull(listener, "listener");
         final org.l2start.platform.api.BotPledgeListener guarded = (r, b, type) -> {

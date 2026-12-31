@@ -98,6 +98,10 @@ public final class BasicBrain implements Brain {
     static final int DEFENSE_HOLD_FIGHT = 600;
     /** Wind Strike — Defense healers/buffers must never cast it. */
     static final int WIND_STRIKE = 1177;
+    /** Turn Undead / Might of Heaven / Disrupt Undead — Defense supports may nuke undead only. */
+    static final int TURN_UNDEAD = 1400;
+    static final int MIGHT_OF_HEAVEN = 1028;
+    static final int DISRUPT_UNDEAD = 1031;
     /** Defense: player asked for an immediate rebuff («баф» / «buff»). */
     private boolean waveBuffAsked;
     /** Clear {@link #waveBuffAsked} after this (do not leave it set forever). */
@@ -343,16 +347,19 @@ public final class BasicBrain implements Brain {
             }
             // Campaign / Defense: enemy bots are targets alongside monsters (empty in plain Waves).
             final java.util.Set<Integer> huntIds = new java.util.HashSet<>(w.arenaMobs());
-            final int rival = campaignRival(w, me, living, huntIds);
-            int id = rival != 0 ? rival : WaveTargets.pick(huntIds, living, fightId);
-            if (defenseRun && (defOrder == DefenseOrder.ASSIST)) {
+            final boolean defenseSupport = defenseRun && defenseSupportCombat(me.classId());
+            // Defense healers/buffers (not BD/SWS): undead wave monsters only — no auto-attack on living / raiders.
+            final List<NpcView> huntLiving = defenseSupport ? undeadOnly(living) : living;
+            final int rival = defenseSupport ? 0 : campaignRival(w, me, living, huntIds);
+            int id = rival != 0 ? rival : WaveTargets.pick(huntIds, huntLiving, fightId);
+            if (defenseRun && (defOrder == DefenseOrder.ASSIST) && !defenseSupport) {
                 final int assist = defenseAssistTarget(w, defOrderFrom, huntIds);
                 if (assist != 0) {
                     id = assist;
                 }
-            } else if (defenseRun && (defOrder == DefenseOrder.HOLD)) {
+            } else if (defenseRun && (defOrder == DefenseOrder.HOLD) && !defenseSupport) {
                 id = defenseHoldTarget(w, me, living, huntIds);
-            } else if (defenseRun && (defOrder == DefenseOrder.FOLLOW)) {
+            } else if (defenseRun && (defOrder == DefenseOrder.FOLLOW) && !defenseSupport) {
                 final PartyMember lead = partyMember(w, defOrderFrom);
                 if (lead != null) {
                     NpcView near = id == 0 ? null : w.npc(id);
@@ -374,7 +381,7 @@ public final class BasicBrain implements Brain {
                 }
             }
             final NpcView mob = id == 0 ? null : w.npc(id);
-            if ((mob == null) || mob.dead() || (mob.distance() > 900)) {
+            if ((mob == null) || mob.dead() || (mob.distance() > 900) || (defenseSupport && !mob.undead())) {
                 endFight();
                 final long ordered = defenseHoldOrder(ctx, w, me, now);
                 if (ordered > 0) {
@@ -390,7 +397,7 @@ public final class BasicBrain implements Brain {
                     return buffed;
                 }
                 Pos dest = null;
-                if ((mob != null) && !mob.dead()) {
+                if ((mob != null) && !mob.dead() && (!defenseSupport || mob.undead())) {
                     // ASSIST: always close on the player's target, even past 900.
                     if (defenseRun && (defOrder == DefenseOrder.ASSIST) && (mob.distance() <= 4000)) {
                         dest = mob.pos();
@@ -399,12 +406,13 @@ public final class BasicBrain implements Brain {
                     }
                 }
                 if (dest == null) {
-                    if (defenseRun && (defOrder == DefenseOrder.HOLD)) {
+                    if (defenseRun && (defOrder == DefenseOrder.HOLD) && !defenseSupport) {
                         ctx.act().stop();
                         detail = "waves: hold pos";
                         return 400;
                     }
-                    dest = nearMate(w, me);
+                    // Supports without an undead target stay with the party instead of idling alone.
+                    dest = defenseSupport ? nearParty(w, me) : nearMate(w, me);
                 }
                 detail = dest == null ? "waves: wait" : "waves: close";
                 return dest == null ? 400 : walk(ctx, w, me, dest, now);
@@ -2986,6 +2994,11 @@ public final class BasicBrain implements Brain {
 
     /** One combat decision: mystics cast their nuke while MP lasts (>= 20 %), everyone else hits. */
     private void hit(BrainContext ctx, WorldView w, SelfView me, NpcView mob) {
+        // Defense healers/buffers (not BD/SWS): heal/buff first elsewhere; here only anti-undead nukes.
+        if (defenseRun && defenseSupportCombat(me.classId())) {
+            defenseSupportHit(ctx, w, me, mob, ctx.now());
+            return;
+        }
         petAttack(ctx, me, mob, ctx.now());
         if (!rbNoHeal() && petHeal(ctx, me, 50, ctx.now())) {
             return;
@@ -3214,8 +3227,12 @@ public final class BasicBrain implements Brain {
         if (pick == null) {
             return false;
         }
-        // Defense healers/buffers: never Wind Strike — heal and buff only.
-        if (waveHunt && support(me.classId()) && (pick.skill().id() == WIND_STRIKE)) {
+        // Defense healers/buffers: self skills ok; offensive = anti-undead nukes on undead only (no Wind Strike / drains).
+        if (defenseRun && defenseSupportCombat(me.classId()) && !pick.self()) {
+            if (!mob.undead() || !defenseUndeadSkill(pick.skill().id())) {
+                return false;
+            }
+        } else if (waveHunt && support(me.classId()) && (pick.skill().id() == WIND_STRIKE)) {
             return false;
         }
         // RB mage DD: only Hydro Blast / Hurricane / Death Spike. ROTATION must not fire Wind Strike, Ice Dagger, etc.
@@ -3384,6 +3401,86 @@ public final class BasicBrain implements Brain {
             }
         }
         return best;
+    }
+
+    /** Prefer a living real mate; otherwise any living party member (Defense supports stay with the group). */
+    private static Pos nearParty(WorldView w, SelfView me) {
+        final Pos real = nearMate(w, me);
+        if (real != null) {
+            return real;
+        }
+        Pos best = null;
+        double bestD = Double.MAX_VALUE;
+        for (PartyMember m : w.party()) {
+            if (m.dead() || (m.objectId() == me.objectId())) {
+                continue;
+            }
+            if (m.distance() < bestD) {
+                bestD = m.distance();
+                best = m.pos();
+            }
+        }
+        return best;
+    }
+
+    private static List<NpcView> undeadOnly(List<NpcView> living) {
+        final List<NpcView> out = new ArrayList<>();
+        for (NpcView n : living) {
+            if ((n != null) && !n.dead() && n.undead()) {
+                out.add(n);
+            }
+        }
+        return out;
+    }
+
+    static boolean defenseUndeadSkill(int skillId) {
+        return (skillId == TURN_UNDEAD) || (skillId == MIGHT_OF_HEAVEN) || (skillId == DISRUPT_UNDEAD);
+    }
+
+    /**
+     * Defense: healers/buffers/orc supports never melee and only nuke undead.
+     * BD/SWS stay in {@link #support} for peel/heal priority but keep normal melee + songs/dances.
+     */
+    static boolean defenseSupportCombat(int classId) {
+        return support(classId) && !PartyBuffs.isBladedancer(classId) && !PartyBuffs.isSwordsinger(classId);
+    }
+
+    /**
+     * Defense support combat: never auto-attack; cast Turn Undead / Might of Heaven / Disrupt Undead on undead only.
+     */
+    private void defenseSupportHit(BrainContext ctx, WorldView w, SelfView me, NpcView mob, long now) {
+        if ((mob == null) || mob.dead() || !mob.undead()) {
+            if ("ATTACK".equals(me.intention())) {
+                ctx.act().stop();
+            }
+            detail = "waves: support near party";
+            return;
+        }
+        if (me.casting()) {
+            return;
+        }
+        if (playstyle(ctx, w, me, mob, now)) {
+            return;
+        }
+        if (me.mpPct() >= 20) {
+            for (SkillView s : me.skills()) {
+                if (!defenseUndeadSkill(s.id()) || (badSkills.getOrDefault(badKey(s.id(), mob.npcId()), 0L) > now) || !s.ready()
+                        || (s.mpCost() > me.mp()) || !hasReagent(w, s)) {
+                    continue;
+                }
+                final ActionResult r = ctx.act().cast(s.id(), mob.objectId());
+                if (r.ok() || (r == ActionResult.COOLDOWN)) {
+                    return;
+                }
+                if (r == ActionResult.INVALID) {
+                    badSkills.put(badKey(s.id(), mob.npcId()), now + BAD_SKILL_MS);
+                }
+            }
+        }
+        if ("ATTACK".equals(me.intention())) {
+            ctx.act().stop();
+        }
+        detail = "waves: support undead only";
     }
 
     /** A healer in an arena party heals a hurt ally before it keeps fighting. */

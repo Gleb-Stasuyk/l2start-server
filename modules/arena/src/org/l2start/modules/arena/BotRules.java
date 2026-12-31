@@ -1,6 +1,8 @@
 package org.l2start.modules.arena;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
@@ -121,46 +123,55 @@ final class BotRules {
 
     /**
      * Defense party fill: whenever at least one bot is spawned, seats {@link #DEFENSE_SUPPORTS} in priority order
-     * (Cardinal, BD, SWS, PP) up to {@code slots}. Remaining seats: a tank and a non-summoner caster when the full
-     * party is 3+ and slots remain, then random DPS from the (already summoner-free) pool. Guaranteed supports are
-     * not repeated in the random fill.
+     * (Cardinal, BD, SWS, PP) up to {@code slots}, skipping classes already taken by live players when possible.
+     * Remaining seats: a tank and a non-summoner caster when the full party is 3+ and slots remain, then random DPS
+     * from the (already summoner-free) pool. Every bot goal is a distinct 3rd profession — no duplicates among bots,
+     * and no reuse of {@code taken} (player goals) when alternatives remain.
      */
     static List<Integer> defenseBots(int slots, int partySize, List<Integer> pool, Random rnd) {
+        return defenseBots(slots, partySize, pool, Set.of(), rnd);
+    }
+
+    /** @param taken 3rd-class goals already claimed by live players (and any bots already seated) */
+    static List<Integer> defenseBots(int slots, int partySize, List<Integer> pool, Collection<Integer> taken, Random rnd) {
         final List<Integer> out = new ArrayList<>();
         if (slots < 1) {
             return out;
+        }
+        final Set<Integer> used = new HashSet<>();
+        if (taken != null) {
+            for (int id : taken) {
+                if (id > 0) {
+                    used.add(id);
+                }
+            }
         }
         for (int support : DEFENSE_SUPPORTS) {
             if (out.size() >= slots) {
                 break;
             }
+            if (used.contains(support)) {
+                continue;
+            }
             out.add(support);
+            used.add(support);
         }
         if (pool.isEmpty()) {
             return out;
         }
         if ((partySize >= 3) && (out.size() < slots)) {
-            addOf(out, pool, TANKS, rnd);
+            addOfUnique(out, used, pool, TANKS, rnd);
         }
         if ((partySize >= 3) && (out.size() < slots)) {
-            addOf(out, pool, DEFENSE_CASTERS, rnd);
+            addOfUnique(out, used, pool, DEFENSE_CASTERS, rnd);
         }
         while (out.size() < slots) {
-            final int pick = pool.get(rnd.nextInt(pool.size()));
-            if (isDefenseSupport(pick) && out.contains(pick)) {
-                // Prefer not to stack a second copy of a guaranteed support when the pool still has DPS.
-                final List<Integer> dps = new ArrayList<>();
-                for (int id : pool) {
-                    if (!isDefenseSupport(id)) {
-                        dps.add(id);
-                    }
-                }
-                if (!dps.isEmpty()) {
-                    out.add(dps.get(rnd.nextInt(dps.size())));
-                    continue;
-                }
+            final Integer pick = pickUnique(pool, used, rnd);
+            if (pick == null) {
+                break; // no unused class left — leave the seat empty rather than duplicate
             }
             out.add(pick);
+            used.add(pick);
         }
         return out;
     }
@@ -184,6 +195,40 @@ final class BotRules {
         if (!c.isEmpty()) {
             out.add(c.get(rnd.nextInt(c.size())));
         }
+    }
+
+    private static void addOfUnique(List<Integer> out, Set<Integer> used, List<Integer> pool, Set<Integer> kind, Random rnd) {
+        final List<Integer> c = new ArrayList<>();
+        for (int id : pool) {
+            if (kind.contains(id) && !used.contains(id)) {
+                c.add(id);
+            }
+        }
+        if (!c.isEmpty()) {
+            final int pick = c.get(rnd.nextInt(c.size()));
+            out.add(pick);
+            used.add(pick);
+        }
+    }
+
+    /** Next unused class from {@code pool}, preferring non-supports; null when every class is already used. */
+    private static Integer pickUnique(List<Integer> pool, Set<Integer> used, Random rnd) {
+        final List<Integer> dps = new ArrayList<>();
+        final List<Integer> any = new ArrayList<>();
+        for (int id : pool) {
+            if (used.contains(id)) {
+                continue;
+            }
+            any.add(id);
+            if (!isDefenseSupport(id)) {
+                dps.add(id);
+            }
+        }
+        final List<Integer> from = !dps.isEmpty() ? dps : any;
+        if (from.isEmpty()) {
+            return null;
+        }
+        return from.get(rnd.nextInt(from.size()));
     }
 
     /** May the bot act now: the round runs, its reaction time has passed and it is not hesitating. */
